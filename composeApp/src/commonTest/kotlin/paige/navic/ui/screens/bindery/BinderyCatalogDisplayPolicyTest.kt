@@ -515,4 +515,36 @@ class BinderyCatalogDisplayPolicyTest {
 		assertTrue(cards.isEmpty())
 	}
 
+	@Test
+	fun audiobookListingsUseTheAudiobookCoverAndWhispersyncKeepsTheBookCover() {
+		val publication = BinderyPublication(
+			id = "urn:bindery:book:3693",
+			title = "Alcatraz versus the Evil Librarians",
+			images = listOf(BinderyLink(href = "/opds/books/3693/cover")),
+			properties = mapOf("audiobookCover" to " /opds/audiobooks/41/cover ")
+		)
+		val catalog = BinderyCatalog(title = "Audiobook Books", publications = listOf(publication))
+		val audiobookCard = binderyCatalogCards(catalog, BinderyCatalogTab.Audiobooks).single() as BinderyCatalogCard.Book
+		assertEquals("/opds/audiobooks/41/cover", audiobookCard.imageUrl)
+		assertTrue(audiobookCard.audiobookCover)
+
+		val bookCard = binderyCatalogCards(catalog, BinderyCatalogTab.Books).single() as BinderyCatalogCard.Book
+		assertEquals("/opds/books/3693/cover", bookCard.imageUrl)
+		assertFalse(bookCard.audiobookCover)
+
+		// Without the property (older Bindery) the audiobook listing keeps the book cover.
+		val legacy = binderyCatalogCards(
+			catalog.copy(publications = listOf(publication.copy(properties = emptyMap()))),
+			BinderyCatalogTab.Audiobooks
+		).single() as BinderyCatalogCard.Book
+		assertEquals("/opds/books/3693/cover", legacy.imageUrl)
+		assertFalse(legacy.audiobookCover)
+
+		// The hub's Audiobooks row lists through the Audiobooks tab (the Whispersync row passes no tab).
+		assertEquals(
+			BinderyCatalogTab.Audiobooks,
+			BinderyHubRow(BinderyHubRowKind.Audiobooks, "/opds/formats/audiobook", "Audiobook Books").catalogTab
+		)
+	}
+
 }

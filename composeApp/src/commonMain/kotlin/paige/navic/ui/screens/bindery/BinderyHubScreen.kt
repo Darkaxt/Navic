@@ -656,7 +656,7 @@ private fun BinderyHubCard(
 ) {
 	when (card) {
 		is BinderyCatalogCard.Book -> {
-			val visualPolicy = binderyCatalogCardVisualPolicy(card)
+			val cover = rememberBinderyBookCardCover(card)
 			ArtGridItem(
 				modifier = modifier.alpha(card.availabilityAlpha(languageFilter)),
 				onClick = { onOpenBook(card) },
@@ -666,16 +666,17 @@ private fun BinderyHubCard(
 				title = card.title,
 				subtitle = card.subtitle,
 				ownershipStatus = card.availabilityStatus(languageFilter),
-				coverAspectRatio = visualPolicy.coverAspectRatio,
-				coverContentScale = if (visualPolicy.imageContentScaleFit) ContentScale.Fit else ContentScale.Crop,
+				coverAspectRatio = cover.aspectRatio,
+				coverContentScale = cover.contentScale,
 				coverOverlay = binderyBookCoverOverlay(
 					hasActionableWhispersync = card.hasActionableWhispersync,
 					action = null,
 					loading = false,
 					onAction = {}
 				),
-				fallbackKind = "Book",
-				asBook = true,
+				fallbackKind = cover.fallbackKind,
+				onImageSizeResolved = cover.onImageSizeResolved,
+				asBook = cover.asBook,
 				bookPages = card.pageCount,
 				id = card.id,
 				tab = "bindery-hub"
@@ -736,3 +737,39 @@ private fun BinderyHubRowKind.titleResource(): StringResource =
 		BinderyHubRowKind.Collections -> Res.string.title_audiobook_collections
 		BinderyHubRowKind.Wanted -> Res.string.title_audiobook_wanted
 	}
+
+/** How a book card draws its cover: book covers as 2:3 books, audiobook covers flat at their own shape. */
+internal class BinderyBookCardCover(
+	val aspectRatio: Float,
+	val contentScale: ContentScale,
+	val asBook: Boolean,
+	val fallbackKind: String,
+	val onImageSizeResolved: ((width: Int, height: Int) -> Unit)?
+)
+
+/** Audiobook covers use the Continue listening shape (square, or portrait once the image says so). */
+@Composable
+internal fun rememberBinderyBookCardCover(card: BinderyCatalogCard.Book): BinderyBookCardCover {
+	var audiobookAspectRatio by remember(card.id, card.imageUrl) {
+		mutableStateOf(binderyContinueListeningCoverAspectRatio(width = null, height = null))
+	}
+	if (!card.audiobookCover) {
+		val visualPolicy = binderyCatalogCardVisualPolicy(card)
+		return BinderyBookCardCover(
+			aspectRatio = visualPolicy.coverAspectRatio,
+			contentScale = if (visualPolicy.imageContentScaleFit) ContentScale.Fit else ContentScale.Crop,
+			asBook = true,
+			fallbackKind = "Book",
+			onImageSizeResolved = null
+		)
+	}
+	return BinderyBookCardCover(
+		aspectRatio = audiobookAspectRatio,
+		contentScale = if (audiobookAspectRatio >= 1f) ContentScale.Crop else ContentScale.Fit,
+		asBook = false,
+		fallbackKind = "Audiobook",
+		onImageSizeResolved = { width, height ->
+			audiobookAspectRatio = binderyContinueListeningCoverAspectRatio(width, height)
+		}
+	)
+}

@@ -281,7 +281,7 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyCatalogIt
 	itemsIndexed(cards, key = { index, card -> binderyCatalogCardLazyKey(card, index) }) { _, card ->
 		when (card) {
 			is BinderyCatalogCard.Book -> {
-				val visualPolicy = binderyCatalogCardVisualPolicy(card)
+				val cover = rememberBinderyBookCardCover(card)
 				val action = card.primaryAction()
 				ArtGridItem(
 					modifier = Modifier
@@ -294,16 +294,17 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyCatalogIt
 					title = card.title,
 					subtitle = card.subtitle,
 					ownershipStatus = card.availabilityStatus(languageFilter),
-					coverAspectRatio = visualPolicy.coverAspectRatio,
-					coverContentScale = if (visualPolicy.imageContentScaleFit) ContentScale.Fit else ContentScale.Crop,
+					coverAspectRatio = cover.aspectRatio,
+					coverContentScale = cover.contentScale,
 					coverOverlay = binderyBookCoverOverlay(
 						hasActionableWhispersync = card.hasActionableWhispersync,
 						action = action,
 						loading = action?.link?.href in actionInFlight,
 						onAction = onAction
 					),
-					fallbackKind = "Book",
-					asBook = true,
+					fallbackKind = cover.fallbackKind,
+					onImageSizeResolved = cover.onImageSizeResolved,
+					asBook = cover.asBook,
 					bookPages = card.pageCount,
 					id = card.id,
 					tab = "bindery"

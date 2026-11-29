@@ -203,6 +203,7 @@ data class BinderyHubRow(
 			BinderyHubRowKind.Authors -> BinderyCatalogTab.Authors
 			BinderyHubRowKind.Collections -> BinderyCatalogTab.Collections
 			BinderyHubRowKind.Findings -> BinderyCatalogTab.Findings
+			BinderyHubRowKind.Audiobooks -> BinderyCatalogTab.Audiobooks
 			else -> null
 		}
 }
@@ -221,7 +222,9 @@ sealed interface BinderyCatalogCard {
 		val links: List<BinderyLink> = emptyList(),
 		val readingOrder: List<BinderyReadingOrderItem> = emptyList(),
 		val hasActionableWhispersync: Boolean = false,
-		val pageCount: Int? = null
+		val pageCount: Int? = null,
+		/** [imageUrl] is the audiobook's own cover, drawn flat at its own shape. */
+		val audiobookCover: Boolean = false
 	) : BinderyCatalogCard
 
 	data class Link(
@@ -277,19 +280,27 @@ fun binderyCatalogCards(
 		}
 	} else {
 		catalog.publications.map { publication ->
+			val audiobookCoverHref = publication.audiobookCoverHref()
+				.takeIf { tab == BinderyCatalogTab.Audiobooks }
 			BinderyCatalogCard.Book(
 				id = publication.id ?: publication.title,
 				title = publication.title,
 				subtitle = publication.author,
-				imageUrl = publication.images.firstOrNull()?.href,
+				// Audiobook listings show the audiobook's own cover (Bindery `properties.audiobookCover`),
+				// not the book cover that `images` carries for every format.
+				imageUrl = audiobookCoverHref ?: publication.images.firstOrNull()?.href,
 				availability = publication.availability,
 				links = publication.links,
 				readingOrder = publication.readingOrder,
 				hasActionableWhispersync = publication.hasActionableWhispersync(),
-				pageCount = publication.pageCount
+				pageCount = publication.pageCount,
+				audiobookCover = audiobookCoverHref != null
 			)
 		}
 	}
+
+private fun BinderyPublication.audiobookCoverHref(): String? =
+	properties["audiobookCover"]?.trim()?.takeIf { it.isNotEmpty() }
 
 private fun BinderyCatalog.isFindingsCatalog(): Boolean =
 	publications.any(BinderyPublication::hasFindingIdentity) ||
