@@ -1,20 +1,27 @@
-# Reader paper styles by genre: design
+# Reader paper by period, effects by genre: design
 
 Status: agreed in conversation on 2026-11-30, awaiting owner approval of this document.
 
 ## Intent
 
 The reader's paper should fit the book. Covers, illustrated editions with living plates, and WordSync
-already make each book its own object. The paper is the last generic surface. A medieval
-fantasy should read on vellum, and a zombie novel on weathered paper with the odd dried blood
-stain. The aim is atmosphere that you notice without it getting in the way of reading.
+already make each book its own object. The paper is the last generic surface. The paper
+stock should belong to the book's period, and marks on it should belong to its genre. A medieval
+fantasy should read on vellum, and *I Am Legend* on 1950s pulp paper with the odd dried blood stain.
+The aim is atmosphere you notice without it getting in the way of reading.
 
 ## Goals
 
-- Each book gets a paper style chosen automatically from its genres, with a per-book override.
-- Styles are data: adding one is a Bindery table edit plus a texture folder, with no app release.
-- Physical behaviour where it matters: show-through on thin stock, and blood that soaks through
-  and seeps into the following pages, visible on the curl's reverse side.
+- Two independent axes, composed per book:
+  - **paper stock**, chosen by period;
+  - **effects**, chosen by genre and mood. They combine freely, so no priority order is needed.
+- Automatic choice from Bindery metadata. A Bindery per-book override covers curated editions, and a Navic per-book
+  menu lets the reader replace either axis.
+- Stocks and effects are data. Adding one is a Bindery table edit plus a texture folder, with no app release.
+- Physical behaviour where it matters:
+  - show-through on thin stock;
+  - liquids that soak through and seep into the following pages, visible on the curl's reverse side, with seepage
+    governed by the stock's porosity.
 - Every look is agreed on an HTML tuning page before it reaches the reader.
 
 ## Non-goals
@@ -26,108 +33,157 @@ stain. The aim is atmosphere that you notice without it getting in the way of re
 ## Anti-goals (failure even if it "works")
 
 - Anything that hurts readability: marks under the text block, moiré, or strong contrast.
-- Stains everywhere. Blood on every page is wallpaper, not atmosphere.
+- Effects everywhere. Blood on every page is wallpaper, not atmosphere.
 - Flicker: a page must look identical every time you return to it.
 - Fake show-through (baked pseudo-script) that never matches the real text.
 
-## Styles (vocabulary v1)
+## Axis 1: paper stock (by period)
 
-| Style | Genres (Bindery table, top-3 Hardcover tags) | Look |
+| Stock | Period | Look | Porosity | Show-through |
+|---|---|---|---|---|
+| vellum | myth, medieval, fantasy worlds | warm hide-like stock, thick grain, darkened rubbed edges | medium | strongest (next page) |
+| rag | written before ~1900 | cream cotton paper, soft deckled edges, light foxing freckles | medium | slight (next page) |
+| pulp | written ~1900–1970 | yellowed wood-pulp, coarse fibres, browned margins | high | slight (next page) |
+| modern | written after ~1970, default | today's built-in set | medium | none |
+| polymer | science-fiction settings | cool white sheet, faint jittered hexagon micro-cells instead of fibres (about 2–3% contrast), thin iridescent edge sheen, rare hairline scratches | none | e-ink ghosting of the previous page |
+| austerity | dystopian, retro-future | flat grey recycled stock, uneven fibre | high | none |
+
+Period rule:
+- Fantasy and science fiction follow their **setting**: fantasy gets vellum, science fiction gets polymer, and dystopian gets austerity.
+- Everything else follows **when the book was first written** (first-publication year): before 1900 gets rag,
+  1900–1970 gets pulp, later gets modern.
+- Examples:
+  - *LotR*: vellum;
+  - *I Am Legend*: pulp;
+  - *Frankenstein*: rag;
+  - *1984*: austerity;
+  - a 2010 thriller: modern.
+
+## Axis 2: effects (by genre and mood, combinable)
+
+| Effect | Source | Look |
 |---|---|---|
-| classic | default, YA, unmatched | today's built-in set |
-| vellum | high fantasy, medieval, myth | warm hide-like stock, thick grain, darkened rubbed edges, strongest show-through, ink-blot soak marks |
-| weathered | horror, paranormal, post-apocalyptic | creased tan stock, dark vignetted torn edges, blood events (below) |
-| foxed | Victorian, gothic, 19th-century classics | cream paper, rust-brown foxing freckles, soft deckled edges, slight show-through |
-| pulp | noir, crime, hardboiled | yellowed acidic newsprint, coarse fibres, browned margins, slight show-through |
-| crisp | science fiction | cool white polymer sheet, faint jittered hexagon micro-cells instead of fibres (about 2–3% contrast), thin iridescent edge sheen, rare hairline scratches; e-ink ghosting of the previous page as its show-through |
-| utilitarian | dystopian | flat grey recycled stock, uneven fibre, no stains |
-| voyage | sea, exploration, adventure | sun-bleached edges, salt tide-marks, water rings that soak through |
+| blood | horror, paranormal | splatter events in the corners and margins, dried oxblood to rust-brown, soak-through and seepage |
+| water | sea, nautical, exploration | salt tide-marks, water rings, sun-bleached edge; soak-through and seepage |
+| soot | post-apocalyptic, war | ash smudges and fingerprints, scorched edge spots; no seepage |
+| wear | "dark" or "tense" among the top moods | rougher, darker edges and more creasing on the chosen stock |
 
-Unknown values render as classic, so Bindery can add styles before the app knows them.
+Examples:
+- *I Am Legend*: pulp + blood (+ wear);
+- *Dracula*: rag + blood;
+- horror-fantasy: vellum + blood;
+- *1984*: austerity;
+- a sea adventure: rag or pulp by era, + water;
+- SF horror: polymer + blood, where the blood sits on the surface and never seeps.
+
+Unknown stock values render as modern, and unknown effects are ignored. Either way, Bindery can add entries before the app knows them.
 
 ## Approaches considered
 
 - **Texture source**
   - Chosen: hybrid.
-    - Owner-downloaded donor images from Magnific (ex-Freepik), processed by script, for realistic material: parchment, blood, foxing, newsprint.
-    - Procedural generation for crisp (hexagons, sheen, scratches).
+    - Owner-downloaded donor images from Magnific (ex-Freepik), processed by script, for realistic material: parchment, blood, foxing, newsprint, water.
+    - Procedural generation for polymer (hexagons, sheen, scratches).
     - GPT image renders from scratch only for gaps.
   - Rejected: pure procedural for everything, because it looks synthetic, the "clean redraw" problem.
   - Rejected: licensed stock only, which leaves gaps with no source.
-- **Where the style decision lives**
-  - Chosen: Bindery, with Navic rendering it.
+- **Style model**
+  - Chosen: two axes, stock by period and effects by genre.
+  - Rejected: one style per book with a genre priority order. That forces false choices (a horror-fantasy is vellum *and* blood) and multiplies texture sets.
+- **Where the decision lives**
+  - Chosen: Bindery decides the default, Bindery can override per book, Navic renders, and the Navic per-book menu wins over all.
   - Rejected: a Navic-side genre map, since Bindery owns the metadata.
-  - Rejected: a per-book manual choice only, because it covers too few books.
 - **Show-through**
-  - Chosen: the real next or previous page from the prepared page images, mirrored and blurred at low strength.
+  - Chosen: the real adjacent page from the prepared page images, mirrored and blurred at low strength.
   - Rejected: baked fake script.
   - Rejected: real transparency to the app background, which looks wrong.
 
-## Contract with Bindery (agreed; Bindery implementing since 2026-11-30)
+## Contract with Bindery
 
-- `properties.paperStyle` on OPDS publications and manifests, omitted when classic.
-  `paperStyleSource: "override" | "genre"` is included for diagnostics.
-- Default comes from Hardcover cached_tags ranked genres and moods, using table B (top 3).
-  Weathered is horror, paranormal and post-apocalyptic only. Dystopian maps to utilitarian, never weathered.
-  Tolkien LoC subjects are a second vellum signal.
-- Override: nullable `books.paper_style`, set through the book API and the illustration publisher.
-  The first override list was sent on 2026-11-29.
+- On OPDS publications and manifests:
+  - `properties.paperStock`: a string, omitted when modern;
+  - `properties.paperEffects`: a string array, omitted when empty;
+  - `properties.paperSource: {stock: "override"|"setting"|"era", effects: "override"|"genre"}` for diagnostics.
+- Default comes from Hardcover cached_tags ranked genres and moods (top 3) and the first-publication year,
+  following the two tables above. Tolkien LoC subjects are a second vellum signal.
+- Overrides: nullable `books.paper_stock` and `books.paper_effects` (JSON array), set through the book API
+  and by the illustration publisher. The 2026-11-29 override list is re-expressed on these columns.
 - Textures:
-  - `GET /opds/paper-styles` returns `{version, styles:{<style>:{files:[{role, variant, href, sha256, bytes, type}], params}}}`.
+  - `GET /opds/paper-styles` returns `{version, stocks:{<stock>:{files, params}}, effects:{<effect>:{files, params}}}`.
+    Each file entry is `{role, variant, href, sha256, bytes, type}`.
   - Files are served from `GET /opds/paper-styles/files/{sha256}`, immutable and behind X-Api-Key.
-  - On disk they live at `<config>/paper-styles/<style>/<role>-<NN>.webp`, with an optional `params.json` copied in as `params`.
-  - Roles: paper, edge, wear, rim, stain. A missing role falls back to the built-in classic set.
+  - On disk:
+    - `<config>/paper-styles/stocks/<stock>/<role>-<NN>.webp`, with roles paper, edge, rim and stain (age marks such as foxing);
+    - `<config>/paper-styles/effects/<effect>/<role>-<NN>.webp`, with roles mark and edge;
+    - an optional `params.json` per folder, copied in as `params`.
+  - A missing stock role falls back to the built-in modern set.
 
 ## Texture licensing constraints (Magnific terms, November 2026)
 
 - Donor files and anything derived from them never enter the public Navic repository. They live only
   on the private Bindery, served to the owner's devices.
-- Credit Magnific and the author for free files: keep a `CREDITS.md` per style folder
-  with the page URLs. A Premium download removes the credit requirement.
+- Credit Magnific and the author for free files: keep a `CREDITS.md` per folder with the page URLs.
+  A Premium download removes the credit requirement.
 - No AI processing of donors (their terms forbid ML/AI use): ordinary image processing only.
 - The owner downloads donors by hand (their terms forbid automated downloads), into
-  `D:/Projects/Navic-paper-donors/<style>/`, with each page URL recorded.
+  `D:/Projects/Navic-paper-donors/<stock-or-effect>/`, with each page URL recorded.
 
 ## Navic behaviour
 
-- **Style resolution.** Navic reads `paperStyle` from the opened book's publication. It fetches the index once, then downloads
-  and keeps each sha it needs, persistent like book data. A style whose files are missing renders classic.
-  The three existing switches (texture, edges, stains) keep applying on top.
+- **Resolution.**
+  - The book's stock and effects come from, in order: the Navic per-book choice, then the Bindery publication properties, then modern with no effects.
+  - Navic fetches the index once, then downloads and keeps each sha it needs, persistent like book data.
+  - A stock or effect whose files are missing is skipped (modern paper is used).
+  - The three existing switches (texture, edges, stains) keep applying on top.
+- **Per-book menu.** A Paper section on the reader's "For this book" settings page has:
+  - a stock chip row, plus Automatic;
+  - effect toggles, plus Automatic;
+  - the automatic value shown as the default.
+  The choice is stored with the other per-book reader settings and stays local to the device.
 - **Variants.** Per page, the existing stable hash picks the variant, rotation and mirror, as today.
-- **Strengths** come from the style's `params`, then the theme multipliers that already exist.
-- **Blood events (weathered).**
-  - Occur on about 1 page in 6–8 (`params.stainRate`), decided by a stable hash of (book, page).
-  - Each event has a source splatter, a corner or margin anchor, rotation, mirror and scale. It never sits under the text block.
-  - Mostly dried oxblood to rust-brown; bright red is rare and low strength.
-  - Seepage: page n+k shows the same blot at strength × `params.seepDecay^k`, blurred more each step.
-    It is mirrored horizontally on odd k, for 2–3 pages (`params.seepPages`), then clean pages follow.
+- **Strengths** come from the stock's and effect's `params`, then the theme multipliers that already exist.
+- **Effect events (blood, water; soot without seepage).**
+  - Occur on about 1 page in 6–8 (`params.eventRate`), decided by a stable hash of (book, page).
+  - Each event has a source mark, a corner or margin anchor, rotation, mirror and scale. It never sits under the text block.
+  - Blood is mostly dried oxblood to rust-brown; bright red is rare and low strength.
+  - Seepage: page n+k shows the same mark at strength × (effect `seepDecay` × stock `porosity`)^k, blurred more each step.
+    It is mirrored horizontally on odd k, for up to `params.seepPages` pages (2–3), then clean pages follow.
+    With porosity 0 (polymer), nothing seeps and nothing soaks through.
 - **Curl reverse face.** Today it is a flat colour (`reverseFaceColorArgb` in
-  `ReaderPageTurnBitmapSource.android.kt`). It becomes the paper with the page's own stains mirrored (soak-through),
-  plus the page's text mirrored at `params.showThrough` strength.
-- **Show-through on the resting page.** The next page's prepared image (its physical reverse side; the previous page for crisp e-ink ghosting) is drawn mirrored and blurred under the
-  text at `params.showThrough` (vellum strongest, foxed and pulp slight, crisp uses the previous page as
-  e-ink ghosting, the others none). It is absent when that image is not prepared, never faked.
-- Water rings (voyage) and ink blots (vellum) reuse the blood-event model with their own params.
+  `ReaderPageTurnBitmapSource.android.kt`). It becomes the stock with the page's own marks mirrored (soak-through, scaled by porosity),
+  plus the page's text mirrored at the stock's show-through strength.
+- **Show-through on the resting page.** The next page's prepared image is the page's physical reverse side.
+  It is drawn mirrored and blurred under the text at the stock's show-through strength.
+  Polymer instead draws the previous page, unmirrored, as e-ink ghosting.
+  It is absent when that image is not prepared, never faked.
 
 ## Tuning page (gate before any reader change)
 
-A standalone HTML lab shows real text pages in Sepia, Light and Dark for each style. It has sliders for every
-param: opacities, stainRate, seepDecay, seepPages, showThrough, hex contrast and cell size. A page-flip
-strip shows events and seepage across 8 consecutive pages. Agreed values are written into each style's
-`params.json`. The first piece is a side-by-side of the crisp candidates (hexagons, e-ink, brushed film); the owner
-chose hexagons + e-ink ghosting.
+A standalone HTML lab:
+- **Pages:** real text in Sepia, Light and Dark for every stock, with any combination of effects switched on.
+- **Sliders** for every param: opacities, eventRate, seepDecay, porosity, seepPages, showThrough, hex contrast and cell size.
+- **Page-flip strip:** events and seepage across 8 consecutive pages.
+
+Agreed values are written into each folder's `params.json`. The first piece is the polymer candidates side by side
+(hexagons, e-ink, brushed film); the owner chose hexagons + e-ink ghosting.
 
 ## Order of work
 
-1. Tuning page with crisp (procedural, no donors) and the page-flip strip using placeholder stains.
-2. Donor shopping list per style. The owner downloads; processing scripts produce WebP tiles and overlays.
-3. Agree looks on the tuning page; write `params.json`; deliver folders to Bindery.
-4. Navic: style resolution, download and cache, variant and strength wiring, blood events and seepage.
-5. Navic: curl reverse face and resting-page show-through.
-6. Signed release, then tablet acceptance on I Am Legend (weathered), LotR (vellum) and an SF title (crisp).
+1. Send Bindery the two-axis contract; it re-shapes its in-progress implementation.
+2. Tuning page with polymer (procedural, no donors) and the page-flip strip using placeholder marks.
+3. Donor shopping list per stock and effect. The owner downloads; processing scripts produce WebP tiles and overlays.
+4. Agree looks on the tuning page; write `params.json`; deliver folders to Bindery.
+5. Navic: resolution, download and cache, the per-book Paper menu, variant and strength wiring, effect events and seepage.
+6. Navic: curl reverse face and resting-page show-through.
+7. Signed release, then tablet acceptance on:
+   - *I Am Legend* (pulp + blood);
+   - *LotR* (vellum);
+   - an SF title (polymer);
+   - *1984* (austerity).
 
 ## Left to the builder
 
-- Exact variant counts per role (target 4 each, about 3–4 MB per style).
+- Exact variant counts per role (target 4 each, about 3–4 MB per stock or effect).
+- Era boundaries can shift after Bindery reports the counts per stock.
 - WebP quality, tile sizes and the native compositing path for show-through, provided the frame budget of the curl holds.
 - Strength defaults are placeholders until agreed on the tuning page.
