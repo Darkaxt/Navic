@@ -516,7 +516,7 @@ class BinderyCatalogDisplayPolicyTest {
 	}
 
 	@Test
-	fun audiobookListingsUseTheAudiobookCoverAndWhispersyncKeepsTheBookCover() {
+	fun audiobookListingsUseTheAudiobookCover() {
 		val publication = BinderyPublication(
 			id = "urn:bindery:book:3693",
 			title = "Alcatraz versus the Evil Librarians",
@@ -540,7 +540,7 @@ class BinderyCatalogDisplayPolicyTest {
 		assertEquals("/opds/books/3693/cover", legacy.imageUrl)
 		assertFalse(legacy.audiobookCover)
 
-		// The hub's Audiobooks row lists through the Audiobooks tab (the Whispersync row passes no tab).
+		// The hub's Audiobooks and Whispersync-ready rows both list through the Audiobooks tab.
 		assertEquals(
 			BinderyCatalogTab.Audiobooks,
 			BinderyHubRow(BinderyHubRowKind.Audiobooks, "/opds/formats/audiobook", "Audiobook Books").catalogTab

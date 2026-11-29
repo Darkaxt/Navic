@@ -36,11 +36,8 @@ data class BinderyHubCatalogRow(
 	val row: BinderyHubRow,
 	val catalog: BinderyCatalog
 ) {
-	fun cards(
-		languageFilter: String? = null,
-		tab: BinderyCatalogTab? = row.catalogTab
-	): List<BinderyCatalogCard> =
-		binderyCatalogCards(catalog, tab)
+	fun cards(languageFilter: String? = null): List<BinderyCatalogCard> =
+		binderyCatalogCards(catalog, row.catalogTab)
 			.let { cards ->
 				if (row.kind.showOnlyAvailableContent()) {
 					cards.filter { card -> card.hasAvailableContent(languageFilter) }
@@ -75,8 +72,7 @@ fun List<BinderyHubCatalogRow>.whispersyncReadyAudiobookCards(
 	languageFilter: String? = null
 ): List<BinderyCatalogCard.Book> =
 	firstOrNull { hubRow -> hubRow.row.kind == BinderyHubRowKind.Audiobooks }
-		// Whispersync pairs are shown as books, so they keep the book cover.
-		?.cards(languageFilter, tab = null)
+		?.cards(languageFilter)
 		.orEmpty()
 		.filterIsInstance<BinderyCatalogCard.Book>()
 		.filter { card -> card.hasActionableWhispersync }
