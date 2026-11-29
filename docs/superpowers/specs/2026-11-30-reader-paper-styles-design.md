@@ -1,6 +1,6 @@
 # Reader paper by period, effects by genre: design
 
-Status: agreed in conversation on 2026-11-30, awaiting owner approval of this document.
+Status: agreed in conversation on 2026-11-30. The owner waived document approval ("you know what bindery will implement and how navic must reflect it").
 
 ## Intent
 
@@ -28,7 +28,7 @@ The aim is atmosphere you notice without it getting in the way of reading.
 
 - PDFs and CBZ. They have no page curl or prepared pages, and keep today's behaviour.
 - Animated or time-based effects, such as blood that grows while you read. That would be a separate effect with its own lab.
-- Changes to typography, themes or the existing three paper switches.
+- Changes to typography, themes or the existing three paper switches (the WordSync highlight is the one exception, see below).
 
 ## Anti-goals (failure even if it "works")
 
@@ -125,8 +125,9 @@ Unknown stock values render as modern, and unknown effects are ignored. Either w
 - Credit Magnific and the author for free files: keep a `CREDITS.md` per folder with the page URLs.
   A Premium download removes the credit requirement.
 - No AI processing of donors (their terms forbid ML/AI use): ordinary image processing only.
-- The owner downloads donors by hand (their terms forbid automated downloads), into
-  `D:/Projects/Navic-paper-donors/<stock-or-effect>/`, with each page URL recorded.
+- The owner chose to have donors fetched through the browser, into `D:/Projects/Navic-paper-donors/<stock-or-effect>/`,
+  with each page URL recorded. `SHORTLIST.md` there lists every candidate for owner review.
+  Magnific allows only 3 downloads without signing in, so the rest need a signed-in session.
 
 ## Navic behaviour
 
@@ -152,6 +153,17 @@ Unknown stock values render as modern, and unknown effects are ignored. Either w
 - **Curl reverse face.** Today it is a flat colour (`reverseFaceColorArgb` in
   `ReaderPageTurnBitmapSource.android.kt`). It becomes the stock with the page's own marks mirrored (soak-through, scaled by porosity),
   plus the page's text mirrored at the stock's show-through strength.
+- **WordSync highlight follows the paper.**
+  - Each stock's `params.highlight` gives the highlight a tint, a blend mode and a shape that suit the paper.
+    Placeholder ideas, to be agreed on the tuning page:
+    - vellum: a rubricated red-brown ink wash;
+    - rag: a soft pencil underline wash;
+    - pulp: a yellow crayon marker;
+    - austerity: a flat grey bar;
+    - polymer: a cool cyan e-ink glow.
+  - It applies while the highlight colour setting is on a new "Match paper" choice, which becomes the default.
+    Picking any explicit colour in the existing picker overrides it, as today.
+  - The highlight never sits under a seeped mark at a strength that hides the word.
 - **Show-through on the resting page.** The next page's prepared image is the page's physical reverse side.
   It is drawn mirrored and blurred under the text at the stock's show-through strength.
   Polymer instead draws the previous page, unmirrored, as e-ink ghosting.
@@ -162,6 +174,7 @@ Unknown stock values render as modern, and unknown effects are ignored. Either w
 A standalone HTML lab:
 - **Pages:** real text in Sepia, Light and Dark for every stock, with any combination of effects switched on.
 - **Sliders** for every param: opacities, eventRate, seepDecay, porosity, seepPages, showThrough, hex contrast and cell size.
+- **WordSync highlight:** a playing word per stock, shown against effect marks.
 - **Page-flip strip:** events and seepage across 8 consecutive pages.
 
 Agreed values are written into each folder's `params.json`. The first piece is the polymer candidates side by side
@@ -173,7 +186,7 @@ Agreed values are written into each folder's `params.json`. The first piece is t
 2. Tuning page with polymer (procedural, no donors) and the page-flip strip using placeholder marks.
 3. Donor shopping list per stock and effect. The owner downloads; processing scripts produce WebP tiles and overlays.
 4. Agree looks on the tuning page; write `params.json`; deliver folders to Bindery.
-5. Navic: resolution, download and cache, the per-book Paper menu, variant and strength wiring, effect events and seepage.
+5. Navic: resolution, download and cache, the per-book Paper menu, variant and strength wiring, effect events and seepage, and the paper-matched WordSync highlight.
 6. Navic: curl reverse face and resting-page show-through.
 7. Signed release, then tablet acceptance on:
    - *I Am Legend* (pulp + blood);
