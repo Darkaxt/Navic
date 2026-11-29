@@ -12,7 +12,8 @@ class ReaderEngineCapabilityTest {
 	fun publicationFormatsExposeExplicitSearchAndMediaOverlayCapabilities() {
 		val allCapabilities = setOf(
 			ReaderEngineCapability.Search,
-			ReaderEngineCapability.MediaOverlay
+			ReaderEngineCapability.MediaOverlay,
+			ReaderEngineCapability.PageCurl
 		)
 
 		listOf(
@@ -193,6 +194,9 @@ class ReaderEngineCapabilityTest {
 		assertTrue(epub.supportsReaderEngineCapability(ReaderEngineCapability.MediaOverlay))
 		assertFalse(pdf.supportsReaderEngineCapability(ReaderEngineCapability.Search))
 		assertFalse(pdf.supportsReaderEngineCapability(ReaderEngineCapability.MediaOverlay))
+		// PDFs have no prepared page images, so no curl: it would wait forever on "Preparing book".
+		assertTrue(epub.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl))
+		assertFalse(pdf.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl))
 	}
 
 	private fun adapterFor(format: ReaderPublicationFormat): ReaderEngine =

@@ -67,7 +67,9 @@ import paige.navic.data.remote.bindery.binderyApiKeyHeaders
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Book
+import paige.navic.reader.ReaderEngineCapability
 import paige.navic.reader.ReaderPageCacheScope
+import paige.navic.reader.supportsReaderEngineCapability
 import paige.navic.reader.decodeReaderReadingProgress
 import paige.navic.reader.readerPageCacheScopeForBook
 import paige.navic.reader.setReaderPageCacheScopeForBook
@@ -241,6 +243,8 @@ internal fun BinderyReaderOpenSheet(
 						)
 					}
 				}
+				// Prepared page images (and so the cache type) exist only for reflowable books, not PDFs.
+				if (row.format.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl)) {
 				BinderyReaderOpenLine(stringResource(Res.string.label_reader_open_cache_type)) {
 					Row(
 						horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -260,6 +264,7 @@ internal fun BinderyReaderOpenSheet(
 						)
 						BinderyReaderOpenCoverageLabel(coverage = coverage)
 					}
+				}
 				}
 			}
 			Button(

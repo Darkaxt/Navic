@@ -12,7 +12,8 @@ internal fun KomikkuReadingSettingsPage(
 	hasBookSettings: Boolean,
 	onSettingsChange: (ReaderSettings) -> Unit,
 	onSettingsScopeChange: (ReaderSettingsScope) -> Unit,
-	onResetBookSettings: () -> Unit
+	onResetBookSettings: () -> Unit,
+	pageCurlSupported: Boolean = true
 ) {
 	KomikkuSettingsDialogPage(title = "For this book") {
 		SettingsSelectableChipRow(
@@ -61,6 +62,8 @@ internal fun KomikkuReadingSettingsPage(
 			onSelect = { navBarType -> onSettingsChange(settings.copy(navBarType = navBarType)) }
 		)
 		// Darkaxt/Navic#79: None = instant pages, Basic = page curl, Moderate = curl + living plates.
+		// PDFs turn pages instantly, so these rows only apply to reflowable books.
+		if (pageCurlSupported) {
 		SettingsSelectableChipRow(
 			title = "Animations",
 			options = ReaderSupportedAnimationLevels.map { level ->
@@ -85,6 +88,7 @@ internal fun KomikkuReadingSettingsPage(
 			selectedValue = normalizeReaderPageCacheLayouts(settings.pageCacheLayouts).persistedValue,
 			onSelect = { layouts -> onSettingsChange(settings.copy(pageCacheLayouts = layouts)) }
 		)
+		}
 		SettingsSelectableChipRow(
 			title = "Tap zones",
 			options = KomikkuTapZoneOptions,

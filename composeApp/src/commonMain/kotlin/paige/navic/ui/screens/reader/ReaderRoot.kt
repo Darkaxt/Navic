@@ -242,6 +242,7 @@ internal fun KomikkuReaderRoot(
 					"shellCover=${controllerState.shellCoverVisible} dialog=${controllerState.dialog}"
 			)
 		}
+		val pageCurlSupported = publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl)
 		KomikkuReaderNativeFrameHost(
 			navigator = navigator,
 			navigationOverlayVisible = controllerState.menuVisible && controllerState.chrome.settings.showTapZones == true,
@@ -258,14 +259,15 @@ internal fun KomikkuReaderRoot(
 				controllerState.chrome.settings.flowMode,
 				controllerState.chrome.settings.paged
 			) == ReaderFlowPagedVertical,
-			pageTurnCanvasEnabled =
+			// PDFs have no prepared page images: a curl there waits forever on "Preparing book".
+			pageTurnCanvasEnabled = pageCurlSupported &&
 				normalizedReaderDragAnimationMode(controllerState.chrome.settings.dragAnimationMode) ==
 					ReaderDragAnimationCanvas,
-			livingPlatesEnabled = readerLivingPlatesEnabled(
+			livingPlatesEnabled = pageCurlSupported && readerLivingPlatesEnabled(
 				controllerState.chrome.settings.dragAnimationMode,
 				controllerState.chrome.settings.animationLevel
 			),
-			livingAdvancedEnabled = readerLivingAdvancedEnabled(
+			livingAdvancedEnabled = pageCurlSupported && readerLivingAdvancedEnabled(
 				controllerState.chrome.settings.dragAnimationMode,
 				controllerState.chrome.settings.animationLevel
 			),

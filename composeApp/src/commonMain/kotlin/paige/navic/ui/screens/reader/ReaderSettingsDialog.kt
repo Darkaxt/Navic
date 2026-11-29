@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import paige.navic.reader.DefaultReaderFontSizePercent
+import paige.navic.reader.ReaderEngineCapability
+import paige.navic.reader.supportsReaderEngineCapability
 import paige.navic.reader.DefaultReaderLineHeight
 import paige.navic.reader.DefaultReaderParagraphSpacingPercent
 import paige.navic.reader.MaxReaderWhispersyncHighlightLeadMs
@@ -285,7 +287,8 @@ internal fun KomikkuReaderSettingsDialog(
 						hasBookSettings = hasBookSettings,
 						onSettingsChange = onSettingsChange,
 						onSettingsScopeChange = onSettingsScopeChange,
-						onResetBookSettings = onResetBookSettings
+						onResetBookSettings = onResetBookSettings,
+						pageCurlSupported = publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl)
 					)
 					KomikkuSettingsTab.Listening -> KomikkuListeningSettingsPage(
 						listeningSettings = listeningSettings,
@@ -294,7 +297,8 @@ internal fun KomikkuReaderSettingsDialog(
 					)
 					KomikkuSettingsTab.General -> KomikkuGeneralSettingsPage(
 						settings = settings,
-						onSettingsChange = onSettingsChange
+						onSettingsChange = onSettingsChange,
+						reflowable = publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl)
 					)
 					KomikkuSettingsTab.PdfImage -> KomikkuPdfImageSettingsPage(
 						settings = settings,

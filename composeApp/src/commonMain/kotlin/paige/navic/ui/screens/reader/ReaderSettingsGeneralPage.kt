@@ -7,9 +7,12 @@ import paige.navic.reader.*
 @Composable
 internal fun KomikkuGeneralSettingsPage(
 	settings: ReaderSettings,
-	onSettingsChange: (ReaderSettings) -> Unit
+	onSettingsChange: (ReaderSettings) -> Unit,
+	reflowable: Boolean = true
 ) {
 	KomikkuSettingsDialogPage(title = "General") {
+		// Fixed-layout PDFs ignore typography, spacing, margins and columns.
+		if (reflowable) {
 		SettingsSection(title = "Typography") {
 			SettingsSelectableChipRow(
 				title = "Font",
@@ -165,6 +168,7 @@ internal fun KomikkuGeneralSettingsPage(
 				}
 			)
 		}
+		}
 		SettingsSection(title = "Theme and device") {
 			SettingsSelectableChipRow(
 				title = "Theme",
@@ -201,6 +205,7 @@ internal fun KomikkuGeneralSettingsPage(
 					onSettingsChange(settings.copy(paperStainsEnabled = settings.paperStainsEnabled == false))
 				}
 			)
+			if (reflowable) {
 			CheckboxItem(
 				label = "Show illustrations",
 				checked = settings.illustrationsEnabled != false,
@@ -215,6 +220,7 @@ internal fun KomikkuGeneralSettingsPage(
 					onSettingsChange(settings.copy(coverBackdropEnabled = settings.coverBackdropEnabled == false))
 				}
 			)
+			}
 			CheckboxItem(
 				label = "Fullscreen",
 				checked = settings.fullscreen == true,

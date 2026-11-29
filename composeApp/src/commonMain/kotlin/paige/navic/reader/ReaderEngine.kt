@@ -4,12 +4,15 @@ const val ReaderPullUpSourceScrolledEdgeSwipe = "scrolled-edge-swipe"
 
 enum class ReaderEngineCapability {
 	Search,
-	MediaOverlay
+	MediaOverlay,
+	/** Reflowable pages: page curl, prepared page images and living plates. Fixed-layout PDF/CBZ have none. */
+	PageCurl
 }
 
 private val ReaderTextPublicationCapabilities = setOf(
 	ReaderEngineCapability.Search,
-	ReaderEngineCapability.MediaOverlay
+	ReaderEngineCapability.MediaOverlay,
+	ReaderEngineCapability.PageCurl
 )
 
 val ReaderPublicationFormat.readerEngineCapabilities: Set<ReaderEngineCapability>
