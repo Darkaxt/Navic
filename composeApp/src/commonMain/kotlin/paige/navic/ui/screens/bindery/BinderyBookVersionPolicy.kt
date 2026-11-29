@@ -555,7 +555,7 @@ internal fun String?.normalizedDuplicateRowField(): String =
 
 private fun BinderyCatalog?.findingCardsByBookFileId(
 	currentBookId: String?,
-	language: String?
+	language: Set<String>?
 ): Map<String, BinderyCatalogCard.Finding> {
 	val catalog = this ?: return emptyMap()
 	val normalizedBookId = currentBookId
@@ -683,8 +683,8 @@ private fun BinderyBookResource.toReadaloudVersionRow(
 		ebookBookFileId = bookFileId()
 	)
 
-private fun BinderyAudiobookVersion.matchesLanguage(language: String?): Boolean =
-	language == null || this.language?.normalizedBinderyAvailabilityLanguage() == language
+private fun BinderyAudiobookVersion.matchesLanguage(languages: Set<String>?): Boolean =
+	languages == null || this.language?.normalizedBinderyAvailabilityLanguage() in languages
 
 private fun BinderyAudiobookVersion.audiobookTitleLabel(): String =
 	narrator
@@ -838,13 +838,13 @@ private fun BinderyReadingOrderItem.bookFileId(): String? =
 private fun BinderyBookResource.bookFileId(): String? =
 	properties.firstNonBlankValue("bookFileId")?.takeIf { it != "0" }
 
-internal fun BinderyReadingOrderItem.matchesLanguage(language: String?): Boolean =
-	language == null || properties.firstNonBlankValue("language")
-		?.normalizedBinderyAvailabilityLanguage() == language
+internal fun BinderyReadingOrderItem.matchesLanguage(languages: Set<String>?): Boolean =
+	languages == null || properties.firstNonBlankValue("language")
+		?.normalizedBinderyAvailabilityLanguage() in languages
 
-private fun BinderyBookResource.matchesLanguage(language: String?): Boolean =
-	language == null || properties.firstNonBlankValue("language")
-		?.normalizedBinderyAvailabilityLanguage() == language
+private fun BinderyBookResource.matchesLanguage(languages: Set<String>?): Boolean =
+	languages == null || properties.firstNonBlankValue("language")
+		?.normalizedBinderyAvailabilityLanguage() in languages
 
 private fun List<BinderyReadingOrderItem>.mostCommonFormat(): String? =
 	groupingBy { item -> item.displayFormat() }

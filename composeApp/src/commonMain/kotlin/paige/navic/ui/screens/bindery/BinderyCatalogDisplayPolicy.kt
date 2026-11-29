@@ -89,11 +89,15 @@ enum class BinderyAvailabilityQueryMode {
 	Detail
 }
 
+/** The language filter as Bindery's comma list ("eng,spa"); null means every language. */
 fun normalizedBinderyLanguageFilter(language: String): String? {
-	val normalized = language.trim().lowercase()
-	return normalized
-		.takeIf { it.isNotEmpty() && it != "all" && it != "any" }
-		?.takeIf { value -> value.all { it.isLetterOrDigit() || it == '-' || it == '_' } }
+	val parts = language.split(',').map { part -> part.trim().lowercase() }.filter { it.isNotEmpty() }
+	if (parts.any { it == "all" || it == "any" }) return null
+	return parts
+		.filter { value -> value.all { it.isLetterOrDigit() || it == '-' || it == '_' } }
+		.distinct()
+		.takeIf { it.isNotEmpty() }
+		?.joinToString(",")
 }
 
 internal fun String.normalizedBinderyAvailabilityLanguage(): String? {
@@ -115,10 +119,14 @@ internal fun String.normalizedBinderyAvailabilityLanguage(): String? {
 	}
 }
 
-internal fun normalizedBinderyAvailabilityLanguageFilter(languageFilter: String?): String? =
+/** The filter's languages as Bindery codes ("eng", "spa"); null means every language. */
+internal fun normalizedBinderyAvailabilityLanguageFilter(languageFilter: String?): Set<String>? =
 	languageFilter
 		?.let(::normalizedBinderyLanguageFilter)
-		?.normalizedBinderyAvailabilityLanguage()
+		?.split(',')
+		?.mapNotNull { language -> language.normalizedBinderyAvailabilityLanguage() }
+		?.toSet()
+		?.takeIf { it.isNotEmpty() }
 
 fun binderyAvailabilityFilteredCatalogPath(
 	path: String,
@@ -553,7 +561,10 @@ private fun BinderyAvailability.bookMediaOwnershipStatus(languageFilter: String?
 		)
 	if (combinationFormatsByLanguage.isNotEmpty()) {
 		val strongestOwnedFormats = if (normalizedLanguage != null) {
-			combinationFormatsByLanguage[normalizedLanguage].orEmpty().toSet()
+			combinationFormatsByLanguage.filterKeys { it in normalizedLanguage }.values
+				.maxByOrNull { formats -> formats.toSet().count { it in BinderyRequiredBookFormats } }
+				.orEmpty()
+				.toSet()
 		} else {
 			combinationFormatsByLanguage.values
 				.maxByOrNull { formats -> formats.toSet().count { it in BinderyRequiredBookFormats } }
@@ -591,13 +602,13 @@ private fun BinderyAvailability.bookMediaOwnershipStatus(languageFilter: String?
 private fun ownershipStatusForAggregateBookFormats(
 	formats: Set<String>,
 	languages: List<String>,
-	normalizedLanguage: String?
+	normalizedLanguage: Set<String>?
 ): AurralOwnershipStatus {
 	val normalizedLanguages = languages
 		.mapNotNull { language -> language.normalizedBinderyAvailabilityLanguage() }
 		.toSet()
 	if (normalizedLanguage != null) {
-		if (normalizedLanguages.isNotEmpty() && normalizedLanguage !in normalizedLanguages) {
+		if (normalizedLanguages.isNotEmpty() && normalizedLanguages.none { it in normalizedLanguage }) {
 			return AurralOwnershipStatus.Missing
 		}
 		if (normalizedLanguages.size > 1 &&
@@ -635,11 +646,17 @@ private fun concreteBookMediaStatus(
 private fun BinderyAvailability?.ownedMediaFormats(languageFilter: String? = null): Set<String> {
 	if (this == null || owned != true) return emptySet()
 	val normalizedLanguage = normalizedBinderyAvailabilityLanguageFilter(languageFilter)
-	val combinationFormats = ownedCombinations.mapNotNull { combination ->
-		val combinationLanguage = combination.language.normalizedBinderyAvailabilityLanguage()
-		if (normalizedLanguage != null && combinationLanguage != normalizedLanguage) return@mapNotNull null
-		combination.format.normalizedBinderyMediaFormat()
-	}
+	// Formats of the best selected language: an English ebook and a Spanish audiobook are not one book.
+	val combinationFormats = ownedCombinations
+		.mapNotNull { combination ->
+			val combinationLanguage = combination.language.normalizedBinderyAvailabilityLanguage()
+			if (normalizedLanguage != null && combinationLanguage !in normalizedLanguage) return@mapNotNull null
+			combination.format.normalizedBinderyMediaFormat()?.let { format -> combinationLanguage to format }
+		}
+		.groupBy(keySelector = { (language, _) -> language }, valueTransform = { (_, format) -> format })
+		.values
+		.maxByOrNull { formats -> formats.toSet().count { it in BinderyRequiredBookFormats } }
+		.orEmpty()
 	if (ownedCombinations.isNotEmpty()) {
 		return combinationFormats.toSet()
 	}
@@ -649,7 +666,7 @@ private fun BinderyAvailability?.ownedMediaFormats(languageFilter: String? = nul
 	val normalizedFormats = ownedFormats.mapNotNull(String::normalizedBinderyMediaFormat)
 	val languagesMatch = normalizedLanguage == null ||
 		normalizedLanguages.isEmpty() ||
-		normalizedLanguage in normalizedLanguages
+		normalizedLanguages.any { it in normalizedLanguage }
 	val aggregateFormatsAreLanguageSafe = normalizedLanguage == null ||
 		normalizedLanguages.size <= 1 ||
 		BinderyRequiredBookFormats.count(normalizedFormats::contains) <= 1
@@ -669,11 +686,11 @@ private fun List<BinderyLink>.concreteLinkMediaFormats(languageFilter: String? =
 	}.toSet()
 }
 
-private fun BinderyLink.matchesLanguage(language: String?): Boolean =
-	language == null ||
+private fun BinderyLink.matchesLanguage(languages: Set<String>?): Boolean =
+	languages == null ||
 		properties.firstNonBlankValue("language")
 			?.normalizedBinderyAvailabilityLanguage()
-			?.let { it == language } != false
+			?.let { it in languages } != false
 
 private fun BinderyLink.concreteMediaFormat(): String? =
 	properties.firstNonBlankValue("kind", "mediaType", "format")

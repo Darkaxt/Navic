@@ -156,3 +156,60 @@ private fun BinderyReadingProgress.updatedAtValue(): Long = updatedAt?.trim()?.t
 
 private fun BinderyReadingProgress.validFraction(): Double? =
 	progressFraction?.takeIf { it.isFinite() && it > 0.0 }?.coerceAtMost(1.0)
+
+/** Languages offered by the Bindery language filter, in display order. */
+val BinderySelectableLanguages = listOf("eng", "spa", "fra", "deu", "ita", "por", "jpn", "kor", "zho")
+
+/** The flag shown beside a language; an unknown language gets a neutral white flag. */
+fun binderyLanguageFlag(language: String): String =
+	when (language) {
+		"eng" -> "\uD83C\uDDEC\uD83C\uDDE7"
+		"spa" -> "\uD83C\uDDEA\uD83C\uDDF8"
+		"fra" -> "\uD83C\uDDEB\uD83C\uDDF7"
+		"deu" -> "\uD83C\uDDE9\uD83C\uDDEA"
+		"ita" -> "\uD83C\uDDEE\uD83C\uDDF9"
+		"por" -> "\uD83C\uDDF5\uD83C\uDDF9"
+		"jpn" -> "\uD83C\uDDEF\uD83C\uDDF5"
+		"kor" -> "\uD83C\uDDF0\uD83C\uDDF7"
+		"zho" -> "\uD83C\uDDE8\uD83C\uDDF3"
+		else -> "\uD83C\uDFF3\uFE0F"
+	}
+
+/** "🇪🇸 Español": a language chip or row label. */
+fun binderyLanguageFlagLabel(language: String): String =
+	"${binderyLanguageFlag(language)} ${binderyLanguageDisplayName(language)}"
+
+/** The filter's languages as Bindery codes; empty means every language. */
+fun binderyLanguageFilterCodes(filter: String): Set<String> =
+	normalizedBinderyAvailabilityLanguageFilter(filter).orEmpty()
+
+/** The filter with [language] switched on or off; switching the last one off means every language. */
+fun binderyLanguageFilterToggled(filter: String, language: String): String {
+	val current = binderyLanguageFilterCodes(filter)
+	val next = if (language in current) current - language else current + language
+	return BinderySelectableLanguages.filter { it in next }
+		.plus(next.filterNot { it in BinderySelectableLanguages }.sorted())
+		.joinToString(",")
+		.ifEmpty { "all" }
+}
+
+/** "Minotauro Ediciones · EPUB": tells editions of one language apart in the open sheet. */
+fun binderyEditionLabel(row: BinderyBookVersionRow): String {
+	val format = row.format.name.uppercase()
+	val title = row.title.trim()
+	return if (title.isEmpty() || title.equals(format, ignoreCase = true)) format else "$title · $format"
+}
+
+/** Editions in [language], the most recently read first, then EPUBs. */
+fun binderyEditionsInLanguage(
+	editions: List<BinderyBookVersionRow>,
+	language: String?,
+	progresses: List<BinderyReadingProgress>
+): List<BinderyBookVersionRow> =
+	editions
+		.filter { row -> row.language == language }
+		.sortedWith(
+			compareByDescending<BinderyBookVersionRow> { row ->
+				progresses.progressFor(row)?.updatedAtValue() ?: Long.MIN_VALUE
+			}.thenBy { row -> if (row.format == ReaderPublicationFormat.Epub) 0 else 1 }
+		)

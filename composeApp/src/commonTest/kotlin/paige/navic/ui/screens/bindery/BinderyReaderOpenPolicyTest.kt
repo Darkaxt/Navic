@@ -69,6 +69,39 @@ class BinderyReaderOpenPolicyTest {
 		assertEquals(BinderyBookLanguageChoice(), binderyBookLanguageChoice("not json", "7"))
 	}
 
+	@Test
+	fun languageFilterAcceptsSeveralLanguagesOrAll() {
+		assertEquals("eng,spa", normalizedBinderyLanguageFilter(" ENG, spa ,eng"))
+		assertNull(normalizedBinderyLanguageFilter("eng,all"))
+		assertNull(normalizedBinderyLanguageFilter(""))
+		assertEquals(setOf("eng", "spa"), binderyLanguageFilterCodes("eng,spa"))
+		assertEquals(emptySet(), binderyLanguageFilterCodes("all"))
+	}
+
+	@Test
+	fun togglingLanguagesKeepsDisplayOrderAndFallsBackToAll() {
+		assertEquals("eng,spa", binderyLanguageFilterToggled("eng", "spa"))
+		assertEquals("eng,spa", binderyLanguageFilterToggled("spa", "eng"))
+		assertEquals("spa", binderyLanguageFilterToggled("eng,spa", "eng"))
+		assertEquals("all", binderyLanguageFilterToggled("eng", "eng"))
+		assertEquals("fra", binderyLanguageFilterToggled("all", "fra"))
+	}
+
+	@Test
+	fun languagesHaveFlags() {
+		assertEquals("\uD83C\uDDEA\uD83C\uDDF8 Espa\u00f1ol", binderyLanguageFlagLabel("spa"))
+		assertEquals("\uD83C\uDDEC\uD83C\uDDE7", binderyLanguageFlag("eng"))
+		assertEquals("\uD83C\uDFF3\uFE0F", binderyLanguageFlag("xyz"))
+	}
+
+	@Test
+	fun editionsInOneLanguageListTheMostRecentlyReadFirst() {
+		val progresses = listOf(progress(englishOther.id, 0.4, updatedAt = 20L))
+		assertEquals(listOf(englishOther, english), binderyEditionsInLanguage(editions, "eng", progresses))
+		assertEquals(listOf(spanish), binderyEditionsInLanguage(editions, "spa", progresses))
+		assertEquals("Minotauro \u00b7 EPUB", binderyEditionLabel(spanish))
+	}
+
 	private fun edition(id: String, title: String, language: String) =
 		BinderyBookVersionRow(id = id, kind = BinderyBookVersionKind.Ebook, title = title, subtitle = null, language = language)
 

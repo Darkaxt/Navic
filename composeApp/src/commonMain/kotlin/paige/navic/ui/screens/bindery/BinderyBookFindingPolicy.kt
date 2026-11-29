@@ -44,7 +44,7 @@ fun binderyBookFindingRows(
 		.filterIsInstance<BinderyCatalogCard.Finding>()
 		.mapIndexedNotNull { index, card ->
 			val metadata = card.finding
-			if (language != null && metadata?.language?.normalizedBinderyAvailabilityLanguage() != language) {
+			if (language != null && metadata?.language?.normalizedBinderyAvailabilityLanguage() !in language) {
 				return@mapIndexedNotNull null
 			}
 			if (!card.isAvailableFindingCandidate(languageFilter)) {
@@ -98,7 +98,7 @@ fun binderyBookFindingRows(
 private fun BinderyFindingMetadata?.isImportedCurrentBookFindingAlreadyRepresented(
 	currentBookId: String?,
 	kind: BinderyBookFindingKind,
-	language: String?,
+	language: Set<String>?,
 	concreteVersionRows: List<BinderyBookVersionRow>
 ): Boolean {
 	val metadata = this ?: return false
@@ -144,13 +144,13 @@ internal fun BinderyFindingMapping.matchesFindingKind(
 }
 
 internal fun BinderyFindingMapping.matchesFindingLanguage(
-	language: String?,
+	language: Set<String>?,
 	metadata: BinderyFindingMetadata
 ): Boolean {
 	if (language == null) return true
 	val actual = targetLanguage?.normalizedBinderyAvailabilityLanguage()
 		?: metadata.language?.normalizedBinderyAvailabilityLanguage()
-	return actual == language
+	return actual in language
 }
 
 internal fun binderyFindingFileRowKey(file: BinderyFindingFile, index: Int): String =

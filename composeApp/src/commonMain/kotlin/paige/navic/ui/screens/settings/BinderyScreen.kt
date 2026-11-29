@@ -1,7 +1,10 @@
 package paige.navic.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -53,6 +57,7 @@ import navic.composeapp.generated.resources.info_bindery_service_status_unavaila
 import navic.composeapp.generated.resources.info_bindery_testing
 import navic.composeapp.generated.resources.info_bindery_unauthorized
 import navic.composeapp.generated.resources.info_bindery_unsupported
+import navic.composeapp.generated.resources.option_bindery_all_languages
 import navic.composeapp.generated.resources.option_bindery_api_key
 import navic.composeapp.generated.resources.option_bindery_audiobooks
 import navic.composeapp.generated.resources.option_bindery_authors
@@ -94,6 +99,10 @@ import paige.navic.ui.components.common.integrationFailedIndicators
 import paige.navic.ui.components.common.integrationLoadingIndicators
 import paige.navic.ui.components.layouts.NestedTopBar
 import paige.navic.ui.core.UiState
+import paige.navic.ui.screens.bindery.BinderySelectableLanguages
+import paige.navic.ui.screens.bindery.binderyLanguageFilterCodes
+import paige.navic.ui.screens.bindery.binderyLanguageFilterToggled
+import paige.navic.ui.screens.bindery.binderyLanguageFlagLabel
 import paige.navic.ui.screens.settings.components.SettingSelectionRow
 import paige.navic.ui.screens.settings.components.SettingSwitchRow
 import paige.navic.ui.screens.settings.components.SettingValueRow
@@ -184,12 +193,9 @@ fun SettingsBinderyScreen() {
 								keyboardType = KeyboardType.Password,
 								isPassword = true
 							)
-							BinderyField(
-								title = stringResource(Res.string.option_bindery_language_filter),
-								subtitle = stringResource(Res.string.subtitle_bindery_language_filter),
-								value = preferenceManager.binderyLanguageFilter,
-								onValueChange = { preferenceManager.binderyLanguageFilter = it },
-								keyboardType = KeyboardType.Text
+							BinderyLanguageFilterRow(
+								filter = preferenceManager.binderyLanguageFilter,
+								onFilterChange = { preferenceManager.binderyLanguageFilter = it }
 							)
 							SettingSelectionRow(
 								title = { Text(stringResource(Res.string.option_bindery_book_grid_columns)) },
@@ -266,6 +272,43 @@ fun SettingsBinderyScreen() {
 					.align(Alignment.TopStart)
 					.padding(start = 12.dp, top = innerPadding.calculateTopPadding() + 8.dp)
 			)
+		}
+	}
+}
+
+/** Flag chips: any number of languages, or every language. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BinderyLanguageFilterRow(
+	filter: String,
+	onFilterChange: (String) -> Unit
+) {
+	val selected = binderyLanguageFilterCodes(filter)
+	FormRow {
+		Column(Modifier.weight(1f)) {
+			Text(stringResource(Res.string.option_bindery_language_filter))
+			Text(
+				text = stringResource(Res.string.subtitle_bindery_language_filter),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+			FlowRow(
+				modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+				horizontalArrangement = Arrangement.spacedBy(8.dp)
+			) {
+				FilterChip(
+					selected = selected.isEmpty(),
+					onClick = { onFilterChange("all") },
+					label = { Text(stringResource(Res.string.option_bindery_all_languages)) }
+				)
+				(BinderySelectableLanguages + selected.filterNot { it in BinderySelectableLanguages }).forEach { language ->
+					FilterChip(
+						selected = language in selected,
+						onClick = { onFilterChange(binderyLanguageFilterToggled(filter, language)) },
+						label = { Text(binderyLanguageFlagLabel(language)) }
+					)
+				}
+			}
 		}
 	}
 }

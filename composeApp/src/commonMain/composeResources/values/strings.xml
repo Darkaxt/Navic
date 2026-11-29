@@ -247,7 +247,8 @@
 	<string name="subtitle_bindery_enabled">Use Bindery's API-key authenticated OPDS 2 catalog for audiobooks.</string>
 	<string name="subtitle_bindery_opds_url">The canonical OPDS 2 root, for example https://bindery.example.com/opds</string>
 	<string name="subtitle_bindery_api_key">Sent as X-Api-Key to OPDS catalogs, manifests, covers, and audio resources.</string>
-	<string name="subtitle_bindery_language_filter">ISO language code used to filter owned Bindery catalog entries. Leave blank for all languages.</string>
+	<string name="subtitle_bindery_language_filter">Languages shown in the Bindery catalog. Pick several to see every edition you read.</string>
+	<string name="option_bindery_all_languages">All languages</string>
 	<string name="subtitle_bindery_book_grid_columns">Minimum columns used by Bindery book and collection grids.</string>
 	<string name="subtitle_ebook_reader">Reader fonts, layout, and Storyteller media overlay defaults</string>
 	<string name="subtitle_ebook_reader_font_family">Default font source used inside EPUB publications.</string>
@@ -997,6 +998,7 @@
 	<string name="info_reader_cache_coverage_none">No pages cached yet</string>
 	<string name="info_reader_cache_coverage_ready">All pages ready</string>
 	<string name="label_reader_open_book_language">Book language</string>
+	<string name="label_reader_open_edition">Edition</string>
 	<string name="label_reader_open_audio_language">Audio language</string>
 	<string name="label_reader_open_start_at">Start at</string>
 	<string name="label_reader_open_this_edition">This edition</string>

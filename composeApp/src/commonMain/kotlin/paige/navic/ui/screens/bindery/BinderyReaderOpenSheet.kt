@@ -53,6 +53,7 @@ import navic.composeapp.generated.resources.info_reader_open_not_started
 import navic.composeapp.generated.resources.info_reader_open_read_fraction
 import navic.composeapp.generated.resources.label_reader_open_audio_language
 import navic.composeapp.generated.resources.label_reader_open_book_language
+import navic.composeapp.generated.resources.label_reader_open_edition
 import navic.composeapp.generated.resources.label_reader_open_cache_type
 import navic.composeapp.generated.resources.label_reader_open_media_type
 import navic.composeapp.generated.resources.label_reader_open_narrator
@@ -116,6 +117,12 @@ internal fun BinderyReaderOpenSheet(
 	var narratorIndex by remember(bookId) { mutableStateOf(0) }
 	var cacheScope by remember(bookId) { mutableStateOf(preferenceManager.readerPageCacheScopeForBook(bookId)) }
 	val bookLanguages = binderyEditionLanguages(allEditions)
+	// Several editions in one language (publisher, EPUB/PDF): the reader picks one, nothing is auto-chosen silently.
+	val languageEditions = binderyEditionsInLanguage(
+		allEditions.filter { edition -> edition.kind == row.kind },
+		row.language,
+		progresses
+	)
 	val allMatches = row.whispersyncAudiobookLaunchMatches()
 	val audioLanguages = binderyMatchLanguages(allMatches)
 	val matches = binderyMatchesForLanguage(allMatches, audioLanguage)
@@ -208,7 +215,7 @@ internal fun BinderyReaderOpenSheet(
 				if (bookLanguages.size > 1) {
 					BinderyReaderOpenLine(stringResource(Res.string.label_reader_open_book_language)) {
 						BinderyReaderOpenChips(
-							labels = bookLanguages.map(::binderyLanguageDisplayName),
+							labels = bookLanguages.map(::binderyLanguageFlagLabel),
 							selectedIndex = bookLanguages.indexOf(row.language),
 							onSelect = { index ->
 								row = binderyEditionForLanguage(allEditions, bookLanguages[index], row, progresses)
@@ -217,10 +224,22 @@ internal fun BinderyReaderOpenSheet(
 						)
 					}
 				}
+				if (languageEditions.size > 1) {
+					BinderyReaderOpenLine(stringResource(Res.string.label_reader_open_edition)) {
+						BinderyReaderOpenChips(
+							labels = languageEditions.map(::binderyEditionLabel),
+							selectedIndex = languageEditions.indexOfFirst { edition -> edition.id == row.id },
+							onSelect = { index ->
+								row = languageEditions[index]
+								narratorIndex = 0
+							}
+						)
+					}
+				}
 				if (audiobook && audioLanguages.size > 1) {
 					BinderyReaderOpenLine(stringResource(Res.string.label_reader_open_audio_language)) {
 						BinderyReaderOpenChips(
-							labels = audioLanguages.map(::binderyLanguageDisplayName),
+							labels = audioLanguages.map(::binderyLanguageFlagLabel),
 							selectedIndex = audioLanguages.indexOf(audioLanguage),
 							onSelect = { index ->
 								audioLanguage = audioLanguages[index]
@@ -331,7 +350,7 @@ private fun BinderyReaderOpenHeader(
 			Text(
 				text = listOfNotNull(
 					row.title.trim().takeIf { it.isNotEmpty() },
-					row.language?.let(::binderyLanguageDisplayName)
+					row.language?.let(::binderyLanguageFlagLabel)
 				).joinToString(" · "),
 				style = MaterialTheme.typography.bodyMedium,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,

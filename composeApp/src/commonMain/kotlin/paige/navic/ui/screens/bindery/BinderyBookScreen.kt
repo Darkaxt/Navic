@@ -666,7 +666,8 @@ private fun BinderyBookVersionListItem(
 					verticalAlignment = Alignment.CenterVertically
 				) {
 					Text(
-						text = row.title,
+						// The flag tells editions in different languages apart at a glance.
+						text = row.language?.let { language -> "${binderyLanguageFlag(language)} ${row.title}" } ?: row.title,
 						style = MaterialTheme.typography.titleSmall,
 						maxLines = 2,
 						overflow = TextOverflow.Ellipsis,
