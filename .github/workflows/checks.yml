@@ -8,6 +8,9 @@ on:
     paths:
       - "**/gradle-wrapper.jar"
 
+permissions:
+  contents: read
+
 jobs:
   validation:
     name: Validate Gradle Wrapper
