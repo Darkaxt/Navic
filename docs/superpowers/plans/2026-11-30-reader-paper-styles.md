@@ -1,0 +1,321 @@
+# Reader Paper by Period, Effects by Genre: Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** EPUB books render on paper chosen by period (stock) with genre marks (effects), including seepage, a textured curl back, show-through and a paper-matched WordSync highlight. All of it is driven by Bindery properties, and a Navic per-book menu can replace either axis.
+
+**Architecture:**
+- **Shared JS module.** A pure, DOM-free module, `navic-reader-paper-effects.js`, owns every deterministic decision: event schedule, seepage, variant picks and highlight style. Both the reader and the HTML tuning lab import it, so agreed lab values are exactly what ships.
+- **Kotlin side.**
+  - Resolves the per-book paper profile: Navic override, then Bindery properties, then modern.
+  - Downloads content-addressed texture files from `/opds/paper-styles` into managed storage.
+  - Hands the JS runtime one `paperProfile` payload of file URLs plus params.
+- **Native curl.** It composes the reverse face from the same profile.
+
+**Tech Stack:**
+- Kotlin Multiplatform (commonMain plus androidMain), kotlin.test host tests through the Gradle gate.
+- Reader JS ES modules, unit-tested with `node --test` through pipeline-gate.
+- Texture pipeline: Python 3.11 (`C:/Users/darka/AppData/Local/Programs/Python/Python311/python.exe`) with Pillow 12 and stdlib unittest. There is no numpy.
+
+**Spec:** `docs/superpowers/specs/2026-11-30-reader-paper-styles-design.md`
+
+## Global Constraints
+
+**Vocabulary**
+- Stocks: `vellum`, `rag`, `pulp`, `modern`, `polymer`, `austerity`.
+- Effects: `blood`, `water`, `soot`, `wear`.
+- An unknown stock renders as `modern`. Unknown effects are ignored.
+
+**Bindery fields**
+- `properties.paperStock` is a string, omitted when modern.
+- `properties.paperEffects` is a string array, omitted when empty.
+- `properties.paperSource` is `{stock, effects}`.
+- The index is `GET /opds/paper-styles` returning `{version, stocks:{<stock>:{files, params}}, effects:{<effect>:{files, params}}}`.
+  Each file is `{role, variant, href, sha256, bytes, type}`.
+- Files come from `GET /opds/paper-styles/files/{sha256}`, behind X-Api-Key.
+- Stock roles: `paper`, `edge`, `rim`, `stain`. Effect roles: `mark`, `edge`.
+
+**Resolution**
+- Order: Navic per-book choice, then Bindery properties, then `modern` with no effects.
+- The three existing switches (texture, edges, stains) still apply on top.
+
+**Effect behaviour**
+- Events happen on about 1 page in 6–8 (`params.eventRate`). A stable hash of (book, page) decides them.
+- Marks go in corners and margins only, never under the text block.
+- Seepage: page n+k shows the mark at `strength × (seepDecay × porosity)^k`, blurred more each step and mirrored horizontally on odd k. It lasts up to `seepPages` (2–3) pages.
+- Polymer porosity is 0, so nothing seeps and nothing soaks through on polymer.
+- Soot never seeps.
+- Blood is mostly dried oxblood to rust-brown. Bright red is rare and low strength.
+
+**Show-through and curl**
+- Resting page: the next page's prepared raster, mirrored and blurred, at the stock's show-through strength. Polymer uses the previous page, unmirrored, as e-ink ghosting.
+- When no raster exists, there is no show-through. Never fake it.
+- Curl reverse face: stock texture, plus this page's marks mirrored and scaled by porosity, plus this page's text mirrored at show-through strength.
+
+**WordSync highlight**
+- Comes from each stock's `params.highlight`.
+- Applies while the new "Match paper" choice is selected, which is the default. An explicit colour pick overrides it.
+
+**Stability and scope**
+- A page looks identical every time you return to it.
+- PDF and CBZ keep today's behaviour.
+- No changes to typography or themes.
+
+**Licensing and storage**
+- No Magnific donor or derivative may enter the Navic repo. Processed output lives in `D:/Projects/Navic-paper-donors/out/` and on Bindery only.
+- Donor processing is ordinary image processing only, never AI.
+- A `CREDITS.md` with page URLs travels with every folder.
+
+**Ways of working**
+- No preparation UI on the reading page.
+- Keep the curl, WordSync, OpenDyslexic, the existing paper texture and the back cover.
+- No new visual effect ships before the owner agrees its values on the tuning lab.
+
+**Release**
+- Version scheme: plain semver, versionCode +1.
+- Signed release cert SHA-256 `ebbe97087182d720ffcb5125b1050e8adccc5db25b23b5b73c9495b9eaa1dae7`.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Push to `fork` master.
+
+## Review Focus
+
+1. **Bindery has not published textures yet.** The index is the empty `{"version":2,"stocks":{},"effects":{}}`, but books already carry `paperStock: vellum`. Expect today's modern paper, no effect marks, no errors and no repeated fetch loop. Test: Task 5 `emptyIndexResolvesToModernWithoutRetryStorm`.
+2. **Offline after a previous download.** Expect cached files to keep rendering the chosen stock, and a failed index fetch not to clear the cache. Test: Task 5 `offlineIndexFailureKeepsCachedProfile`.
+3. **Returning to a page, or reopening the book.** Expect the same marks, variant and seep on that page. Test: Task 1 `samePageSameDecorationAcrossCalls`.
+4. **The user picked an explicit WordSync colour before this feature.** Expect their colour to be kept, not reset to "Match paper". Test: Task 6 `existingCustomHighlightColourIsPreserved`.
+5. **Narrow margins** (large font, phone portrait). Expect marks to shrink or skip rather than overlap the text block. Test: Task 1 `marksNeverIntersectTextBlock`.
+
+---
+
+### Task 1: Shared paper-effects module (pure JS)
+
+**Files:**
+- Create: `composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js`
+- Test: `scripts/reader-js-tests/paper-effects.test.mjs`
+
+**Interfaces:**
+- Produces:
+  - `paperHash(text: string) -> uint32`: FNV-1a.
+  - `paperEventForPage({bookKey, pageIndex, effect, params}) -> null | {effect, variant, anchor: 'tl'|'tr'|'bl'|'br'|'top'|'bottom'|'outer', rotationDeg, mirror: boolean, scale, strength, tint: 'dried'|'fresh'}`
+  - `paperMarksForPage({bookKey, pageIndex, effects: string[], effectParams: {[effect]: params}, stockParams, pageBox: {w, h}, textBox: {x, y, w, h}}) -> Array<{effect, sourcePage, k, strength, blurPx, mirror, rect: {x, y, w, h}, variant, rotationDeg}>`
+  - `paperHighlightStyle(stockParams, themeKey) -> {color, blend, shape: 'wash'|'underline'|'bar'|'glow'}`
+  - `PaperStocks`, `PaperEffects`, `normalizePaperStock(value) -> string`, `normalizePaperEffects(values) -> string[]`
+  - `PaperDefaultParams`: placeholder defaults per stock and effect, replaced by lab-agreed values.
+- Tint rule: `tint` is `'fresh'` only when `hash % 100 < params.freshPercent`. The blood default for `freshPercent` is 8.
+
+- [ ] **Step 1: Write the failing tests** in `scripts/reader-js-tests/paper-effects.test.mjs`, using `node:test` and `node:assert/strict`:
+  - `samePageSameDecorationAcrossCalls`: two calls with identical inputs give deep-equal output.
+  - `eventRateRoughlyOneInSeven`: blood with `eventRate: 1/7` over pages 0..6999 gives between 850 and 1150 events.
+  - `seepDecaysMirrorsAndStops`: for an event on page 10 with `seepDecay 0.5`, `porosity 0.8` and `seepPages 3`:
+    - page 11 has a mark with `k=1`, strength `0.4×s`, `mirror` the opposite of the source;
+    - page 12 has `k=2`, strength `0.16×s`, same mirror as the source, and a larger `blurPx`;
+    - page 14 has no mark from source 10.
+  - `polymerAndSootNeverSeep`: `porosity 0` gives no marks with `k>0`, and so does effect `soot` with any porosity.
+  - `marksNeverIntersectTextBlock`: across 2000 pages, pageBox 1000×1600 and textBox {x:120, y:140, w:760, h:1320}, no `rect` intersects textBox. When margins are under 40px, the result is `[]`.
+  - `unknownValuesNormalize`: `normalizePaperStock('papyrus')` is `'modern'`, and `normalizePaperEffects(['blood', 'glitter'])` is `['blood']`.
+  - `existingCustomHighlightColourIsPreserved` is Task 6's test, not this one.
+- [ ] **Step 2:** Run `"$LOCALAPPDATA/Tools/llm-coordinator/bin/coordinator-client.exe" gate exec --tool pipeline --memory-limit-mib 512 -- node --test scripts/reader-js-tests/` and expect FAIL (the module is missing).
+- [ ] **Step 3: Implement the module.**
+  - Seepage looks backwards: for page p, check pages p-1..p-seepPages for events.
+  - Mark rects are placed in the largest margin region that fits `scale × 0.18 × min(w, h)`. A mark that doesn't fit is shrunk down to 0.5×, then dropped.
+- [ ] **Step 4:** Run the same command and expect PASS (6 tests).
+- [ ] **Step 5:** Commit: `feat(reader): pure paper-effects module (events, seepage, highlight style)`.
+
+### Task 2: HTML tuning lab (owner gate)
+
+**Files:**
+- Create:
+  - `docs/superpowers/prototypes/reader-paper-styles/index.html`
+  - `docs/superpowers/prototypes/reader-paper-styles/polymer.js`
+  - `docs/superpowers/prototypes/reader-paper-styles/README.md`
+- Modify: `composeApp/src/androidHostTest/kotlin/paige/navic/reader/ReaderRuntimePaperSurfaceTest.kt`, adding a tracked-lab test.
+
+**Interfaces:**
+- Consumes: Task 1's module, imported by relative path from the assets folder.
+- Produces:
+  - `generatePolymerTile({size, cellPx, contrast, scratchDensity, seed}) -> HTMLCanvasElement`, a procedural hexagon tile.
+  - An "Export params.json" button that writes `{stocks:{..}, effects:{..}}` in the Task 3 `params.json` shape.
+
+- [ ] **Step 1: Write the failing test** `readerPaperStylesLabIsTrackedAndUsesProductionModule`. It asserts that `index.html` exists and contains:
+  - `navic-reader-paper-effects.js`
+  - `data-stock="polymer"`
+  - `id="page-strip"`
+  - `id="export-params"`
+  - `data-theme="sepia"`, `data-theme="light"`, `data-theme="dark"`
+  - `id="highlight-preview"`
+- [ ] **Step 2:** Gate build with test pattern `paige.navic.reader.ReaderRuntimePaperSurfaceTest`. Expect FAIL.
+- [ ] **Step 3: Build the lab.**
+  - Real sample text in all three themes.
+  - A stock picker: `modern` uses the built-in `paper-texture-05.jpg`; donor stocks load from `D:/Projects/Navic-paper-donors/out/` when served locally, otherwise a flat swatch.
+  - Effect toggles, and a slider for every param in Task 1's `PaperDefaultParams`.
+  - An 8-page strip (`#page-strip`) driven by `paperMarksForPage`.
+  - Polymer variants side by side.
+  - A highlighted playing word per stock (`#highlight-preview`).
+  - Placeholder marks drawn procedurally: blobs and rings. Donor art never enters the repo.
+  - The README says how to serve it (`python -m http.server` from the repo root plus a donor-out mount) and lists the review checklist.
+- [ ] **Step 4:** Gate build. Expect PASS. Open the lab in Claude in Chrome and screenshot each stock and the strip.
+- [ ] **Step 5:** Commit: `feat(reader): paper styles tuning lab`. Send the owner the lab and the screenshots.
+- [ ] **Owner gate:** values are agreed in the lab and exported to `params.json`. Tasks 7–8 are blocked until then; Tasks 3–6 can proceed.
+
+### Task 3: Donor texture pipeline
+
+**Files (public scripts, private output):**
+- Create:
+  - `tools/paper-styles/process_donors.py`
+  - `tools/paper-styles/test_process_donors.py`
+  - `tools/paper-styles/donors.json`: a manifest mapping each donor file to `{folder, role, op}`. It names files only and contains no image data.
+
+**Interfaces:**
+- Consumes: `D:/Projects/Navic-paper-donors/<folder>/*.jpg` and `CREDITS.md`, plus the exported `params.json` from Task 2.
+- Produces: `D:/Projects/Navic-paper-donors/out/{stocks,effects}/<name>/<role>-NN.webp`, plus `params.json` and `CREDITS.md`. That is the exact Bindery layout.
+- Ops:
+  - `tile`: crop the central 85%, offset-and-mirror blend to make it seamless, resize to 1024, WebP q82.
+  - `isolate`: white-key to alpha. Luminance above 0.92 is transparent and there is a soft ramp to 0.80.
+  - `recolor <hex>`: multiply-tint the isolated mark, for example `#5a1a12` for dried blood.
+  - `edge`: radial-darkening edge mask from the source.
+
+- [ ] **Step 1: Write the failing unittest cases** against synthetic Pillow images:
+  - `tile_is_seamless`: after `tile`, the mean absolute difference between the left and right edge columns is under 3 out of 255, and the same for top and bottom.
+  - `isolate_white_is_transparent`: a white pixel gets alpha 0, a dark red pixel alpha 255.
+  - `recolor_keeps_alpha`.
+  - `output_layout_matches_contract`: writes `out/stocks/vellum/paper-01.webp` and `params.json`.
+  - `credits_copied`.
+- [ ] **Step 2:** Run `gate exec --tool pipeline --memory-limit-mib 2048 -- C:/Users/darka/AppData/Local/Programs/Python/Python311/python.exe -I -m unittest tools/paper-styles/test_process_donors.py`. Expect FAIL.
+- [ ] **Step 3: Implement** `process(manifest_path, donors_root, out_root, params_path) -> list[Path]`, streaming one image at a time. Donors can be 25 MB JPEGs, so use `Image.draft` and downscale on open.
+- [ ] **Step 4:** Run the tests and expect PASS. Then run on the downloaded donors and contact-sheet the output for a visual check.
+- [ ] **Step 5:** Commit the scripts only. Hand the `out/` folders to Bindery (eBook Backend thread) for `<config>/paper-styles/`, and verify `GET /opds/paper-styles` lists them.
+
+### Task 4: Bindery paper properties in Navic
+
+**Files:**
+- Modify: `composeApp/src/commonMain/kotlin/paige/navic/data/remote/bindery/BinderyDtoMapping.kt`. `toStringProperties` drops arrays today, so add array extraction for `paperEffects`.
+- Create: `composeApp/src/commonMain/kotlin/paige/navic/reader/ReaderPaperStyle.kt`
+- Test: `composeApp/src/commonTest/kotlin/paige/navic/reader/ReaderPaperStyleTest.kt`
+
+**Interfaces:**
+- Produces:
+  - `data class ReaderPaperChoice(val stock: String, val effects: List<String>)`
+  - `fun binderyPaperChoice(properties: Map<String, JsonElement>?): ReaderPaperChoice?`, which returns null when both fields are absent.
+  - `fun resolveReaderPaperChoice(navicStock: String?, navicEffects: List<String>?, bindery: ReaderPaperChoice?): ReaderPaperChoice`
+  - The publication model gains `paperChoice: ReaderPaperChoice?`.
+- Resolution: `null` means Automatic. Navic stock and Navic effects override independently.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `pulpBloodWearParses`: `{paperStock:"pulp", paperEffects:["blood","wear"]}`.
+  - `absentMeansNull`.
+  - `unknownStockBecomesModern`.
+  - `navicStockOverridesOnlyStock`: Navic stock `rag` with Bindery pulp+blood gives rag+blood.
+  - `navicEffectsEmptyListMeansNoEffects`: `[]` is not the same as null.
+- [ ] **Step 2:** Gate build with pattern `paige.navic.reader.ReaderPaperStyleTest`. Expect FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Gate build. Expect PASS.
+- [ ] **Step 5:** Commit: `feat(bindery): parse paperStock/paperEffects`.
+
+### Task 5: Paper-styles index, download and storage
+
+**Files:**
+- Modify:
+  - `composeApp/src/commonMain/kotlin/paige/navic/data/remote/bindery/BinderyApiClient.kt`: add `fetchPaperStylesIndexJson()` and `fetchPaperStyleFileBytes(sha256)`.
+  - `BinderyUrlPolicy.kt`: URL builders.
+- Create:
+  - `composeApp/src/commonMain/kotlin/paige/navic/reader/ReaderPaperStyleRepository.kt`
+  - `composeApp/src/androidMain/kotlin/paige/navic/reader/ReaderPaperStyleStorage.android.kt`: `<managed root>/reader-paper-styles/<sha256>.<ext>`, served through the existing `/reader-cache/` handler. It mirrors `AndroidReaderIllustrationStorage`, including atomic writes, and is never wiped.
+- Test: `composeApp/src/commonTest/kotlin/paige/navic/reader/ReaderPaperStyleRepositoryTest.kt`
+
+**Interfaces:**
+- Consumes: `ReaderPaperChoice` from Task 4.
+- Produces:
+  - `data class ReaderPaperProfile(val stock: String, val effects: List<String>, val stockFiles: Map<String, List<String>>, val effectFiles: Map<String, Map<String, List<String>>>, val stockParams: JsonObject, val effectParams: Map<String, JsonObject>)`. File maps are role to URLs.
+  - `suspend fun ReaderPaperStyleRepository.profileFor(choice: ReaderPaperChoice): ReaderPaperProfile`. It caches the index (with the last good copy persisted), downloads missing shas, and keeps the requested stock only when its `paper` role is fully present; otherwise it falls back to `modern`.
+
+- [ ] **Step 1: Write the failing tests** with a fake client and storage:
+  - `emptyIndexResolvesToModernWithoutRetryStorm`: two `profileFor` calls make one index fetch within the 6 h TTL.
+  - `downloadsOnlyMissingShas`.
+  - `offlineIndexFailureKeepsCachedProfile`.
+  - `missingPaperRoleFallsBackToModern`.
+  - `unknownEffectSkipped`.
+- [ ] **Steps 2–5:** Run and expect FAIL, implement, run and expect PASS, then commit `feat(reader): paper-styles index, download and cache`.
+
+### Task 6: Per-book Paper menu and "Match paper" highlight
+
+**Files:**
+- Modify:
+  - `composeApp/src/commonMain/kotlin/paige/navic/reader/ReaderBridgeProtocol.kt` (`ReaderSettings`): add `paperStockOverride: String? = null` and `paperEffectsOverride: List<String>? = null`.
+  - `ReaderPreferenceSettings.kt`: encode and decode them.
+  - `PreferenceManager.kt`: `readerWhispersyncHighlightMatchPaper by preference(true)`.
+  - `composeApp/src/commonMain/kotlin/paige/navic/ui/screens/reader/ReaderSettingsModePages.kt`: add a Paper section to the "For this book" page.
+  - The highlight colour picker: add a "Match paper" chip. Picking a colour sets it false.
+- Test: `composeApp/src/commonTest/kotlin/paige/navic/reader/ReaderPaperSettingsTest.kt`
+
+**Interfaces:**
+- Produces:
+  - Per-book `ReaderSettings.paperStockOverride` and `paperEffectsOverride`, which feed `resolveReaderPaperChoice`.
+  - `fun effectiveHighlightMatchesPaper(matchPaper: Boolean, colorArgb: Int): Boolean`.
+- Migration: `matchPaper` defaults to true only when the stored colour equals `DefaultReaderWhispersyncHighlightColorArgb` (`0x66F6C343`).
+- UI:
+  - A stock chip row: Automatic (showing the resolved name), Vellum, Rag, Pulp, Modern, Polymer, Austerity.
+  - Effect toggles: Automatic, Blood, Water, Soot, Wear.
+  - The section lives only on the settings page, never on the reading page.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `bookOverridesRoundTrip`.
+  - `automaticIsNull`.
+  - `existingCustomHighlightColourIsPreserved`: a stored `0x6638BDF8` means matchPaper is false after migration.
+  - `defaultColourMigratesToMatchPaper`.
+- [ ] **Steps 2–5:** Run and expect FAIL, implement, run and expect PASS, then commit `feat(reader): per-book Paper menu and Match paper highlight`.
+
+### Task 7: Runtime rendering (blocked on the lab values)
+
+**Files:**
+- Modify:
+  - `ReaderBridgeProtocol.kt`: add `paperProfile` to the settings payload, as JSON, with URLs.
+  - `composeApp/src/androidMain/assets/reader/navic-reader-helpers.js` (around `readerSurfaceTextureVariantForPage` at ~471, and the theme opacities at ~640–720): use the profile's stock role lists when present, otherwise the built-in lists.
+  - `navic-reader-paper-surface.js` and `passive-raster-prototype/production-raster-foliate-session.js` (~195–240): draw `paperMarksForPage` marks in the stain layer for both live pages and prepared rasters.
+  - `navic-reader-overlay-paint.js`: when matchPaper is on, apply `paperHighlightStyle`.
+  - Resting-page show-through, in the paper surface: the next prepared raster, mirrored and blurred, at `stockParams.showThrough`. Polymer uses the previous page unmirrored. It is absent when no raster exists.
+- Test:
+  - `ReaderRuntimePaperSurfaceTest.kt`: source-marker tests that the helpers import `navic-reader-paper-effects.js` and that the raster session calls `paperMarksForPage`.
+  - Node tests extended for profile-driven asset selection: `readerStockAssetsFromProfile(profile, role) -> string[]`, which falls back to the built-ins.
+
+- [ ] **Steps 1–5:** Write failing tests (node plus Kotlin source markers), run and expect FAIL, implement, run and expect PASS, then commit `feat(reader): paper stock, effect marks, show-through and paper-matched highlight`.
+- [ ] **Step 6: Owned-emulator check.** A disposable D: AVD, a debug build, *I Am Legend*, 10 page turns. Confirm:
+  - marks appear on about 1 in 7 pages;
+  - seep shows on the next pages;
+  - marks are identical after paging back;
+  - the PDF is unchanged.
+
+  Take a screenshot per step, then end the lease.
+
+### Task 8: Curl reverse face (blocked on the lab values)
+
+**Files:**
+- Modify:
+  - `composeApp/src/androidMain/kotlin/paige/navic/ui/screens/reader/ReaderPageTurnBitmapSource.android.kt:1052`
+  - `ReaderPageTurnBundleSource.android.kt:4376`: replace the flat `reverseFaceColorArgb` with a composed reverse bitmap.
+- Create: `composeApp/src/commonMain/kotlin/paige/navic/reader/ReaderReverseFacePlan.kt`
+- Test: `composeApp/src/commonTest/kotlin/paige/navic/reader/ReaderReverseFacePlanTest.kt`
+
+**Interfaces:**
+- Produces: `fun readerReverseFacePlan(profile: ReaderPaperProfile, pageMarks: List<ReaderPaperMark>, hasPageRaster: Boolean): ReverseFacePlan(stockTileUrl: String?, markLayers: List<ReaderPaperMark>, textAlpha: Float, fallbackColorArgb: Int)`.
+- `ReaderPaperMark` is the Kotlin mirror of Task 1's mark shape. It arrives through the existing raster bundle metadata.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `polymerHasNoSoakThrough`: markLayers empty, textAlpha is the polymer ghost value.
+  - `marksMirroredAndScaledByPorosity`.
+  - `noRasterMeansNoText`: textAlpha 0.
+  - `modernWithoutFilesUsesFlatColour`.
+- [ ] **Steps 2–5:** Run and expect FAIL, implement (plan in common, bitmap composition in androidMain, built once per prepared page and cached alongside the raster), run and expect PASS, then commit.
+- [ ] **Step 6:** Owned-emulator curl check. Mid-curl, the back shows the mirrored text and stains. Then check the frame time against today's curl with the existing render-profile log.
+
+### Task 9: Release and tablet acceptance
+
+- [ ] Bump the versionCode and version name, commit, tag and push. Verify the CI run, the sha256 and the signing cert.
+- [ ] Tablet R52W60CFTRL over USB, step by step with screenshots, when the owner lifts the live-testing pause. Check:
+  - *I Am Legend*: pulp + blood + wear;
+  - *LotR*: vellum;
+  - an SF title (Skyward): polymer;
+  - *1984*: austerity;
+  - the Paper menu override;
+  - "Match paper" versus a custom highlight colour.
+
+  Force-stop the app afterwards.
