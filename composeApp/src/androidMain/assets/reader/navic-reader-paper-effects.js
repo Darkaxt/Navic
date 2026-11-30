@@ -341,17 +341,17 @@ export const paperWearForPage = ({ bookKey = '', pageIndex = 0, params = null } 
       angleDeg: Math.round((unit(key, 'tear-angle') - 0.5) * 50),
     })
   }
-  const RunPages = 5
+  // A dog-ear folds one leaf's corner forward: its front page shows the flap lying on the page,
+  // its back page shows the corner missing. Leaves are (even, odd) page pairs.
+  const RunPages = 6
   const block = Math.floor(pageIndex / RunPages)
   const earKey = `${bookKey}|wear|ear${block}`
   let dogEar = null
   if (unit(earKey, 'ear') < (Number(params.dogEarRate) || 0)) {
-    const start = block * RunPages + Math.floor(unit(earKey, 'start') * 3)
-    const length = 1 + Math.floor(unit(earKey, 'length') * 3)
-    if (pageIndex >= start && pageIndex < start + length) {
-      // Unequal legs give a fold at its own angle (about 25-65 degrees); bend bows the fold line;
-      // some corners fold behind the page and leave only the bent rim.
-      const size = 0.04 + 0.07 * unit(earKey, 'size')
+    const start = block * RunPages + 2 * Math.floor(unit(earKey, 'start') * 3)
+    if (pageIndex === start || pageIndex === start + 1) {
+      // Unequal legs give a fold at its own angle (about 25-65 degrees); bend bows the fold line.
+      const size = 0.07 + 0.07 * unit(earKey, 'size')
       const angle = (25 + 40 * unit(earKey, 'angle')) * Math.PI / 180
       dogEar = {
         corner: unit(earKey, 'corner') < 0.65 ? 'top' : 'bottom',
@@ -359,7 +359,7 @@ export const paperWearForPage = ({ bookKey = '', pageIndex = 0, params = null } 
         legAlong: size * Math.SQRT2 * Math.cos(angle),
         legDown: size * Math.SQRT2 * Math.sin(angle),
         bend: (unit(earKey, 'bend') - 0.5) * 0.16,
-        under: unit(earKey, 'under') < 0.3,
+        under: pageIndex === start + 1,
       }
     }
   }

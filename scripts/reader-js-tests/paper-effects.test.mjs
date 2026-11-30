@@ -259,4 +259,14 @@ test('wearIsBorderDamageSharedAcrossLeaves', () => {
     if ((prev && prev.corner === here.corner) || (next && next.corner === here.corner)) runs++
   }
   assert.ok(runs > eared * 0.5, `runs=${runs} eared=${eared}`)
+  // Each dog-ear is one leaf: the flap on its front (even) page, the cut corner on its back page.
+  for (let page = 0; page < 2000; page += 2) {
+    const front = paperWearForPage({ bookKey: 'worn', pageIndex: page, params }).dogEar
+    const back = paperWearForPage({ bookKey: 'worn', pageIndex: page + 1, params }).dogEar
+    assert.equal(Boolean(front), Boolean(back), `page ${page}`)
+    if (!front) continue
+    assert.equal(front.under, false)
+    assert.equal(back.under, true)
+    assert.deepEqual({ ...front, under: true }, back)
+  }
 })
