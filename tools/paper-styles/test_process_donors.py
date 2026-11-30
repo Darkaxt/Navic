@@ -36,6 +36,32 @@ class ProcessDonorsTest(unittest.TestCase):
         self.assertLess(mean_abs(left, right), inner + 3)
         self.assertLess(mean_abs(top, bottom), inner + 3)
 
+    def test_tile_flattens_blotches_that_would_repeat(self):
+        # Rag review: one brown spot in the donor showed up in every tile of the page.
+        image = noisy((300, 300))
+        spot = Image.new("RGB", (60, 60), (110, 80, 50))
+        image.paste(spot, (60, 60), Image.new("L", (60, 60), 200))
+        tile = pd.tile(image, size=256)
+        tone = tile.convert("L").resize((8, 8), Image.Resampling.BOX)
+        low, high = tone.getextrema()
+        self.assertLess(high - low, 12)
+
+    def test_tile_removes_small_sharp_marks_that_would_repeat(self):
+        # Rag review, after flattening: a small sharp spot still repeated in every tile.
+        image = noisy((300, 300))
+        image.paste((90, 60, 40), (100, 100, 112, 112))
+        tile = pd.tile(image, size=256)
+        tone = tile.convert("L").resize((32, 32), Image.Resampling.BOX)
+        low, high = tone.getextrema()
+        self.assertLess(high - low, 16)
+
+    def test_tile_keeps_grain_contrast_across_the_wrap(self):
+        # Vellum review: the edge cross-fade averaged two images into flat, visible seam bands.
+        tile = pd.tile(noisy((300, 300)), size=256).convert("L")
+        band = ImageStat.Stat(tile.crop((24, 64, 40, 192))).stddev[0]
+        middle = ImageStat.Stat(tile.crop((120, 64, 136, 192))).stddev[0]
+        self.assertGreater(band, middle * 0.85)
+
     def test_isolate_white_is_transparent(self):
         image = Image.new("RGB", (64, 64), (250, 250, 250))
         image.paste((40, 10, 10), (16, 16, 48, 48))

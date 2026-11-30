@@ -20,9 +20,16 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageOps
+import numpy as np
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 TileSize = 1024
+# Tone features wider than about this fraction of a tile (spots, blotches, the photo's vignette) would
+# repeat visibly at the tile period, so tiling flattens them to the paper's mean tone.
+FlattenRadius = 1 / 40
+# Smaller marks (specks, foxing dots) repeat as well: those standing out this many standard deviations
+# from the grain are patched with grain from elsewhere in the tile.
+SpotThreshold = 3.5
 MarkSize = 512
 WebpQuality = 82
 IsolateOpaqueBelow = 0.80
@@ -38,28 +45,51 @@ def load(path: Path, longest: int) -> Image.Image:
     return image
 
 
-def _edge_weight(size: int) -> Image.Image:
-    """1 x size weight for the original: 255 over the middle half, ramping to 0 at both ends."""
-    row = Image.new("L", (size, 1))
-    row.putdata([round(255 * min(1.0, 2 * (1 - abs(2 * x / (size - 1) - 1)))) for x in range(size)])
-    return row
+def _flatten(image: Image.Image) -> np.ndarray:
+    """Keeps the grain, drops tone variation broader than FlattenRadius of the tile: float RGB array."""
+    pixels = np.asarray(image, dtype=np.float32)
+    broad = np.asarray(image.filter(ImageFilter.GaussianBlur(image.width * FlattenRadius)), dtype=np.float32)
+    return pixels - broad + pixels.mean(axis=(0, 1))
+
+
+def _remove_spots(pixels: np.ndarray) -> np.ndarray:
+    """Patches marks that stand out from the grain with grain from a quarter-and-a-bit across the tile."""
+    size = pixels.shape[0]
+    luma = Image.fromarray(np.clip(pixels.mean(axis=2), 0, 255).astype(np.uint8), "L")
+    local = np.asarray(luma.filter(ImageFilter.GaussianBlur(max(1, size / 256))), dtype=np.float32)
+    deviation = np.abs(local - local.mean())
+    marks = Image.fromarray(((deviation > SpotThreshold * deviation.std()) * 255).astype(np.uint8), "L")
+    grow = max(3, size // 128) | 1
+    marks = marks.filter(ImageFilter.MaxFilter(grow)).filter(ImageFilter.GaussianBlur(grow / 2))
+    weight = (np.asarray(marks, dtype=np.float32) / 255)[:, :, None]
+    donor = np.roll(pixels, (size * 3 // 8, size * 5 // 8), axis=(0, 1))
+    return pixels * (1 - weight) + donor * weight
+
+
+def _wrap(pixels: np.ndarray, axis: int) -> np.ndarray:
+    """Seamless along one axis: blends in a copy shifted half a tile, which wraps cleanly at the edge.
+
+    The weight is 1 for the original over the middle half and ramps to 0 at both ends, where the
+    shifted copy takes over; the copy's own seam falls in the middle. Averaging two unrelated grains
+    lowers their contrast, so the blend is rescaled by 1 / sqrt(w^2 + (1 - w)^2) around the mean.
+    """
+    size = pixels.shape[axis]
+    x = np.arange(size, dtype=np.float32)
+    w = np.clip(2 * (1 - np.abs(2 * x / (size - 1) - 1)), 0, 1)
+    w = w.reshape((-1, 1, 1) if axis == 0 else (1, -1, 1))
+    mean = pixels.mean(axis=(0, 1))
+    shifted = np.roll(pixels, size // 2, axis=axis)
+    return mean + ((pixels - mean) * w + (shifted - mean) * (1 - w)) / np.sqrt(w * w + (1 - w) ** 2)
 
 
 def tile(image: Image.Image, size: int = TileSize) -> Image.Image:
-    """Central 85% square, made seamless one axis at a time.
-
-    Each pass blends the image with a copy shifted half a tile along that axis. The shifted copy wraps
-    cleanly at the tile edge, where it takes over; its own seam falls in the middle, where the
-    original keeps full weight. Shifting along y keeps the x pass's wrap intact.
-    """
+    """Central 85% square, tone-flattened, made seamless one axis at a time (x, then y)."""
     w, h = image.size
     side = int(min(w, h) * 0.85)
     left, top = (w - side) // 2, (h - side) // 2
-    result = image.crop((left, top, left + side, top + side)).resize((size, size), Image.Resampling.LANCZOS)
-    weight = _edge_weight(size).resize((size, size))
-    result = Image.composite(result, ImageChops.offset(result, size // 2, 0), weight)
-    weight = weight.transpose(Image.Transpose.ROTATE_90)
-    return Image.composite(result, ImageChops.offset(result, 0, size // 2), weight)
+    square = image.crop((left, top, left + side, top + side)).resize((size, size), Image.Resampling.LANCZOS)
+    pixels = _wrap(_wrap(_remove_spots(_flatten(square)), axis=1), axis=0)
+    return Image.fromarray(np.clip(pixels + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
 def isolate(image: Image.Image) -> Image.Image:
