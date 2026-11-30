@@ -39,7 +39,7 @@ export const PaperDefaultParams = Object.freeze({
       edgeShare: 0.35, edgeDepthMin: 0.02, edgeDepthMax: 0.07, edgeExtentMin: 0.08, edgeExtentMax: 0.3, tideLinesMax: 0 },
     // Wear is a whole-book modifier: real border damage (fray, chips, tears, dog-ears, thumb grime,
     // creases) decided per page by paperWearForPage, never a vignette.
-    wear: { event: false, edgeBoost: 0.6, creaseOpacity: 0.12, fray: 0.5, chipMax: 3, tearRate: 0.08, dogEarRate: 0.2, thumb: 0.5, creaseRate: 0.15 },
+    wear: { event: false, edgeBoost: 0.6, creaseOpacity: 0.12, fray: 0.5, chipMax: 3, tearRate: 0.08, dogEarRate: 0.2, thumb: 0.5, creaseRate: 0.15, foxing: 0.5 },
   },
 })
 
@@ -381,6 +381,7 @@ export const paperWearForPage = ({ bookKey = '', pageIndex = 0, params = null } 
     dogEar,
     thumb: Math.max(0, Number(params.thumb) || 0),
     thumbAt: 0.5 + 0.3 * unit(`${bookKey}|wear`, 'thumb'),
+    foxing: Math.max(0, Number(params.foxing ?? 0.5) || 0),
     creases,
     creaseOpacity: Math.max(0, Number(params.creaseOpacity) || 0),
   }

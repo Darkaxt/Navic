@@ -472,8 +472,8 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
 
   // Edge depth along each worn side: smooth wander + fine fibre jitter + chips as irregular bites.
   const depthAt = (sideName, along, length) => {
-    let d = fray * (0.35 + 0.35 * Math.sin(along * 0.09 + wear.seed % 7) + 0.3 * Math.sin(along * 0.031 + wear.seed % 11))
-    d += fray * 0.5 * random()
+    let d = fray * (0.3 + 0.18 * Math.sin(along * 0.07 + wear.seed % 7) + 0.14 * Math.sin(along * 0.019 + wear.seed % 11))
+    d += fray * 0.9 * random() ** 1.5
     for (const chip of wear.chips) {
       if (chip.side !== sideName) continue
       // Lopsided: one flank steeper than the other, a ragged floor, and a rounded-to-pointed profile.
@@ -516,7 +516,7 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
     const proj = (corner[0] - a[0]) * ux + (corner[1] - a[1]) * uy
     const foot = [a[0] + ux * proj, a[1] + uy * proj]
     const tip = [2 * foot[0] - corner[0], 2 * foot[1] - corner[1]]
-    return { y, sy, a, b, fold, tip, under: !!e.under }
+    return { y, sy, a, b, fold, tip, foot, under: !!e.under }
   })()
 
   // Outline: inner (spine) edge straight, the other three worn, the dog-ear corner folded away.
@@ -583,13 +583,35 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
     ctx.closePath(); ctx.fill()
   }
   ctx.globalCompositeOperation = 'source-atop'
-  // Handled, dirtied border hugging the worn trim (not a vignette): a narrow dark band + a soft wider one.
+  // Aged trim (not a vignette): paper browns from the cut edge inwards, with a thin darker rim
+  // right on the deckle, and a wide warm toning band.
+  const toned = [150, 98, 48]
   ctx.lineJoin = 'round'
-  ctx.filter = 'blur(1.2px)'
-  trace(); ctx.lineWidth = Math.max(2, short * 0.012); ctx.strokeStyle = rgba(grime, 0.32 * wear.edge * alphaScale); ctx.stroke()
-  ctx.filter = 'blur(4px)'
-  trace(); ctx.lineWidth = Math.max(6, short * 0.05); ctx.strokeStyle = rgba(grime, 0.12 * wear.edge * alphaScale); ctx.stroke()
+  ctx.filter = 'blur(10px)'
+  trace(); ctx.lineWidth = Math.max(10, short * 0.09); ctx.strokeStyle = rgba(toned, 0.16 * wear.edge * alphaScale); ctx.stroke()
+  ctx.filter = 'blur(2px)'
+  trace(); ctx.lineWidth = Math.max(3, short * 0.014); ctx.strokeStyle = rgba(toned, 0.35 * wear.edge * alphaScale); ctx.stroke()
+  ctx.filter = 'blur(0.5px)'
+  trace(); ctx.lineWidth = Math.max(1.2, short * 0.003); ctx.strokeStyle = rgba([110, 68, 32], 0.6 * wear.edge * alphaScale); ctx.stroke()
   ctx.filter = 'none'
+
+  // Foxing: small rust-brown specks with a soft halo, densest near the trim.
+  const foxCount = Math.round((wear.foxing ?? 0) * 40 * (0.5 + random()))
+  for (let i = 0; i < foxCount; i++) {
+    const inset = short * 0.3 * random() ** 2.2
+    const side = random()
+    const run = random()
+    const [x, y] = side < 0.3 ? [innerX + (outerX - innerX) * run, inset]
+      : side < 0.6 ? [innerX + (outerX - innerX) * run, height - inset]
+        : side < 0.9 ? [outerX + inward * inset, height * run]
+          : [innerX + (outerX - innerX) * random(), height * random()]
+    const r = (0.6 + 3.2 * random() ** 3) * short / 600
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, r * 3.5)
+    halo.addColorStop(0, rgba([165, 105, 50], 0.18 * alphaScale)); halo.addColorStop(1, rgba([165, 105, 50], 0))
+    ctx.fillStyle = halo; ctx.fillRect(x - r * 3.5, y - r * 3.5, r * 7, r * 7)
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.6 + 0.4 * random()), random() * Math.PI, 0, Math.PI * 2)
+    ctx.fillStyle = rgba([118, 66, 28], (0.35 + 0.35 * random()) * alphaScale); ctx.fill()
+  }
 
   // Torn lips: pale broken fibres on one side, a faint shadow on the other; no drawn hairline.
   for (const { left, right } of tearShapes) {
@@ -646,42 +668,60 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
   }
   ctx.restore()
 
-  // A dog-ear folded over the front: the flap lies on the page showing its back, frayed where its
-  // free edges were the trim, casting a soft shadow away from the fold.
+  // A dog-ear folded over the front: a curled flap. Its tip lifts and rolls back (foreshortened),
+  // its free edges bow outward and carry the deckle and toned rim, its back darkens as it curls away
+  // from the light, and it casts a lifted shadow onto the page.
   if (ear && !ear.under) {
-    const wobble = (p, q) => {
+    const tip = [ear.foot[0] + (ear.tip[0] - ear.foot[0]) * 0.8, ear.foot[1] + (ear.tip[1] - ear.foot[1]) * 0.8]
+    const first = ear.fold[0], last = ear.fold[ear.fold.length - 1]
+    const centre = [(first[0] + last[0] + tip[0]) / 3, (first[1] + last[1] + tip[1]) / 3]
+    const edge = (p, q) => {
       const out = []
-      const n = Math.max(4, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3))
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1
+      const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+      const outLen = Math.hypot(mid[0] - centre[0], mid[1] - centre[1]) || 1
+      const bulge = [mid[0] + (mid[0] - centre[0]) / outLen * len * 0.1, mid[1] + (mid[1] - centre[1]) / outLen * len * 0.1]
       const nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len
+      const n = Math.max(6, Math.round(len / 2))
       for (let s = 1; s < n; s++) {
         const t = s / n
-        const j = fray * (0.6 * random() - 0.3)
-        out.push([p[0] + (q[0] - p[0]) * t + nx * j, p[1] + (q[1] - p[1]) * t + ny * j])
+        const j = fray * 0.6 * (random() ** 1.5 - 0.3)
+        const bx = (1 - t) ** 2 * p[0] + 2 * (1 - t) * t * bulge[0] + t * t * q[0]
+        const by = (1 - t) ** 2 * p[1] + 2 * (1 - t) * t * bulge[1] + t * t * q[1]
+        out.push([bx + nx * j, by + ny * j])
       }
       return out
     }
-    const last = ear.fold[ear.fold.length - 1]
-    const flap = [...ear.fold, ...wobble(last, ear.tip), ear.tip, ...wobble(ear.tip, ear.fold[0])]
-    const path = (dx = 0, dy = 0) => {
-      ctx.beginPath(); flap.forEach(([x, y], i) => i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)); ctx.closePath()
+    const free = [...edge(last, tip), tip, ...edge(tip, first)]
+    const flap = [...ear.fold, ...free]
+    const path = (pts, dx = 0, dy = 0, close = true) => {
+      ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)); if (close) ctx.closePath()
     }
-    const mid = [(ear.a[0] + ear.b[0]) / 2, (ear.a[1] + ear.b[1]) / 2]
-    const away = [ear.tip[0] - mid[0], ear.tip[1] - mid[1]]
+    const away = [tip[0] - ear.foot[0], tip[1] - ear.foot[1]]
     const awayLen = Math.hypot(away[0], away[1]) || 1
+    const ux = away[0] / awayLen, uy = away[1] / awayLen
     ctx.save()
-    ctx.filter = 'blur(3px)'
-    path(away[0] / awayLen * 2.5, away[1] / awayLen * 2.5); ctx.fillStyle = rgba([40, 28, 18], 0.3 * alphaScale); ctx.fill()
+    // Lifted shadow: offset further from the fold the higher the tip rides.
+    ctx.filter = `blur(${Math.max(3, awayLen * 0.08)}px)`
+    path(flap, ux * awayLen * 0.12, uy * awayLen * 0.12); ctx.fillStyle = rgba([40, 28, 18], 0.35 * alphaScale); ctx.fill()
+    ctx.filter = 'blur(1.5px)'
+    path(flap, ux * 1.5, uy * 1.5); ctx.fillStyle = rgba([40, 28, 18], 0.25 * alphaScale); ctx.fill()
     ctx.filter = 'none'
-    path()
-    const back = mix(paperRgb, [120, 100, 75], dark ? 0.05 : 0.1)
-    const g = ctx.createLinearGradient(mid[0], mid[1], ear.tip[0], ear.tip[1])
-    g.addColorStop(0, rgba(mix(back, [90, 70, 50], 0.16), 1)); g.addColorStop(0.25, rgba(back, 1)); g.addColorStop(1, rgba(mix(back, [255, 250, 240], 0.08), 1))
-    ctx.fillStyle = g; ctx.fill()
-    // The rounded fold catches light along its ridge.
+    const back = mix(paperRgb, [150, 110, 70], dark ? 0.06 : 0.14)
+    const g = ctx.createLinearGradient(ear.foot[0], ear.foot[1], tip[0], tip[1])
+    g.addColorStop(0, rgba(mix(back, [255, 250, 240], 0.3), 1))
+    g.addColorStop(0.3, rgba(back, 1))
+    g.addColorStop(1, rgba(mix(back, [100, 70, 42], 0.3), 1))
+    path(flap); ctx.fillStyle = g; ctx.fill()
+    // Toned, deckled rim on the flap's free edges (its thickness catching the light on one side).
     ctx.lineJoin = 'round'
-    ctx.beginPath(); ear.fold.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
-    ctx.filter = 'blur(0.6px)'; ctx.lineWidth = 1.6; ctx.strokeStyle = rgba([255, 250, 240], 0.45 * alphaScale); ctx.stroke()
+    ctx.filter = 'blur(1.5px)'
+    path(free, 0, 0, false); ctx.lineWidth = Math.max(2.5, short * 0.01); ctx.strokeStyle = rgba([150, 98, 48], 0.4 * alphaScale); ctx.stroke()
+    ctx.filter = 'blur(0.4px)'
+    path(free, 0, 0, false); ctx.lineWidth = 1; ctx.strokeStyle = rgba([105, 66, 32], 0.6 * alphaScale); ctx.stroke()
+    // The rounded fold catches light along its ridge.
+    path(ear.fold, 0, 0, false)
+    ctx.filter = 'blur(0.8px)'; ctx.lineWidth = 2; ctx.strokeStyle = rgba([255, 250, 240], 0.5 * alphaScale); ctx.stroke()
     ctx.filter = 'none'
     ctx.restore()
   }
