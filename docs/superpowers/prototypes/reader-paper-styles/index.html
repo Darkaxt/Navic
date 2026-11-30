@@ -185,7 +185,8 @@ const drawStock = (ctx, stock, pageIndex) => {
   const mix = (a, b, t) => a.map((v, i) => Math.round(v * (1 - t) + b[i] * t))
   const rgb = dark ? mix(base.rgb, theme.tint, 0.86) : mix(base.rgb, theme.tint, stock === 'modern' ? 0.4 : 0.15)
   ctx.fillStyle = `rgb(${rgb.join(',')})`; ctx.fillRect(0, 0, PageW, PageH)
-  const donor = donorsBase && stock !== 'polymer' ? donorImage(`${donorsBase.replace(/\/$/, '')}/stocks/${stock}/paper-0${1 + (paperHash(`v|${pageIndex}`) % 2)}.webp`) : null
+  const papers = donorAssets.paper[stock] || []
+  const donor = donorsBase && stock !== 'polymer' && papers.length ? donorImage(papers[paperHash(`v|${pageIndex}`) % papers.length].url) : null
   if (donor) { ctx.save(); ctx.globalAlpha = dark ? 0.12 : 0.85; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(donor, 0, 0, PageW, PageH); ctx.restore() }
   else if (stock === 'modern') { const tex = donorImage('../../../../composeApp/src/androidMain/assets/reader/paper-textures/paper-texture-05.jpg'); if (tex) { ctx.save(); ctx.globalAlpha = dark ? 0.08 : 0.5; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(tex, 0, 0, PageW, PageH); ctx.restore() } }
   if (stock === 'polymer') {
@@ -214,30 +215,81 @@ const drawStock = (ctx, stock, pageIndex) => {
 
 // Photo assets from ?donors= (manifest.json: role overlay|mark per effect folder) win; the
 // procedural marks of navic-reader-paper-draw.js are the fallback while an effect has none.
-const donorAssets = { overlay: {}, mark: {} }
+const donorAssets = { overlay: {}, mark: {}, paper: {} }
 if (donorsBase) {
   const base = donorsBase.replace(/\/$/, '')
   fetch(`${base}/manifest.json`).then(response => response.ok ? response.json() : []).then(entries => {
     for (const entry of Array.isArray(entries) ? entries : []) {
-      const [kind, effect] = String(entry.folder || '').split('/')
-      if (kind !== 'effects' || !donorAssets[entry.role]) continue
-      ;(donorAssets[entry.role][effect] ||= []).push(`${base}/${entry.folder}/${entry.file}`)
+      const [kind, name] = String(entry.folder || '').split('/')
+      if (!['effects', 'stocks'].includes(kind) || !donorAssets[entry.role]) continue
+      ;(donorAssets[entry.role][name] ||= []).push({ url: `${base}/${entry.folder}/${entry.file}`, anchor: entry.anchor || 'any', file: entry.file, pageWidth: entry.pageWidth })
     }
     render()
   }).catch(() => {})
 }
+// Overlay anchors say where the stain sits in the authored image: edge-top on the top border,
+// edge-outer on the right border, corner at the top-right, centre/any free. An edge event only
+// takes overlays authored against its border (centre/any art would put a "border soak" mid-page),
+// then lays them on that side (drawOverlay).
+const EdgeAnchors = { top: ['edge-top', 'corner'], bottom: ['edge-top', 'corner'], outer: ['edge-outer', 'corner'] }
 const donorFor = (role, mark) => {
-  const list = donorAssets[role][mark.effect]
-  return list?.length ? donorImage(list[mark.variant % list.length]) : null
+  const all = donorAssets[role][mark.effect] || []
+  const fitting = role === 'overlay' && mark.edge ? all.filter(asset => EdgeAnchors[mark.edge.side].includes(asset.anchor)) : all
+  const list = fitting.length ? fitting : all
+  if (!list.length) return null
+  const asset = list[mark.variant % list.length]
+  const image = donorImage(asset.url)
+  return image ? { image, anchor: asset.anchor, size: markWidthRange(mark.effect, asset) } : null
 }
 
-// Full-page overlay, cover-fit, laid down by the event's half-turn and mirror.
-const drawOverlay = (ctx, image, mark) => {
+// Photo marks are sized as a share of the page width: fingerprints ~0.12-0.18, smears and
+// spatter ~0.2-0.4. A manifest `pageWidth: [min, max]` wins; until then prints are known by file.
+const PrintMarks = { blood: ['mark-04', 'mark-05', 'mark-06', 'mark-07', 'mark-08', 'mark-09'], soot: ['mark-03', 'mark-04'] }
+const markWidthRange = (effect, asset) => {
+  if (Array.isArray(asset.pageWidth) && asset.pageWidth.length === 2) return asset.pageWidth
+  const stem = String(asset.file || '').replace(/\.[a-z]+$/, '')
+  return (PrintMarks[effect] || []).includes(stem) ? [0.12, 0.18] : [0.2, 0.4]
+}
+
+// Where an overlay's stain actually sits: the density-weighted centroid of its alpha, as an
+// offset from the image centre in [-0.5, 0.5]. Measured once per image, so placement never
+// depends on which border the art happened to be authored against.
+const stainCentroids = new Map()
+const stainCentroid = image => {
+  if (stainCentroids.has(image.src)) return stainCentroids.get(image.src)
+  const w = 40, h = 60
+  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h
+  const ctx = canvas.getContext('2d'); ctx.drawImage(image, 0, 0, w, h)
+  const data = ctx.getImageData(0, 0, w, h).data
+  let sum = 0, sx = 0, sy = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = data[(y * w + x) * 4 + 3] / 255, weight = a * a * a
+    sum += weight; sx += weight * ((x + 0.5) / w - 0.5); sy += weight * ((y + 0.5) / h - 0.5)
+  }
+  const centroid = sum > 0 ? { x: sx / sum, y: sy / sum } : { x: 0, y: 0 }
+  stainCentroids.set(image.src, centroid)
+  return centroid
+}
+
+// Full-page overlay, cover-fit. Border art is flipped so its stain lands on the event's border
+// (outer = fore-edge; top/bottom lean toward the fore-edge corner); free art keeps the event's
+// half-turn and mirror.
+const drawOverlay = (ctx, { image, anchor }, mark, outer) => {
   const scale = Math.max(PageW / image.naturalWidth, PageH / image.naturalHeight)
   const w = image.naturalWidth * scale, h = image.naturalHeight * scale
   ctx.translate(PageW / 2, PageH / 2)
-  if (mark.rotationDeg === 180) ctx.rotate(Math.PI)
-  if (mark.mirror) ctx.scale(-1, 1)
+  const side = mark.edge?.side
+  if (side && anchor !== 'centre' && anchor !== 'any') {
+    const c = stainCentroid(image)
+    const wantX = outer === 'left' ? -1 : 1
+    const flipX = Math.sign(c.x || 1) !== wantX
+    const wantY = side === 'top' ? -1 : side === 'bottom' ? 1 : (mark.edge.at < 0.5 ? -1 : 1)
+    const flipY = Math.sign(c.y || 1) !== wantY
+    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
+  } else {
+    if (mark.rotationDeg === 180) ctx.rotate(Math.PI)
+    if (mark.mirror) ctx.scale(-1, 1)
+  }
   ctx.drawImage(image, -w / 2, -h / 2, w, h)
 }
 
@@ -271,23 +323,40 @@ const drawMarks = (ctx, pageIndex) => {
   const dark = state.theme === 'dark'
   for (const mark of marks) {
     ctx.save()
-    ctx.globalAlpha = Math.min(1, mark.strength * (dark ? 0.7 : 1) * 1.6)
-    ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
-    if (mark.blurPx > 0) ctx.filter = `blur(${mark.blurPx}px)`
     const overlay = mark.edge ? donorFor('overlay', mark) : null
     const photoMark = mark.edge ? null : donorFor('mark', mark)
+    ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
+    if (overlay || photoMark) {
+      // Donor art is already calibrated and soft: full strength on its own page, no blur; the
+      // seepage on the following leaves fades by seepDecay per leaf and softens a little.
+      const decay = Number(params.effects[mark.effect].seepDecay) || 0
+      ctx.globalAlpha = (mark.k === 0 ? 1 : Math.pow(decay, mark.k)) * (dark ? 0.7 : 1)
+      if (mark.k > 0) ctx.filter = `blur(${Math.min(3, 0.8 * mark.k)}px)`
+    } else {
+      ctx.globalAlpha = Math.min(1, mark.strength * (dark ? 0.7 : 1) * 1.6)
+      if (mark.blurPx > 0) ctx.filter = `blur(${mark.blurPx}px)`
+    }
     if (overlay) {
-      if (dark) ctx.globalCompositeOperation = 'source-over'
-      drawOverlay(ctx, overlay, mark)
+      drawOverlay(ctx, overlay, mark, outerSide(pageIndex))
     } else if (mark.edge) {
       // A scorch burns the paper away at its rim: punch that out of the sheet, not just tint it.
       if (mark.effect === 'soot') ctx.globalCompositeOperation = 'source-over'
       ctx.drawImage(edgeCanvas(mark, pageIndex), 0, 0, PageW, PageH)
+    } else if (photoMark) {
+      const [lo, hi] = photoMark.size
+      const side = PageW * (lo + (hi - lo) * ((paperHash(`size|${mark.seed}`) % 1000) / 1000))
+      const half = side / 2
+      const cx = Math.min(PageW - half * 0.6, Math.max(half * 0.6, mark.rect.x + mark.rect.w / 2))
+      const cy = Math.min(PageH - half * 0.6, Math.max(half * 0.6, mark.rect.y + mark.rect.h / 2))
+      ctx.translate(cx, cy)
+      ctx.rotate(mark.rotationDeg * Math.PI / 180)
+      ctx.scale(mark.mirror ? -1 : 1, 1)
+      ctx.drawImage(photoMark.image, -half, -half, side, side)
     } else {
       ctx.translate(mark.rect.x + mark.rect.w / 2, mark.rect.y + mark.rect.h / 2)
       ctx.rotate(mark.rotationDeg * Math.PI / 180)
       ctx.scale(mark.mirror ? -1 : 1, mark.stretch ?? 1)
-      ctx.drawImage(photoMark || markCanvas(mark), -mark.rect.w / 2, -mark.rect.h / 2, mark.rect.w, mark.rect.h)
+      ctx.drawImage(markCanvas(mark), -mark.rect.w / 2, -mark.rect.h / 2, mark.rect.w, mark.rect.h)
     }
     ctx.restore()
   }
@@ -299,6 +368,15 @@ const drawWear = (ctx, pageIndex) => {
   if (!state.effects.has('wear') || state.stock === 'polymer') return
   const wear = paperWearForPage({ bookKey: 'lab', pageIndex, params: params.effects.wear })
   const sheet = { width: PageW, height: PageH, outer: outerSide(pageIndex), paperRgb: sheetRgb(state.stock), dark: state.theme === 'dark' }
+  // Border grime art (effects/wear overlays) first, so the trim cut below also cuts it.
+  const grime = donorAssets.overlay.wear || []
+  const grimeImage = grime.length ? donorImage(grime[paperHash(`wear|${pageIndex}`) % grime.length].url) : null
+  if (grimeImage) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, Number(params.effects.wear.edgeBoost) || 0)
+    ctx.globalCompositeOperation = sheet.dark ? 'source-over' : 'multiply'
+    drawOverlay(ctx, { image: grimeImage, anchor: 'any' }, { rotationDeg: 0, mirror: sheet.outer === 'left' }, sheet.outer)
+    ctx.restore()
+  }
   drawPageWear(ctx, wear, sheet)
   // The next leaves (same side of the spine: page + 2, + 4) show through the cuts.
   drawLeavesUnder(ctx, [2, 4].map(k => paperWearForPage({ bookKey: 'lab', pageIndex: pageIndex + k, params: params.effects.wear })), sheet)

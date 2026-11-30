@@ -244,6 +244,8 @@ export const drawBloodMark = (ctx, { side, seed, variant = 0, tint = 'dried', gr
 
 const WaterBody = [168, 136, 88]
 const WaterTide = [112, 80, 42]
+const BloodSoakBody = [150, 40, 30]
+const BloodSoakTide = [90, 18, 14]
 
 const tideBlob = (ctx, random, x, y, radius, options = {}) => {
   const shape = outline(random, options.harmonics ?? 10, options.roughness ?? 0.3)
@@ -435,22 +437,23 @@ export const drawEdgeStain = (ctx, mark, { width, height, outer = 'right', dark 
     region(0.22, 2); ctx.lineWidth = 1.6; ctx.strokeStyle = rgba([20, 14, 10], 0.75 * alphaScale); ctx.stroke()
     ctx.globalCompositeOperation = 'destination-out'; region(0.2, 2); ctx.fillStyle = '#000'; ctx.fill()
   } else {
-    // Water: a faint tinted body, mottled, bounded by a thin dark tide line with nested older lines.
-    region(1); ctx.fillStyle = rgba(WaterBody, 0.32 * alphaScale); ctx.fill()
+    // Water (or soaked blood): a faint tinted body, mottled, bounded by a thin dark tide line with nested older lines.
+    const [Body, Tide] = mark.effect === 'blood' ? [BloodSoakBody, BloodSoakTide] : [WaterBody, WaterTide]
+    region(1); ctx.fillStyle = rgba(Body, 0.32 * alphaScale); ctx.fill()
     ctx.save(); region(1); ctx.clip()
     for (let i = 0; i < 6; i++) {
       const [x, y] = point(random() * span, random() * depth * 0.8)
       const r = short * (0.04 + random() * 0.1)
       const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-      g.addColorStop(0, rgba(random() < 0.5 ? WaterBody : [200, 180, 150], 0.22 * alphaScale)); g.addColorStop(1, rgba(WaterBody, 0))
+      g.addColorStop(0, rgba(random() < 0.5 ? Body : [200, 180, 150], 0.22 * alphaScale)); g.addColorStop(1, rgba(Body, 0))
       ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
     }
     ctx.restore()
     ctx.lineJoin = 'round'
-    ctx.filter = 'blur(1.5px)'; line(0.985); ctx.lineWidth = 4; ctx.strokeStyle = rgba(WaterTide, 0.35 * alphaScale); ctx.stroke()
-    ctx.filter = 'none'; line(1); ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(WaterTide, 0.9 * alphaScale); ctx.stroke()
+    ctx.filter = 'blur(1.5px)'; line(0.985); ctx.lineWidth = 4; ctx.strokeStyle = rgba(Tide, 0.35 * alphaScale); ctx.stroke()
+    ctx.filter = 'none'; line(1); ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(Tide, 0.9 * alphaScale); ctx.stroke()
     for (let i = 1; i <= edge.tideLines; i++) {
-      line(1 - 0.2 * i, i * 1.7); ctx.lineWidth = 0.9; ctx.strokeStyle = rgba(WaterTide, (0.6 - 0.1 * i) * alphaScale); ctx.stroke()
+      line(1 - 0.2 * i, i * 1.7); ctx.lineWidth = 0.9; ctx.strokeStyle = rgba(Tide, (0.6 - 0.1 * i) * alphaScale); ctx.stroke()
     }
   }
   ctx.restore()

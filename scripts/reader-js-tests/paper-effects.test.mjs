@@ -119,6 +119,8 @@ test('marksNeverIntersectTextBlock', () => {
       stockParams: PaperDefaultParams.stocks.rag, pageBox: phone, textBox: phoneText,
     })) {
       phoneDrawn++
+      // Border soaks (edge marks) may reach faintly under text by design; margin marks never do.
+      if (mark.edge) continue
       assert.ok(!intersects(mark.rect, phoneText), `phone page ${page} ${JSON.stringify(mark.rect)}`)
     }
   }
@@ -128,7 +130,7 @@ test('marksNeverIntersectTextBlock', () => {
     assert.deepEqual(paperMarksForPage({
       bookKey: 'tight', pageIndex: page, effects: ['blood'], effectParams: PaperDefaultParams.effects,
       stockParams: PaperDefaultParams.stocks.rag, pageBox, textBox: tight,
-    }), [])
+    }).filter(mark => !mark.edge), [])
   }
 })
 

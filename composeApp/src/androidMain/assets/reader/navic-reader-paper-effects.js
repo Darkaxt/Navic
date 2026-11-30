@@ -27,7 +27,9 @@ export const PaperDefaultParams = Object.freeze({
     blood: { event: true, eventRate: 1 / 7, strength: 0.55, strengthJitter: 0.3, seeps: true, seepDecay: 0.55, seepPages: 3, blurPx: 0.5, blurStepPx: 2.5, scale: 1, variants: 12, freshPercent: 8,
       // Owner: much more variation in shapes and sizes. Sizes skew small with the odd big splash;
       // shapes squash along a random axis; an event can throw smaller satellite splats nearby.
-      scaleMin: 0.3, scaleMax: 2, scaleSkew: 1.8, stretchMin: 0.45, clusterMax: 3 },
+      scaleMin: 0.3, scaleMax: 2, scaleSkew: 1.8, stretchMin: 0.45, clusterMax: 3,
+      // A share of events soak in from a border (overlay assets), seeping through the next leaves.
+      edgeShare: 0.3, edgeDepthMin: 0.06, edgeDepthMax: 0.3, edgeExtentMin: 0.25, edgeExtentMax: 0.8, tideLinesMax: 2 },
     // Water: tide-lined blooms, broken cup rings and rimmed drops in the margins, or a stain soaked
     // in from a page border (edgeShare of events) that goes through the next leaves.
     water: { event: true, eventRate: 1 / 8, strength: 0.55, strengthJitter: 0.3, seeps: true, seepDecay: 0.75, seepPages: 3, blurPx: 0.3, blurStepPx: 1.2, scale: 1, variants: 3, freshPercent: 0,
