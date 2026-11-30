@@ -50,6 +50,12 @@
     <button data-effect="soot">Soot</button>
     <button data-effect="wear" class="on">Wear</button>
   </div>
+  <h2>Effect source</h2>
+  <div class="chips" id="sources">
+    <button data-source="assets">Assets</button>
+    <button data-source="generated">Generated</button>
+    <button data-source="mixed" class="on">Mixed</button>
+  </div>
   <h2>Stock params</h2>
   <div id="stock-sliders"></div>
   <h2>Effect params</h2>
@@ -78,7 +84,7 @@ import { generatePolymerTile, drawPolymerSheen } from './polymer.js'
 const query = new URLSearchParams(location.search)
 const donorsBase = query.get('donors')
 const params = structuredClone(PaperDefaultParams)
-const state = { theme: 'sepia', stock: 'pulp', effects: new Set(['blood', 'wear']), startPage: Number(query.get('start') || 0) }
+const state = { theme: 'sepia', stock: 'pulp', effects: new Set(['blood', 'wear']), startPage: Number(query.get('start') || 0), source: query.get('source') || 'mixed' }
 const PageW = 300, PageH = 480, Dpr = Math.min(2, devicePixelRatio || 1)
 const TextBox = { x: 34, y: 40, w: PageW - 68, h: PageH - 80 }
 const Themes = {
@@ -256,9 +262,9 @@ const markWidthRange = (effect, asset) => {
 // Where an overlay's stain actually sits: the density-weighted centroid of its alpha, as an
 // offset from the image centre in [-0.5, 0.5]. Measured once per image, so placement never
 // depends on which border the art happened to be authored against.
-const stainCentroids = new Map()
+const stainCentroids = new WeakMap()
 const stainCentroid = image => {
-  if (stainCentroids.has(image.src)) return stainCentroids.get(image.src)
+  if (stainCentroids.has(image)) return stainCentroids.get(image)
   const w = 40, h = 60
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h
   const ctx = canvas.getContext('2d'); ctx.drawImage(image, 0, 0, w, h)
@@ -269,16 +275,73 @@ const stainCentroid = image => {
     sum += weight; sx += weight * ((x + 0.5) / w - 0.5); sy += weight * ((y + 0.5) / h - 0.5)
   }
   const centroid = sum > 0 ? { x: sx / sum, y: sy / sum } : { x: 0, y: 0 }
-  stainCentroids.set(image.src, centroid)
+  stainCentroids.set(image, centroid)
   return centroid
+}
+
+// Seeded generators (eBook Backend's gen-lab, served at ?gen=, default ../../../../.paper-gen):
+// every event gets its own never-repeating stain, deterministic per event seed so the seeps
+// (and the curl's reverse) redraw the same one. Source: Assets, Generated or Mixed (per event).
+const genBase = (query.get('gen') || '../../../../.paper-gen').replace(/\/$/, '')
+let gen = null
+Promise.all([import(`${genBase}/js/gen-wick.js`), import(`${genBase}/js/gen-cpu.js`)])
+  .then(([wick, cpu]) => { gen = { ...wick, ...cpu }; render() })
+  .catch(error => console.warn('paper generators unavailable', error))
+const GenPx = 512
+const genCache = new Map()
+// CPU generators take 0.3-2 s each: queue them one at a time off the render, redraw as they land.
+const generatedImage = (key, make) => {
+  if (genCache.has(key)) return genCache.get(key)
+  genCache.set(key, null)
+  setTimeout(() => {
+    try { genCache.set(key, make().canvas) } catch (error) { console.warn('generator failed', key, error) }
+    render()
+  }, 0)
+  return null
+}
+const wantsGenerated = mark => gen && (state.source === 'generated' || (state.source === 'mixed' && paperHash(`src|${mark.seed}`) % 2 === 0))
+const generatedFor = mark => {
+  // Edge marks carry the event seed; margin marks append |part, which picks the kind per event.
+  const seed = mark.edge ? String(mark.seed) : String(mark.seed).replace(/\|\d+$/, '')
+  const pick = paperHash(`gen|${seed}`)
+  if (mark.edge) {
+    const at = mark.edge.at
+    const side = mark.edge.side === 'outer' ? ((at < 0.2 || at > 0.8) ? 'corner' : 'right') : ((at < 0.2 || at > 0.8) ? 'corner' : 'top')
+    const image = mark.effect === 'soot'
+      ? generatedImage(`scorch|${seed}|${side}`, () => ({ canvas: gen.scorchEdge({ seed, size: GenPx, side }).canvas }))
+      : generatedImage(`soak|${mark.effect}|${seed}|${side}`, () => gen.wickSoak({ seed, size: GenPx, palette: mark.effect === 'blood' ? 'blood' : 'water', side }))
+    return image ? { image, anchor: 'edge-generated' } : null
+  }
+  const partSeed = String(mark.seed)
+  const kinds = {
+    blood: [
+      ['print', [0.2, 0.28], () => gen.fingerprint({ seed: partSeed, size: GenPx, palette: 'blood', variant: 'print' })],
+      ['smear', [0.3, 0.38], () => gen.fingerprint({ seed: partSeed, size: GenPx, palette: 'blood', variant: 'smear' })],
+      ['drop', [0.1, 0.18], () => gen.wickPuddle({ seed: partSeed, size: GenPx, palette: 'blood' })],
+    ],
+    water: [
+      ['ring', [0.25, 0.4], () => gen.ringModel({ seed: partSeed, size: GenPx, palette: pick % 3 ? 'coffee' : 'water' })],
+      ['puddle', [0.12, 0.22], () => gen.wickPuddle({ seed: partSeed, size: GenPx, palette: 'water' })],
+    ],
+    soot: [
+      ['smudge', [0.2, 0.3], () => gen.sootSmudge({ seed: partSeed, size: GenPx })],
+      ['print', [0.2, 0.28], () => gen.fingerprint({ seed: partSeed, size: GenPx, palette: 'soot', variant: 'print' })],
+    ],
+  }[mark.effect]
+  if (!kinds) return null
+  const [kind, size, make] = kinds[pick % kinds.length]
+  const image = generatedImage(`${mark.effect}|${kind}|${partSeed}`, make)
+  return image ? { image, anchor: 'any', size } : null
 }
 
 // Full-page overlay, cover-fit. Border art is flipped so its stain lands on the event's border
 // (outer = fore-edge; top/bottom lean toward the fore-edge corner); free art keeps the event's
 // half-turn and mirror.
 const drawOverlay = (ctx, { image, anchor }, mark, outer) => {
-  const scale = Math.max(PageW / image.naturalWidth, PageH / image.naturalHeight)
-  const w = image.naturalWidth * scale, h = image.naturalHeight * scale
+  // Images report naturalWidth; generated canvases only width.
+  const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
+  const scale = Math.max(PageW / iw, PageH / ih)
+  const w = iw * scale, h = ih * scale
   ctx.translate(PageW / 2, PageH / 2)
   const side = mark.edge?.side
   if (side && anchor !== 'centre' && anchor !== 'any') {
@@ -325,8 +388,9 @@ const drawMarks = (ctx, pageIndex) => {
   const dark = state.theme === 'dark'
   for (const mark of marks) {
     ctx.save()
-    const overlay = mark.edge ? donorFor('overlay', mark) : null
-    const photoMark = mark.edge ? null : donorFor('mark', mark)
+    const generatedArt = wantsGenerated(mark) ? generatedFor(mark) : null
+    const overlay = mark.edge ? generatedArt || (state.source === 'generated' ? null : donorFor('overlay', mark)) : null
+    const photoMark = mark.edge ? null : generatedArt || (state.source === 'generated' ? null : donorFor('mark', mark))
     ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
     if (overlay || photoMark) {
       // Donor art is already calibrated and soft: full strength on its own page, no blur; the
@@ -533,6 +597,7 @@ const chips = (id, attr, onPick, multi = false) => {
 }
 chips('themes', 'theme', value => { state.theme = value })
 chips('stocks', 'stock', value => { state.stock = value })
+chips('sources', 'source', value => { state.source = value })
 chips('effects', 'effect', (value, on) => { on ? state.effects.add(value) : state.effects.delete(value) }, true)
 document.getElementById('export-params').onclick = () => {
   document.getElementById('export-output').value = JSON.stringify(params, null, 2)
