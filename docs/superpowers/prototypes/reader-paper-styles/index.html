@@ -300,16 +300,28 @@ const generatedImage = (key, make) => {
   return null
 }
 const wantsGenerated = mark => gen && (state.source === 'generated' || (state.source === 'mixed' && paperHash(`src|${mark.seed}`) % 2 === 0))
-const generatedFor = mark => {
+// One book block per lab strip: the scorch outline comes from this seed and drifts with the page.
+const LabBook = 'navic-lab-book'
+const generatedFor = (mark, pageIndex) => {
   // Edge marks carry the event seed; margin marks append |part, which picks the kind per event.
   const seed = mark.edge ? String(mark.seed) : String(mark.seed).replace(/\|\d+$/, '')
   const pick = paperHash(`gen|${seed}`)
+  if (mark.edge && mark.effect === 'soot') {
+    // A book burns as a closed block (head, tail, fore-edge; spine protected): one C-shaped burn per
+    // page from the book seed, mirrored on the left-outer pages. No centroid flip.
+    const verso = outerSide(pageIndex) === 'left'
+    const key = `scorch|${LabBook}|${pageIndex}`
+    const image = generatedImage(key, () => {
+      const out = gen.scorchEdge({ seed: `${LabBook}|${pageIndex}`, size: GenPx, book: LabBook, page: pageIndex, verso })
+      genCache.set(`${key}|cut`, out.meta?.cut || null)
+      return out
+    })
+    return image ? { image, anchor: 'scorch', cut: genCache.get(`${key}|cut`) } : null
+  }
   if (mark.edge) {
     const at = mark.edge.at
     const side = mark.edge.side === 'outer' ? ((at < 0.2 || at > 0.8) ? 'corner' : 'right') : ((at < 0.2 || at > 0.8) ? 'corner' : 'top')
-    const image = mark.effect === 'soot'
-      ? generatedImage(`scorch|${seed}|${side}`, () => ({ canvas: gen.scorchEdge({ seed, size: GenPx, side }).canvas }))
-      : generatedImage(`soak|${mark.effect}|${seed}|${side}`, () => gen.wickSoak({ seed, size: GenPx, palette: mark.effect === 'blood' ? 'blood' : 'water', side }))
+    const image = generatedImage(`soak|${mark.effect}|${seed}|${side}`, () => gen.wickSoak({ seed, size: GenPx, palette: mark.effect === 'blood' ? 'blood' : 'water', side }))
     return image ? { image, anchor: 'edge-generated' } : null
   }
   const partSeed = String(mark.seed)
@@ -337,13 +349,24 @@ const generatedFor = mark => {
 // Full-page overlay, cover-fit. Border art is flipped so its stain lands on the event's border
 // (outer = fore-edge; top/bottom lean toward the fore-edge corner); free art keeps the event's
 // half-turn and mirror.
-const drawOverlay = (ctx, { image, anchor }, mark, outer) => {
+const drawOverlay = (ctx, { image, anchor, cut }, mark, outer) => {
   // Images report naturalWidth; generated canvases only width.
   const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
   const scale = Math.max(PageW / iw, PageH / ih)
   const w = iw * scale, h = ih * scale
   ctx.translate(PageW / 2, PageH / 2)
   const side = mark.edge?.side
+  if (anchor === 'scorch') {
+    // Already placed for this page (verso mirrors it); the rim mask burns the sheet itself away.
+    ctx.drawImage(image, -w / 2, -h / 2, w, h)
+    if (cut && mark.k === 0) {
+      ctx.globalAlpha = 1
+      ctx.filter = 'none'
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.drawImage(cut, -w / 2, -h / 2, w, h)
+    }
+    return
+  }
   if (side && anchor !== 'centre' && anchor !== 'any') {
     const c = stainCentroid(image)
     const wantX = outer === 'left' ? -1 : 1
@@ -388,7 +411,7 @@ const drawMarks = (ctx, pageIndex) => {
   const dark = state.theme === 'dark'
   for (const mark of marks) {
     ctx.save()
-    const generatedArt = wantsGenerated(mark) ? generatedFor(mark) : null
+    const generatedArt = wantsGenerated(mark) ? generatedFor(mark, pageIndex) : null
     const overlay = mark.edge ? generatedArt || (state.source === 'generated' ? null : donorFor('overlay', mark)) : null
     const photoMark = mark.edge ? null : generatedArt || (state.source === 'generated' ? null : donorFor('mark', mark))
     ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
