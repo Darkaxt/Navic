@@ -278,3 +278,13 @@ test('wearIsBorderDamageSharedAcrossLeaves', () => {
     assert.deepEqual({ ...front, under: true }, back)
   }
 })
+
+test('polymerHighlightShowsOnEveryTheme', () => {
+  // screen over a light sheet is invisible; light and sepia must darken, dark may lighten.
+  for (const theme of ['light', 'sepia']) {
+    const style = paperHighlightStyle(PaperDefaultParams.stocks.polymer, theme)
+    assert.notEqual(style.blend, 'screen', theme)
+    assert.ok(Number(style.color.match(/, ([0-9.]+)\)$/)[1]) >= 0.3, style.color)
+  }
+  assert.equal(paperHighlightStyle(PaperDefaultParams.stocks.polymer, 'dark').blend, 'screen')
+})

@@ -20,7 +20,7 @@ export const PaperDefaultParams = Object.freeze({
     rag: { porosity: 0.5, showThrough: 0.04, ghost: 0, highlight: { rgb: [92, 74, 58], alpha: { light: 0.5, sepia: 0.55, dark: 0.6 }, blend: 'multiply', shape: 'underline' } },
     pulp: { porosity: 0.8, showThrough: 0.04, ghost: 0, highlight: { rgb: [236, 196, 52], alpha: { light: 0.38, sepia: 0.42, dark: 0.36 }, blend: 'multiply', shape: 'wash' } },
     modern: { porosity: 0.5, showThrough: 0, ghost: 0, highlight: { rgb: [246, 195, 67], alpha: { light: 0.4, sepia: 0.4, dark: 0.4 }, blend: 'normal', shape: 'wash' } },
-    polymer: { porosity: 0, showThrough: 0, ghost: 0.05, hexCellPx: 14, hexContrast: 0.025, highlight: { rgb: [56, 189, 248], alpha: { light: 0.3, sepia: 0.3, dark: 0.45 }, blend: 'screen', shape: 'glow' } },
+    polymer: { porosity: 0, showThrough: 0, ghost: 0.05, hexCellPx: 14, hexContrast: 0.025, highlight: { rgb: [56, 189, 248], alpha: { light: 0.45, sepia: 0.45, dark: 0.45 }, blend: { light: 'multiply', sepia: 'multiply', dark: 'screen' }, shape: 'glow' } },
     austerity: { porosity: 0.8, showThrough: 0, ghost: 0, highlight: { rgb: [110, 110, 110], alpha: { light: 0.3, sepia: 0.32, dark: 0.45 }, blend: 'multiply', shape: 'bar' } },
   },
   effects: {
@@ -400,7 +400,8 @@ export const paperHighlightStyle = (stockParams, themeKey = 'light') => {
   const alpha = Number(highlight.alpha?.[themeKey] ?? highlight.alpha?.light ?? 0.4)
   return {
     color: `rgba(${rgb.map(v => Math.round(v)).join(', ')}, ${Math.round(alpha * 1000) / 1000})`,
-    blend: highlight.blend || 'normal',
+    // A blend may be per theme: screen only lightens, so it vanishes on a light sheet.
+    blend: (typeof highlight.blend === 'object' ? highlight.blend?.[themeKey] ?? highlight.blend?.light : highlight.blend) || 'normal',
     shape: highlight.shape || 'wash',
   }
 }
