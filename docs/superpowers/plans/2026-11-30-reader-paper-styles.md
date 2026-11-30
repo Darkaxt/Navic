@@ -115,7 +115,7 @@ These replace the matching task text below.
   - `paperHash(text: string) -> uint32`: FNV-1a.
   - `paperEventForPage({bookKey, pageIndex, effect, params}) -> null | {effect, variant, anchor: 'tl'|'tr'|'bl'|'br'|'top'|'bottom'|'outer', rotationDeg, mirror: boolean, scale, strength, tint: 'dried'|'fresh'}`
   - `paperMarksForPage({bookKey, pageIndex, effects: string[], effectParams: {[effect]: params}, stockParams, pageBox: {w, h}, textBox: {x, y, w, h}}) -> Array<{effect, sourcePage, k, strength, blurPx, mirror, rect: {x, y, w, h}, variant, rotationDeg}>`
-  - `paperHighlightStyle(stockParams, themeKey) -> {color, blend, shape: 'wash'|'underline'|'bar'|'glow'}`
+  - `paperHighlightStyle(stockParams, themeKey) -> {color, blend, shape: 'wash'|'underline'|'bar'|'glow'|'backlight'}`
   - `PaperStocks`, `PaperEffects`, `normalizePaperStock(value) -> string`, `normalizePaperEffects(values) -> string[]`
   - `PaperDefaultParams`: placeholder defaults per stock and effect, replaced by lab-agreed values.
 - Tint rule: `tint` is `'fresh'` only when `hash % 100 < params.freshPercent`. The blood default for `freshPercent` is 8.

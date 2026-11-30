@@ -151,9 +151,9 @@ test('wearIsNotAnEvent', () => {
 test('highlightStyleFollowsStock', () => {
   const styles = Object.fromEntries(Object.entries(PaperDefaultParams.stocks).map(([stock, params]) =>
     [stock, paperHighlightStyle(params, 'sepia')]))
-  assert.equal(styles.polymer.shape, 'glow')
+  assert.equal(styles.polymer.shape, 'backlight')
   assert.ok(styles.vellum.color !== styles.polymer.color)
-  assert.ok(['wash', 'underline', 'bar', 'glow'].includes(styles.rag.shape))
+  assert.ok(['wash', 'underline', 'bar', 'glow', 'backlight'].includes(styles.rag.shape))
   // Dark theme returns a usable colour too.
   assert.match(paperHighlightStyle(PaperDefaultParams.stocks.vellum, 'dark').color, /^rgba\(/)
 })
@@ -280,11 +280,11 @@ test('wearIsBorderDamageSharedAcrossLeaves', () => {
 })
 
 test('polymerHighlightShowsOnEveryTheme', () => {
-  // screen over a light sheet is invisible; light and sepia must darken, dark may lighten.
+  // screen over a light sheet is invisible, so light and sepia must not use it; dark may lighten.
   for (const theme of ['light', 'sepia']) {
     const style = paperHighlightStyle(PaperDefaultParams.stocks.polymer, theme)
     assert.notEqual(style.blend, 'screen', theme)
     assert.ok(Number(style.color.match(/, ([0-9.]+)\)$/)[1]) >= 0.3, style.color)
   }
-  assert.equal(paperHighlightStyle(PaperDefaultParams.stocks.polymer, 'dark').blend, 'screen')
+  assert.equal(paperHighlightStyle(PaperDefaultParams.stocks.polymer, 'dark').shape, 'backlight')
 })

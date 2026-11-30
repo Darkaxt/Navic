@@ -155,6 +155,8 @@ const drawHighlight = (ctx, x, y, width, style) => {
   if (style.shape === 'underline') { ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x - 1, y + 16); ctx.quadraticCurveTo(x + width / 2, y + 17.5, x + width + 1, y + 15.5); ctx.stroke() }
   else if (style.shape === 'bar') ctx.fillRect(x - 2, y - 1, width + 4, 17)
   else if (style.shape === 'glow') { ctx.shadowColor = style.color; ctx.shadowBlur = 8; ctx.fillRect(x - 2, y, width + 4, 15) }
+  // Backlight: a soft, edgeless light behind the word (no box), as if the screen glowed through.
+  else if (style.shape === 'backlight') { ctx.filter = 'blur(4px)'; ctx.beginPath(); ctx.ellipse(x + width / 2, y + 8, width / 2 + 5, 9, 0, 0, Math.PI * 2); ctx.fill() }
   else { ctx.beginPath(); ctx.roundRect(x - 3, y - 1, width + 6, 17, 5); ctx.fill() }
   ctx.restore()
 }

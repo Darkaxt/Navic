@@ -177,7 +177,7 @@ Unknown stock values render as modern, and unknown effects are ignored. Either w
     - rag: a soft pencil underline wash;
     - pulp: a yellow crayon marker;
     - austerity: a flat grey bar;
-    - polymer: a cool cyan e-ink glow.
+    - polymer: a soft, edgeless purple backlight under the word (owner, 2026-11-30: "some clean purple shadow under the words, like background light").
   - It applies while the highlight colour setting is on a new "Match paper" choice, which becomes the default.
     Picking any explicit colour in the existing picker overrides it, as today.
   - The highlight never sits under a seeped mark at a strength that hides the word.

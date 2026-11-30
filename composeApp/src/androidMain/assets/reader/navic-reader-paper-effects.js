@@ -20,7 +20,8 @@ export const PaperDefaultParams = Object.freeze({
     rag: { porosity: 0.5, showThrough: 0.04, ghost: 0, highlight: { rgb: [92, 74, 58], alpha: { light: 0.5, sepia: 0.55, dark: 0.6 }, blend: 'multiply', shape: 'underline' } },
     pulp: { porosity: 0.8, showThrough: 0.04, ghost: 0, highlight: { rgb: [236, 196, 52], alpha: { light: 0.38, sepia: 0.42, dark: 0.36 }, blend: 'multiply', shape: 'wash' } },
     modern: { porosity: 0.5, showThrough: 0, ghost: 0, highlight: { rgb: [246, 195, 67], alpha: { light: 0.4, sepia: 0.4, dark: 0.4 }, blend: 'normal', shape: 'wash' } },
-    polymer: { porosity: 0, showThrough: 0, ghost: 0.05, hexCellPx: 14, hexContrast: 0.025, highlight: { rgb: [56, 189, 248], alpha: { light: 0.45, sepia: 0.45, dark: 0.45 }, blend: { light: 'multiply', sepia: 'multiply', dark: 'screen' }, shape: 'glow' } },
+    polymer: { porosity: 0, showThrough: 0, ghost: 0.05, hexCellPx: 14, hexContrast: 0.025, // Owner: "some clean purple shadow under the words, like background light".
+      highlight: { rgb: [139, 92, 246], alpha: { light: 0.5, sepia: 0.5, dark: 0.6 }, blend: 'normal', shape: 'backlight' } },
     austerity: { porosity: 0.8, showThrough: 0, ghost: 0, highlight: { rgb: [110, 110, 110], alpha: { light: 0.3, sepia: 0.32, dark: 0.45 }, blend: 'multiply', shape: 'bar' } },
   },
   effects: {
