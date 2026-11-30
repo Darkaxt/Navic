@@ -14,7 +14,7 @@
       "assetPaths": [
         "foliate-js"
       ],
-      "localChanges": "Navic reader integration, generation-scoped exact text-page commit receipts, exact-paginator relocation acknowledgement, compositor handoff, page-composition patches, a detached-viewport attribute for the offscreen pagination profiler, and a host filter for resolving search CFIs in rendered documents; review Git history after import commit c253f223."
+      "localChanges": "Navic reader integration, generation-scoped exact text-page commit receipts, exact-paginator relocation acknowledgement, compositor handoff, page-composition patches, a detached-viewport attribute for the offscreen pagination profiler, and canonical CFIs that ignore Navic-inserted plates and loose-text wrappers (with a legacy fallback); review Git history after import commit c253f223."
     },
     {
       "id": "pdfjs-dist",
@@ -189,7 +189,7 @@
     {
       "path": "foliate-js/view.js",
       "component": "foliate-js",
-      "sha256": "9b9edff44a819a2f513fbc16789b92b142c556b435c0a8c45ab73599693c8c79"
+      "sha256": "a2db1da2ad6deaa2f309999bce350f420f0e180a763b63edce09b39a775ff6c4"
     }
   ]
 }
