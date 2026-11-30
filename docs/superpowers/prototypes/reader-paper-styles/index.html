@@ -71,7 +71,7 @@ import {
   PaperBloodFamilies, PaperWaterFamilies, PaperSootFamilies,
 } from '../../../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
 import {
-  drawBloodMark, drawWaterMark, drawSootMark, drawEdgeStain, drawPageWear,
+  drawBloodMark, drawWaterMark, drawSootMark, drawEdgeStain, drawPageWear, drawLeavesUnder,
 } from '../../../../composeApp/src/androidMain/assets/reader/navic-reader-paper-draw.js'
 import { generatePolymerTile, drawPolymerSheen } from './polymer.js'
 
@@ -298,7 +298,10 @@ const drawMarks = (ctx, pageIndex) => {
 const drawWear = (ctx, pageIndex) => {
   if (!state.effects.has('wear') || state.stock === 'polymer') return
   const wear = paperWearForPage({ bookKey: 'lab', pageIndex, params: params.effects.wear })
-  drawPageWear(ctx, wear, { width: PageW, height: PageH, outer: outerSide(pageIndex), paperRgb: sheetRgb(state.stock), dark: state.theme === 'dark' })
+  const sheet = { width: PageW, height: PageH, outer: outerSide(pageIndex), paperRgb: sheetRgb(state.stock), dark: state.theme === 'dark' }
+  drawPageWear(ctx, wear, sheet)
+  // The next leaves (same side of the spine: page + 2, + 4) show through the cuts.
+  drawLeavesUnder(ctx, [2, 4].map(k => paperWearForPage({ bookKey: 'lab', pageIndex: pageIndex + k, params: params.effects.wear })), sheet)
   return wear
 }
 

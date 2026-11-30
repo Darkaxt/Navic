@@ -686,3 +686,30 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
     ctx.restore()
   }
 }
+
+// The page stack under a worn page: where wear cut the outline (fray, chips, tears, a dog-ear's
+// missing corner) the next leaves show through, each with its own wear, a little shaded and offset,
+// instead of the background. `leaves`: paperWearForPage results, nearest first. Call after
+// drawPageWear on the same ctx.
+export const drawLeavesUnder = (ctx, leaves, { width, height, outer = 'right', paperRgb = [236, 226, 204], dark = false } = {}) => {
+  if (!(width > 0) || !(height > 0)) return
+  const transform = ctx.getTransform()
+  leaves.forEach((wear, depth) => {
+    if (!wear) return
+    const leaf = document.createElement('canvas')
+    leaf.width = ctx.canvas.width; leaf.height = ctx.canvas.height
+    const lctx = leaf.getContext('2d')
+    lctx.setTransform(transform)
+    // Deeper leaves sit further in the top page's shadow.
+    const shade = mix(paperRgb, [60, 44, 28], (dark ? 0.12 : 0.1) * (depth + 1))
+    lctx.fillStyle = rgba(shade, 1); lctx.fillRect(0, 0, width, height)
+    // A leaf below shows its own frayed trim, chips and tears, never a folded flap.
+    drawPageWear(lctx, { ...wear, dogEar: null }, { width, height, outer, paperRgb: shade, dark })
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalCompositeOperation = 'destination-over'
+    const offset = (depth + 1) * Math.max(1, transform.a)
+    ctx.drawImage(leaf, (outer === 'left' ? -1 : 1) * offset * 0.5, offset)
+    ctx.restore()
+  })
+}
