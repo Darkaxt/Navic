@@ -17,6 +17,9 @@ import paige.navic.domain.manager.ShareManager
 import paige.navic.domain.manager.StorageManager
 import paige.navic.domain.repositories.PlayerStateRepository
 import paige.navic.reader.AndroidReaderIllustrationStorage
+import paige.navic.reader.AndroidReaderPaperStyleStorage
+import paige.navic.reader.BinderyReaderPaperStyleSource
+import paige.navic.reader.ReaderPaperStyleRepository
 import paige.navic.reader.ReaderIllustrationStorage
 import paige.navic.reader.androidReaderPublicationPrefetch
 import paige.navic.shared.AndroidAudiobookPlaybackManager
@@ -76,6 +79,12 @@ actual val platformModule = module {
 		androidReaderPublicationPrefetch(context = androidApplication(), repository = get())
 	}
 	single<ReaderIllustrationStorage> { AndroidReaderIllustrationStorage(androidApplication()) }
+	single {
+		ReaderPaperStyleRepository(
+			source = BinderyReaderPaperStyleSource(get()),
+			storage = AndroidReaderPaperStyleStorage(androidApplication())
+		)
+	}
 
 	singleOf(::ShareManager)
 	singleOf(::QueueNotificationManager)

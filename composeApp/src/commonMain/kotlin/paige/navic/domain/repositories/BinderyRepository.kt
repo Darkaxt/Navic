@@ -524,6 +524,25 @@ class BinderyRepository(
 			runCatching { apiClient.fetchIllustrationLivingBytes(baseUrl, headers, bookId, sha256, extension) }
 		}
 
+	/**
+	 * The paper-styles index as raw JSON: refreshed at most every 6 h, and the last good copy
+	 * is used offline. The caller decodes it ([decodeReaderPaperStylesIndex]).
+	 */
+	suspend fun getPaperStylesIndexJson(): Result<String> =
+		withOptionalCachedJson(
+			payloadType = BinderyMetadataPayloadType.PaperStylesIndex,
+			path = "paper-styles",
+			forceRefresh = false,
+			fetch = { baseUrl, headers -> apiClient.fetchPaperStylesIndexJson(baseUrl, headers) },
+			decode = { json -> json.also { decodeReaderPaperStylesIndex(it) } }
+		)
+
+	/** Immutable paper-style file bytes; the caller verifies the sha256 before storing them. */
+	suspend fun getPaperStyleFileBytes(sha256: String): Result<ByteArray> =
+		withConfiguredClientAvailability { baseUrl, headers ->
+			runCatching { apiClient.fetchPaperStyleFileBytes(baseUrl, headers, sha256) }
+		}
+
 	suspend fun clearMetadataCache(): Result<Unit> =
 		withConfiguredClientAvailability { baseUrl, _ ->
 			metadataCache.clearBaseUrl(baseUrl)

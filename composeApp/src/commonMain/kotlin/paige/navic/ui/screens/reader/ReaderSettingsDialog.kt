@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import paige.navic.reader.ReaderPaperOverride
 import paige.navic.reader.DefaultReaderFontSizePercent
 import paige.navic.reader.ReaderEngineCapability
 import paige.navic.reader.supportsReaderEngineCapability
@@ -240,6 +241,8 @@ internal fun KomikkuReaderSettingsDialog(
 	onWhispersyncPlaybackCommand: (ReaderReadaloudPlaybackCommand) -> Unit = {},
 	onSettingsScopeChange: (ReaderSettingsScope) -> Unit,
 	onResetBookSettings: () -> Unit,
+	paperOverride: ReaderPaperOverride? = null,
+	onPaperOverrideChange: (ReaderPaperOverride) -> Unit = {},
 	onShowMenus: () -> Unit,
 	onHideMenus: () -> Unit,
 	onDismissRequest: () -> Unit
@@ -288,6 +291,8 @@ internal fun KomikkuReaderSettingsDialog(
 						onSettingsChange = onSettingsChange,
 						onSettingsScopeChange = onSettingsScopeChange,
 						onResetBookSettings = onResetBookSettings,
+						paperOverride = paperOverride,
+						onPaperOverrideChange = onPaperOverrideChange,
 						pageCurlSupported = publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl)
 					)
 					KomikkuSettingsTab.Listening -> KomikkuListeningSettingsPage(

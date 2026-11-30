@@ -39,6 +39,8 @@ import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
 import paige.navic.reader.ReaderIllustrationResolver
 import paige.navic.reader.ReaderIllustrationSet
+import paige.navic.reader.readerPaperOverride
+import paige.navic.reader.setReaderPaperOverride
 import paige.navic.reader.readerLivingAdvancedEnabled
 import paige.navic.reader.readerLivingPlatesEnabled
 import paige.navic.reader.ReaderChromeState
@@ -243,6 +245,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 	val illustrationResolver = koinInject<ReaderIllustrationResolver>()
 	val illustrationsEnabled = settings.illustrationsEnabled != false
 	var illustrationSet by remember(reader.bookId) { mutableStateOf<ReaderIllustrationSet?>(null) }
+	var paperOverride by remember(reader.bookId) { mutableStateOf(preferenceManager.readerPaperOverride(reader.bookId)) }
 	// False at open (plates come from what is already on disk); true once the user turns them on here.
 	var illustrationsTurnedOnHere by remember(reader.bookId) { mutableStateOf(false) }
 	var previousIllustrationsEnabled by remember(reader.bookId) { mutableStateOf(illustrationsEnabled) }
@@ -1134,6 +1137,11 @@ fun ReaderScreen(reader: Screen.Reader) {
 		},
 		onResetBookSettings = {
 			resetReaderBookSettings()
+		},
+		paperOverride = paperOverride,
+		onPaperOverrideChange = { next ->
+			preferenceManager.setReaderPaperOverride(reader.bookId, next)
+			paperOverride = next
 		},
 		onRepairWhispersyncMismatch = {
 			applyCoordinatorStep(coordinator.dispatch { repairWhispersyncMismatch() })

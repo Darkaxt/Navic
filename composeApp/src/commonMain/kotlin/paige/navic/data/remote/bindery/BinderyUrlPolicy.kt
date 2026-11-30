@@ -486,6 +486,16 @@ internal fun binderyIllustrationLivingUrl(
 	return binderyIllustrationsReadinessUrl(baseUrl, bookId) + "/living/$sha256.$extension"
 }
 
+/** `GET /opds/paper-styles`: the paper stocks and effects index (reader paper styles). */
+internal fun binderyPaperStylesIndexUrl(baseUrl: String): String =
+	"${binderyApiRoot(normalizeBinderyOpdsBaseUrl(baseUrl))}/opds/paper-styles"
+
+/** `GET /opds/paper-styles/files/{sha256}`: one immutable paper-style file. */
+internal fun binderyPaperStyleFileUrl(baseUrl: String, sha256: String): String {
+	require(sha256.isReaderIllustrationSha256()) { "Bindery paper style hash is invalid." }
+	return binderyPaperStylesIndexUrl(baseUrl) + "/files/$sha256"
+}
+
 internal fun binderyIllustrationImageUrl(baseUrl: String, bookId: Long, sha256: String): String {
 	require(sha256.isReaderIllustrationSha256()) { "Bindery illustration image hash is invalid." }
 	return binderyIllustrationsReadinessUrl(baseUrl, bookId) + "/images/$sha256"

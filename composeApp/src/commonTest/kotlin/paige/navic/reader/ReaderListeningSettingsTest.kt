@@ -24,7 +24,9 @@ class ReaderListeningSettingsTest {
 				highlightLeadMs = MaxReaderWhispersyncHighlightLeadMs,
 				highlightColorArgb = 0x6642A5F5,
 				highlightLoading = ReaderWhispersyncHighlightLoading.PersistentPlayedText,
-				highlightStyle = ReaderWhispersyncHighlightStyle.Selection
+				highlightStyle = ReaderWhispersyncHighlightStyle.Selection,
+				// A colour the reader picked keeps its colour instead of following the paper.
+				highlightMatchPaper = false
 			),
 			preferences.readerListeningSettings()
 		)

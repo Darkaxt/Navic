@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import paige.navic.reader.ReaderPaperOverride
 import paige.navic.reader.DefaultReaderWhispersyncHighlightColorArgb
 import paige.navic.reader.ReaderAnnotation
 import paige.navic.reader.readerPagedLayoutShowsTwoPages
@@ -137,6 +138,8 @@ internal fun KomikkuReaderRoot(
 	onSettingsChange: (ReaderSettings) -> Unit,
 	onSettingsScopeChange: (ReaderSettingsScope) -> Unit,
 	onResetBookSettings: () -> Unit,
+	paperOverride: ReaderPaperOverride? = null,
+	onPaperOverrideChange: (ReaderPaperOverride) -> Unit = {},
 	onRepairWhispersyncMismatch: () -> Unit,
 	onDismissDialog: () -> Unit,
 	onListeningSettingsChange: (ReaderListeningSettings) -> Unit,
@@ -426,6 +429,8 @@ internal fun KomikkuReaderRoot(
 						onSettingsChange = onSettingsChange,
 						onSettingsScopeChange = onSettingsScopeChange,
 						onResetBookSettings = onResetBookSettings,
+						paperOverride = paperOverride,
+						onPaperOverrideChange = onPaperOverrideChange,
 						onRepairWhispersyncMismatch = onRepairWhispersyncMismatch,
 						onListeningSettingsChange = onListeningSettingsChange,
 						onNavigateToBookmark = onNavigateToBookmark,
@@ -556,6 +561,8 @@ private fun KomikkuComposeOverlay(
 	onSettingsChange: (ReaderSettings) -> Unit,
 	onSettingsScopeChange: (ReaderSettingsScope) -> Unit,
 	onResetBookSettings: () -> Unit,
+	paperOverride: ReaderPaperOverride? = null,
+	onPaperOverrideChange: (ReaderPaperOverride) -> Unit = {},
 	onRepairWhispersyncMismatch: () -> Unit,
 	onListeningSettingsChange: (ReaderListeningSettings) -> Unit,
 	onDismissDialog: () -> Unit,
@@ -701,6 +708,8 @@ private fun KomikkuComposeOverlay(
 				onWhispersyncPlaybackCommand = onWhispersyncPlaybackCommand,
 				onSettingsScopeChange = onSettingsScopeChange,
 				onResetBookSettings = onResetBookSettings,
+				paperOverride = paperOverride,
+				onPaperOverrideChange = onPaperOverrideChange,
 				onShowMenus = onShowMenus,
 				onHideMenus = onHideMenus,
 				onDismissRequest = onDismissDialog

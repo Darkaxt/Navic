@@ -387,6 +387,10 @@ class PreferenceManager(
 	var readerWhispersyncPlaybackSpeed by preference(1f)
 	var readerWhispersyncHighlightLeadMs by preference(750)
 	var readerWhispersyncHighlightColorArgb by preference(0x66F6C343)
+	/** "true", "false", or "" (unset: follows the paper only while the colour is the default). */
+	var readerWhispersyncHighlightMatchPaper by preference("")
+	/** Per-book Paper menu choices (see ReaderPaperOverride). */
+	var readerPaperOverridesJson by preference("")
 	var readerWhispersyncHighlightLoading by preference("persistent-played-text")
 	var readerWhispersyncHighlightStyle by preference("selection")
 	var readerWhispersyncPageBoundaryBehavior by preference("pause-at-visible-page-end")

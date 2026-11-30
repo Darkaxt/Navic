@@ -34,7 +34,9 @@ data class ReaderListeningSettings(
 	val highlightLoading: ReaderWhispersyncHighlightLoading,
 	val highlightStyle: ReaderWhispersyncHighlightStyle,
 	val pageBoundaryBehavior: ReaderWhispersyncPageBoundaryBehavior,
-	val longPressBehavior: ReaderWhispersyncLongPressBehavior
+	val longPressBehavior: ReaderWhispersyncLongPressBehavior,
+	/** The highlight follows the book's paper style instead of [highlightColorArgb]. */
+	val highlightMatchPaper: Boolean = true
 )
 
 fun defaultReaderListeningSettings(): ReaderListeningSettings =
@@ -64,7 +66,11 @@ fun PreferenceManager.readerListeningSettings(): ReaderListeningSettings =
 		highlightLoading = normalizedReaderWhispersyncHighlightLoading(readerWhispersyncHighlightLoading),
 		highlightStyle = normalizedReaderWhispersyncHighlightStyle(readerWhispersyncHighlightStyle),
 		pageBoundaryBehavior = normalizedReaderWhispersyncPageBoundaryBehavior(readerWhispersyncPageBoundaryBehavior),
-		longPressBehavior = normalizedReaderWhispersyncLongPressBehavior(readerWhispersyncLongPressBehavior)
+		longPressBehavior = normalizedReaderWhispersyncLongPressBehavior(readerWhispersyncLongPressBehavior),
+		highlightMatchPaper = effectiveReaderHighlightMatchesPaper(
+			readerWhispersyncHighlightMatchPaper,
+			readerWhispersyncHighlightColorArgb
+		)
 	)
 
 fun PreferenceManager.setReaderListeningSettings(settings: ReaderListeningSettings) {
@@ -77,6 +83,7 @@ fun PreferenceManager.setReaderListeningSettings(settings: ReaderListeningSettin
 	readerWhispersyncHighlightStyle = normalized.highlightStyle.value
 	readerWhispersyncPageBoundaryBehavior = normalized.pageBoundaryBehavior.value
 	readerWhispersyncLongPressBehavior = normalized.longPressBehavior.value
+	readerWhispersyncHighlightMatchPaper = normalized.highlightMatchPaper.toString()
 }
 
 fun ReaderSettings.withReaderListeningSettings(settings: ReaderListeningSettings): ReaderSettings {
@@ -85,6 +92,7 @@ fun ReaderSettings.withReaderListeningSettings(settings: ReaderListeningSettings
 		readaloudSyncEnabled = normalized.listeningEnabled,
 		whispersyncHighlightLeadMs = normalized.highlightLeadMs,
 		whispersyncHighlightColorArgb = normalized.highlightColorArgb,
+		whispersyncHighlightMatchPaper = normalized.highlightMatchPaper,
 		whispersyncHighlightLoading = normalized.highlightLoading.value,
 		whispersyncHighlightStyle = normalized.highlightStyle.value,
 		whispersyncPageBoundary = normalized.pageBoundaryBehavior.value

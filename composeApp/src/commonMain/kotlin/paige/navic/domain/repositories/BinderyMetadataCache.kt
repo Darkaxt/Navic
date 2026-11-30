@@ -20,6 +20,7 @@ internal object BinderyMetadataPayloadType {
 	const val WordSyncGeneration = "wordsync-generation-v1"
 	const val IllustrationsReadiness = "illustrations-readiness-v1"
 	const val IllustrationsIndex = "illustrations-index-v1"
+	const val PaperStylesIndex = "paper-styles-index-v2"
 	const val BookFindings = "book-findings"
 	const val ProviderCover = "provider-cover"
 }

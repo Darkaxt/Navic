@@ -263,6 +263,8 @@ data class ReaderSettings(
 	val readaloudSyncEnabled: Boolean? = null,
 	val whispersyncHighlightLeadMs: Int? = null,
 	val whispersyncHighlightColorArgb: Int? = null,
+	/** The WordSync highlight follows the paper style (the paper-styles runtime reads it). */
+	val whispersyncHighlightMatchPaper: Boolean? = null,
 	val whispersyncHighlightLoading: String? = null,
 	val whispersyncHighlightStyle: String? = null,
 	val whispersyncPageBoundary: String? = ReaderWhispersyncPageBoundaryBehavior.PauseAtVisiblePageEnd.value,

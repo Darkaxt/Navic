@@ -13,7 +13,9 @@ internal fun KomikkuReadingSettingsPage(
 	onSettingsChange: (ReaderSettings) -> Unit,
 	onSettingsScopeChange: (ReaderSettingsScope) -> Unit,
 	onResetBookSettings: () -> Unit,
-	pageCurlSupported: Boolean = true
+	pageCurlSupported: Boolean = true,
+	paperOverride: ReaderPaperOverride? = null,
+	onPaperOverrideChange: (ReaderPaperOverride) -> Unit = {}
 ) {
 	KomikkuSettingsDialogPage(title = "For this book") {
 		SettingsSelectableChipRow(
@@ -112,8 +114,58 @@ internal fun KomikkuReadingSettingsPage(
 				onSettingsChange(settings.copy(smallerTapZone = settings.smallerTapZone != true))
 			}
 		)
+		if (paperOverride != null) {
+			KomikkuPaperSettingsSection(paperOverride, onPaperOverrideChange)
+		}
 	}
 }
+
+private const val ReaderHighlightMatchPaperValue = "paper"
+private const val ReaderPaperAutomaticValue = "auto"
+private const val ReaderPaperChosenValue = "chosen"
+
+/** Paper for this book only (independent of the settings scope): stock by period, effects by genre. */
+@Composable
+private fun KomikkuPaperSettingsSection(
+	override: ReaderPaperOverride,
+	onChange: (ReaderPaperOverride) -> Unit
+) {
+	SettingsSelectableChipRow(
+		title = "Paper",
+		options = listOf(ReaderPaperAutomaticValue to "Automatic") +
+			ReaderPaperStocks.map { stock -> stock to readerPaperLabel(stock) },
+		selectedValue = override.stock ?: ReaderPaperAutomaticValue,
+		onSelect = { stock ->
+			onChange(override.copy(stock = stock.takeUnless { it == ReaderPaperAutomaticValue }))
+		}
+	)
+	SettingsSelectableChipRow(
+		title = "Paper effects",
+		options = listOf(ReaderPaperAutomaticValue to "Automatic", ReaderPaperChosenValue to "Choose"),
+		selectedValue = if (override.effects == null) ReaderPaperAutomaticValue else ReaderPaperChosenValue,
+		onSelect = { mode ->
+			onChange(
+				override.copy(
+					effects = if (mode == ReaderPaperAutomaticValue) null else override.effects ?: emptyList()
+				)
+			)
+		}
+	)
+	if (override.effects != null) {
+		ReaderPaperEffects.forEach { effect ->
+			CheckboxItem(
+				label = readerPaperLabel(effect),
+				checked = effect in override.effects,
+				onClick = {
+					val next = if (effect in override.effects) override.effects - effect else override.effects + effect
+					onChange(override.copy(effects = next))
+				}
+			)
+		}
+	}
+}
+
+private fun readerPaperLabel(value: String): String = value.replaceFirstChar { it.uppercase() }
 
 @Composable
 internal fun KomikkuListeningSettingsPage(
@@ -160,13 +212,24 @@ internal fun KomikkuListeningSettingsPage(
 		)
 		SettingsSelectableChipRow(
 			title = "Highlight color",
-			options = ReaderWhispersyncHighlightColorOptions.map { option ->
-				option.argb.toString() to option.label
+			options = listOf(ReaderHighlightMatchPaperValue to "Match paper") +
+				ReaderWhispersyncHighlightColorOptions.map { option ->
+					option.argb.toString() to option.label
+				},
+			selectedValue = if (listeningSettings.highlightMatchPaper) {
+				ReaderHighlightMatchPaperValue
+			} else {
+				listeningSettings.highlightColorArgb.toString()
 			},
-			selectedValue = listeningSettings.highlightColorArgb.toString(),
 			onSelect = { selected ->
-				selected.toIntOrNull()?.let { color ->
-					onListeningSettingsChange(listeningSettings.copy(highlightColorArgb = color))
+				if (selected == ReaderHighlightMatchPaperValue) {
+					onListeningSettingsChange(listeningSettings.copy(highlightMatchPaper = true))
+				} else {
+					selected.toIntOrNull()?.let { color ->
+						onListeningSettingsChange(
+							listeningSettings.copy(highlightColorArgb = color, highlightMatchPaper = false)
+						)
+					}
 				}
 			}
 		)

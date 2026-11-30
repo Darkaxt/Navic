@@ -87,6 +87,23 @@
 
 ---
 
+## Deviations recorded during implementation
+
+These replace the matching task text below.
+
+- **Task 1/2, marks:** reader margins are narrower than a mark, so a mark may hang off the page edge (the page clips it) but never covers the text box. Minimum visible band is `0.03 x` the page's short side (`MarkMinVisibleFraction`), at least `MarkMinSidePx = 24`.
+- **Task 3:**
+  - `donors.json` names private donor files, so it lives beside them (`D:/Projects/Navic-paper-donors/donors.json`), not in the repo. Entries are `{file, folder, role, ops}` with `ops` a list.
+  - `tile` is two separable passes (x then y), each blending with a half-tile-shifted copy. A single 2D mask leaves the shifted copy's centre seam visible along the borders.
+  - `tile_is_seamless` compares the wrap-around difference to the tile's own inner adjacent-pixel difference (+3/255), because a noisy texture has no absolute "under 3" neighbour difference.
+  - Run the tests as `python -I tools/paper-styles/test_process_donors.py`: `-I` drops the working directory from `sys.path`, so `-m unittest tools/...` cannot import.
+- **Task 4:** `BinderyPublication.propertyValues` (`BinderyPropertyBag`) already keeps arrays, so `BinderyDtoMapping` is unchanged and `binderyPaperChoice` takes the bag: `binderyPaperChoice(properties: BinderyPropertyBag?)`. The publication model gains no field; Task 7 calls `binderyPaperChoice(publication.propertyValues)`.
+- **Task 5:** the 6 h index TTL and offline last-good copy come from `BinderyRepository.withOptionalCachedJson`, so the repository test covers offline fallback (`offlineIndexFailureFallsBackToModern`, wear kept) rather than fetch counting. A file entry's `type` picks the stored extension (`image/webp|png|jpeg`; missing means webp); hash-mismatched downloads are rejected (`tamperedFileIsRejected`).
+- **Task 6:**
+  - The per-book override is its own preference, `readerPaperOverridesJson` (`{"<bookId>": {"stock"?, "effects"?}}`), with `ReaderPaperOverride` and `PreferenceManager.readerPaperOverride/setReaderPaperOverride`, not fields on `ReaderSettings`. Per-book `ReaderSettings` only persist under Book scope, so a Global-scope edit would have dropped the paper choice.
+  - `readerWhispersyncHighlightMatchPaper` is a tri-state string (`""` unset, `"true"`, `"false"`) and the helper is `effectiveReaderHighlightMatchesPaper(stored: String, colorArgb: Int)`, so an unset value can migrate from the stored colour.
+  - The "Automatic" chip does not show the resolved name yet; Task 7 passes it in once the profile is resolved.
+
 ### Task 1: Shared paper-effects module (pure JS)
 
 **Files:**

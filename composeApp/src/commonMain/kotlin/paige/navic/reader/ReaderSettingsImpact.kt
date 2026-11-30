@@ -44,6 +44,7 @@ internal fun ReaderSettings.readerPageLayoutKey(): Int =
 		showTapZones = null,
 		nativeTapZones = null,
 		whispersyncHighlightColorArgb = null,
+		whispersyncHighlightMatchPaper = null,
 		whispersyncHighlightLoading = null,
 		whispersyncHighlightStyle = null,
 		// Whether a plate is drawn grey for its living overlay only changes its colours.

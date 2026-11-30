@@ -128,6 +128,19 @@ interface BinderyApiClient {
 		extension: String
 	): ByteArray = throw UnsupportedOperationException("Living plates are not supported")
 
+	/** The paper-styles index (`/opds/paper-styles`). */
+	suspend fun fetchPaperStylesIndexJson(
+		baseUrl: String,
+		requestHeaders: Map<String, String>
+	): String = throw UnsupportedOperationException("Paper styles are not supported")
+
+	/** One immutable paper-style file by sha256. */
+	suspend fun fetchPaperStyleFileBytes(
+		baseUrl: String,
+		requestHeaders: Map<String, String>,
+		sha256: String
+	): ByteArray = throw UnsupportedOperationException("Paper styles are not supported")
+
 	suspend fun fetchResourceBytes(
 		baseUrl: String,
 		requestHeaders: Map<String, String>,
@@ -444,6 +457,31 @@ internal class KtorBinderyApiClient(
 		}
 		if (!response.status.isSuccess()) {
 			throw BinderyApiException(response.status, binderyHttpErrorMessage("Bindery living plate", response.status))
+		}
+		return response.body<ByteArray>()
+	}
+
+	override suspend fun fetchPaperStylesIndexJson(
+		baseUrl: String,
+		requestHeaders: Map<String, String>
+	): String = fetchBinderyText(
+		baseUrl = baseUrl,
+		requestHeaders = requestHeaders,
+		url = binderyPaperStylesIndexUrl(baseUrl),
+		operation = "Bindery paper styles index"
+	)
+
+	override suspend fun fetchPaperStyleFileBytes(
+		baseUrl: String,
+		requestHeaders: Map<String, String>,
+		sha256: String
+	): ByteArray {
+		val response = client.get(binderyPaperStyleFileUrl(baseUrl, sha256)) {
+			binderyScopedHeaders(baseUrl, requestHeaders)
+			accept(ContentType.Image.Any)
+		}
+		if (!response.status.isSuccess()) {
+			throw BinderyApiException(response.status, binderyHttpErrorMessage("Bindery paper style file", response.status))
 		}
 		return response.body<ByteArray>()
 	}
