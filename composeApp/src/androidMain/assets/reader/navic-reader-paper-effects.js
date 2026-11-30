@@ -326,6 +326,10 @@ export const paperWearForPage = ({ bookKey = '', pageIndex = 0, params = null } 
       at: unit(k, 'at'),
       depth: 0.004 + 0.016 * unit(k, 'depth'),
       width: 0.02 + 0.06 * unit(k, 'width'),
+      // Lopsided flanks, rounded (low) to pointed (high) profile, ragged floor phase.
+      skew: unit(k, 'skew') * 2 - 1,
+      power: 0.5 + 1.4 * unit(k, 'power'),
+      phase: unit(k, 'phase') * Math.PI * 2,
     })
   }
   const tears = []
@@ -345,7 +349,18 @@ export const paperWearForPage = ({ bookKey = '', pageIndex = 0, params = null } 
     const start = block * RunPages + Math.floor(unit(earKey, 'start') * 3)
     const length = 1 + Math.floor(unit(earKey, 'length') * 3)
     if (pageIndex >= start && pageIndex < start + length) {
-      dogEar = { corner: unit(earKey, 'corner') < 0.65 ? 'top' : 'bottom', size: 0.04 + 0.07 * unit(earKey, 'size') }
+      // Unequal legs give a fold at its own angle (about 25-65 degrees); bend bows the fold line;
+      // some corners fold behind the page and leave only the bent rim.
+      const size = 0.04 + 0.07 * unit(earKey, 'size')
+      const angle = (25 + 40 * unit(earKey, 'angle')) * Math.PI / 180
+      dogEar = {
+        corner: unit(earKey, 'corner') < 0.65 ? 'top' : 'bottom',
+        size,
+        legAlong: size * Math.SQRT2 * Math.cos(angle),
+        legDown: size * Math.SQRT2 * Math.sin(angle),
+        bend: (unit(earKey, 'bend') - 0.5) * 0.16,
+        under: unit(earKey, 'under') < 0.3,
+      }
     }
   }
   const creases = []

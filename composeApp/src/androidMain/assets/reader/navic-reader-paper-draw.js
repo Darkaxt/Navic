@@ -466,53 +466,78 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
   const random = seeded(`wear|${wear.seed}`)
   const fray = Math.max(0, wear.fray) * short
   const outerX = outer === 'left' ? 0 : width
+  const innerX = outer === 'left' ? width : 0
   const inward = outer === 'left' ? 1 : -1
-  const ear = wear.dogEar ? { y: wear.dogEar.corner === 'top' ? 0 : height, size: wear.dogEar.size * short } : null
+  const grime = [78, 56, 34]
 
-  // Edge depth along each worn side: smooth wander + fine fibre jitter + chips as rounded bites.
+  // Edge depth along each worn side: smooth wander + fine fibre jitter + chips as irregular bites.
   const depthAt = (sideName, along, length) => {
     let d = fray * (0.35 + 0.35 * Math.sin(along * 0.09 + wear.seed % 7) + 0.3 * Math.sin(along * 0.031 + wear.seed % 11))
     d += fray * 0.5 * random()
     for (const chip of wear.chips) {
       if (chip.side !== sideName) continue
-      const centre = chip.at * length
-      const halfWidth = chip.width * short / 2
-      const t = Math.abs(along - centre) / halfWidth
-      if (t < 1) d += chip.depth * short * Math.cos(t * Math.PI / 2) ** 1.5
+      // Lopsided: one flank steeper than the other, a ragged floor, and a rounded-to-pointed profile.
+      const half = chip.width * short / 2
+      const skew = chip.skew ?? 0
+      const dx = along - chip.at * length
+      const reach = half * (dx < 0 ? 1 + 0.65 * skew : 1 - 0.65 * skew)
+      const t = Math.abs(dx) / Math.max(1, reach)
+      if (t >= 1) continue
+      const phase = chip.phase ?? 0
+      const ragged = 1 + 0.3 * Math.sin(dx * 0.55 + phase) + 0.18 * Math.sin(dx * 1.7 + phase * 2.3) + 0.25 * (random() - 0.5)
+      d += chip.depth * short * (1 - t * t) ** (chip.power ?? 1) * Math.max(0.2, ragged)
     }
     return Math.max(0, d)
   }
 
+  // Dog-ear: a fold line between a point on the top/bottom trim and one on the fore-edge, at its own
+  // angle (unequal legs) and slightly bowed. The corner beyond it is folded away from the outline.
+  const ear = (() => {
+    const e = wear.dogEar
+    if (!e) return null
+    const y = e.corner === 'top' ? 0 : height
+    const sy = e.corner === 'top' ? 1 : -1
+    const along = (e.legAlong ?? e.size) * short
+    const down = (e.legDown ?? e.size) * short
+    const a = [outerX + inward * along, y]
+    const b = [outerX, y + sy * down]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const normal = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]
+    const fold = []
+    const steps = Math.max(8, Math.round(len / 3))
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps
+      const bow = (e.bend ?? 0) * len * Math.sin(Math.PI * t) + (s && s < steps ? (random() - 0.5) * 0.6 : 0)
+      fold.push([a[0] + (b[0] - a[0]) * t + normal[0] * bow, a[1] + (b[1] - a[1]) * t + normal[1] * bow])
+    }
+    // The flap's tip: the corner reflected across the fold chord.
+    const corner = [outerX, y]
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len
+    const proj = (corner[0] - a[0]) * ux + (corner[1] - a[1]) * uy
+    const foot = [a[0] + ux * proj, a[1] + uy * proj]
+    const tip = [2 * foot[0] - corner[0], 2 * foot[1] - corner[1]]
+    return { y, sy, a, b, fold, tip, under: !!e.under }
+  })()
+
   // Outline: inner (spine) edge straight, the other three worn, the dog-ear corner folded away.
   const step = 2
   const points = []
-  const innerX = outer === 'left' ? width : 0
-  const topSpan = (x0, x1) => {
-    const dir = Math.sign(x1 - x0)
-    for (let x = x0; dir > 0 ? x <= x1 : x >= x1; x += dir * step) {
-      const along = Math.abs(x - innerX)
-      points.push([x, depthAt('top', along, width)])
-    }
-  }
-  const bottomSpan = (x0, x1) => {
-    const dir = Math.sign(x1 - x0)
-    for (let x = x0; dir > 0 ? x <= x1 : x >= x1; x += dir * step) {
-      const along = Math.abs(x - innerX)
-      points.push([x, height - depthAt('bottom', along, width)])
-    }
+  const horizontalSpan = (sideName, yOf, x0, x1) => {
+    const dir = Math.sign(x1 - x0) || 1
+    for (let x = x0; dir > 0 ? x <= x1 : x >= x1; x += dir * step) points.push([x, yOf(depthAt(sideName, Math.abs(x - innerX), width))])
   }
   const outerSpan = (y0, y1) => {
-    const dir = Math.sign(y1 - y0)
+    const dir = Math.sign(y1 - y0) || 1
     for (let y = y0; dir > 0 ? y <= y1 : y >= y1; y += dir * step) points.push([outerX + inward * depthAt('outer', y, height), y])
   }
-  const topEar = ear && ear.y === 0 ? ear.size : 0
-  const bottomEar = ear && ear.y === height ? ear.size : 0
+  const topEar = ear && ear.y === 0 ? ear : null
+  const bottomEar = ear && ear.y === height ? ear : null
   points.push([innerX, 0])
-  topSpan(innerX, outerX - inward * topEar)
-  if (topEar) points.push([outerX, topEar])
-  outerSpan(topEar, height - bottomEar)
-  if (bottomEar) points.push([outerX - inward * bottomEar, height])
-  bottomSpan(outerX - inward * bottomEar, innerX)
+  horizontalSpan('top', d => d, innerX, topEar ? topEar.a[0] : outerX)
+  if (topEar) points.push(...topEar.fold)
+  outerSpan(topEar ? topEar.b[1] : 0, bottomEar ? bottomEar.b[1] : height)
+  if (bottomEar) points.push(...[...bottomEar.fold].reverse())
+  horizontalSpan('bottom', d => height - d, bottomEar ? bottomEar.a[0] : outerX, innerX)
   points.push([innerX, height])
 
   const trace = () => {
@@ -521,19 +546,62 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
     ctx.closePath()
   }
 
+  // Tears: a narrow split in from the trim along a fibrous, wandering path that tapers to nothing.
+  const tearShapes = wear.tears.map(tear => {
+    const horizontal = tear.side !== 'outer'
+    const base = horizontal
+      ? [innerX + (outer === 'left' ? -1 : 1) * tear.at * width, tear.side === 'top' ? 0 : height]
+      : [outerX, tear.at * height]
+    const inDir = horizontal ? [0, tear.side === 'top' ? 1 : -1] : [inward, 0]
+    const tilt = tear.angleDeg * Math.PI / 180
+    const dir = [inDir[0] * Math.cos(tilt) - inDir[1] * Math.sin(tilt), inDir[0] * Math.sin(tilt) + inDir[1] * Math.cos(tilt)]
+    const normal = [-dir[1], dir[0]]
+    const length = tear.length * short
+    const waves = [0.5, 0.21, 0.08].map((w, i) => ({ k: Math.PI * 2 / (w * length), a: [0.09, 0.05, 0.02][i] * length, p: random() * 6.283 }))
+    const open = Math.max(1.2, length * 0.07)
+    const spine = []
+    const count = Math.max(12, Math.round(length / 2))
+    for (let s = 0; s <= count; s++) {
+      const f = s / count
+      const along = f * length
+      const off = waves.reduce((sum, w) => sum + w.a * Math.sin(w.k * along + w.p), 0) * f + (random() - 0.5) * 0.8
+      spine.push({ x: base[0] + dir[0] * along + normal[0] * off, y: base[1] + dir[1] * along + normal[1] * off, w: open * (1 - f) ** 1.3 })
+    }
+    const lip = sign => spine.map(p => [p.x + normal[0] * sign * p.w / 2 + (random() - 0.5) * 0.5, p.y + normal[1] * sign * p.w / 2 + (random() - 0.5) * 0.5])
+    return { left: lip(1), right: lip(-1) }
+  })
+
   ctx.save()
   // Cut the sheet to the worn outline; whatever is behind the page shows through the bites.
   ctx.globalCompositeOperation = 'destination-in'
   trace(); ctx.fillStyle = '#000'; ctx.fill()
+  ctx.globalCompositeOperation = 'destination-out'
+  for (const { left, right } of tearShapes) {
+    ctx.beginPath()
+    left.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
+    for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1])
+    ctx.closePath(); ctx.fill()
+  }
   ctx.globalCompositeOperation = 'source-atop'
   // Handled, dirtied border hugging the worn trim (not a vignette): a narrow dark band + a soft wider one.
-  const grime = [78, 56, 34]
   ctx.lineJoin = 'round'
   ctx.filter = 'blur(1.2px)'
   trace(); ctx.lineWidth = Math.max(2, short * 0.012); ctx.strokeStyle = rgba(grime, 0.32 * wear.edge * alphaScale); ctx.stroke()
   ctx.filter = 'blur(4px)'
   trace(); ctx.lineWidth = Math.max(6, short * 0.05); ctx.strokeStyle = rgba(grime, 0.12 * wear.edge * alphaScale); ctx.stroke()
   ctx.filter = 'none'
+
+  // Torn lips: pale broken fibres on one side, a faint shadow on the other; no drawn hairline.
+  for (const { left, right } of tearShapes) {
+    const lipLine = (pts, color, alpha, lineWidth, blur) => {
+      ctx.filter = blur ? `blur(${blur}px)` : 'none'
+      ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
+      ctx.lineWidth = lineWidth; ctx.strokeStyle = rgba(color, alpha * alphaScale); ctx.stroke()
+    }
+    lipLine(left, [252, 246, 232], 0.75, 1.4, 0.4)
+    lipLine(right, [70, 50, 32], 0.22, 1.6, 1)
+    ctx.filter = 'none'
+  }
 
   // Thumb grime where pages are turned: a mottled patch on the fore-edge.
   if (wear.thumb > 0) {
@@ -549,35 +617,6 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
     }
   }
 
-  // Tears: a short jagged slit in from the edge, dark on one lip, light on the other.
-  for (const tear of wear.tears) {
-    const horizontal = tear.side !== 'outer'
-    const base = horizontal
-      ? [innerX + (outer === 'left' ? -1 : 1) * tear.at * width, tear.side === 'top' ? 0 : height]
-      : [outerX, tear.at * height]
-    const inDir = horizontal ? [0, tear.side === 'top' ? 1 : -1] : [inward, 0]
-    const tilt = tear.angleDeg * Math.PI / 180
-    const dir = [inDir[0] * Math.cos(tilt) - inDir[1] * Math.sin(tilt), inDir[0] * Math.sin(tilt) + inDir[1] * Math.cos(tilt)]
-    const length = tear.length * short
-    const path = [[...base]]
-    for (let s = 1; s <= 6; s++) {
-      const f = s / 6
-      const jitter = (random() - 0.5) * length * 0.18
-      path.push([base[0] + dir[0] * length * f - dir[1] * jitter, base[1] + dir[1] * length * f + dir[0] * jitter])
-    }
-    const stroke = (dx, dy, color, alpha, lineWidth) => {
-      ctx.beginPath(); path.forEach(([x, y], i) => i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy))
-      ctx.lineWidth = lineWidth; ctx.strokeStyle = rgba(color, alpha * alphaScale); ctx.stroke()
-    }
-    stroke(0.8, 0.8, [255, 250, 240], 0.5, 1)
-    stroke(0, 0, [60, 40, 25], 0.55, 1)
-    // The slit itself opens slightly at the edge.
-    ctx.save(); ctx.globalCompositeOperation = 'destination-out'
-    ctx.beginPath(); ctx.moveTo(base[0] - dir[1] * 1.6, base[1] + dir[0] * 1.6)
-    ctx.lineTo(path[3][0], path[3][1]); ctx.lineTo(base[0] + dir[1] * 1.6, base[1] - dir[0] * 1.6)
-    ctx.closePath(); ctx.fill(); ctx.restore()
-  }
-
   // Creases: a soft curved fold near a corner, shadow line with a light ridge beside it.
   for (const crease of wear.creases) {
     const y0 = crease.corner === 'top' ? 0 : height
@@ -586,34 +625,64 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
     const start = [outerX, y0 + sy * a * (0.4 + crease.at)]
     const end = [outerX + inward * a * (0.6 + crease.at), y0]
     const control = [outerX + inward * a * 0.45 * (1 + crease.curve), y0 + sy * a * 0.45 * (1 + crease.curve)]
-    const curve = (dx, dy, color, alpha) => {
+    const curve = (dx, dy, color, alpha, lineWidth, blur) => {
+      ctx.filter = blur ? `blur(${blur}px)` : 'none'
       ctx.beginPath(); ctx.moveTo(start[0] + dx, start[1] + dy)
       ctx.quadraticCurveTo(control[0] + dx, control[1] + dy, end[0] + dx, end[1] + dy)
-      ctx.lineWidth = 0.9; ctx.strokeStyle = rgba(color, alpha * alphaScale); ctx.stroke()
+      ctx.lineWidth = lineWidth; ctx.strokeStyle = rgba(color, alpha * alphaScale); ctx.stroke()
     }
-    curve(0, 0, [70, 50, 32], wear.creaseOpacity * 2.2)
-    curve(-inward * 1, sy * 1, [255, 252, 244], wear.creaseOpacity * 2.6)
+    curve(0, 0, [70, 50, 32], wear.creaseOpacity * 1.6, 3, 1.5)
+    curve(0, 0, [70, 50, 32], wear.creaseOpacity * 3, 0.9, 0)
+    curve(-inward * 1.2, sy * 1.2, [255, 252, 244], wear.creaseOpacity * 3.5, 1, 0)
+    ctx.filter = 'none'
+  }
+
+  // A dog-ear folded behind the page leaves only the bent rim: a soft shadow along the fold.
+  if (ear && ear.under) {
+    ctx.filter = 'blur(2.5px)'
+    ctx.beginPath(); ear.fold.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
+    ctx.lineWidth = 5; ctx.strokeStyle = rgba([60, 42, 26], 0.3 * alphaScale); ctx.stroke()
+    ctx.filter = 'none'
   }
   ctx.restore()
 
-  // Dog-ear: the corner folded over onto the page, showing its back with a shadow under the fold.
-  if (ear) {
-    const sy = ear.y === 0 ? 1 : -1
-    const a = [outerX - inward * 0 + inward * ear.size, ear.y]
-    const b = [outerX, ear.y + sy * ear.size]
-    const tip = [outerX + inward * ear.size, ear.y + sy * ear.size]
+  // A dog-ear folded over the front: the flap lies on the page showing its back, frayed where its
+  // free edges were the trim, casting a soft shadow away from the fold.
+  if (ear && !ear.under) {
+    const wobble = (p, q) => {
+      const out = []
+      const n = Math.max(4, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3))
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1
+      const nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len
+      for (let s = 1; s < n; s++) {
+        const t = s / n
+        const j = fray * (0.6 * random() - 0.3)
+        out.push([p[0] + (q[0] - p[0]) * t + nx * j, p[1] + (q[1] - p[1]) * t + ny * j])
+      }
+      return out
+    }
+    const last = ear.fold[ear.fold.length - 1]
+    const flap = [...ear.fold, ...wobble(last, ear.tip), ear.tip, ...wobble(ear.tip, ear.fold[0])]
+    const path = (dx = 0, dy = 0) => {
+      ctx.beginPath(); flap.forEach(([x, y], i) => i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)); ctx.closePath()
+    }
+    const mid = [(ear.a[0] + ear.b[0]) / 2, (ear.a[1] + ear.b[1]) / 2]
+    const away = [ear.tip[0] - mid[0], ear.tip[1] - mid[1]]
+    const awayLen = Math.hypot(away[0], away[1]) || 1
     ctx.save()
-    ctx.filter = 'blur(2px)'
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(tip[0] + inward * 2, tip[1] + sy * 2); ctx.closePath()
-    ctx.fillStyle = rgba([40, 28, 18], 0.28 * alphaScale); ctx.fill()
+    ctx.filter = 'blur(3px)'
+    path(away[0] / awayLen * 2.5, away[1] / awayLen * 2.5); ctx.fillStyle = rgba([40, 28, 18], 0.3 * alphaScale); ctx.fill()
     ctx.filter = 'none'
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(tip[0], tip[1]); ctx.closePath()
-    const back = mix(paperRgb, [120, 100, 75], dark ? 0.05 : 0.12)
-    const g = ctx.createLinearGradient((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, tip[0], tip[1])
-    g.addColorStop(0, rgba(mix(back, [90, 70, 50], 0.12), 1)); g.addColorStop(1, rgba(back, 1))
+    path()
+    const back = mix(paperRgb, [120, 100, 75], dark ? 0.05 : 0.1)
+    const g = ctx.createLinearGradient(mid[0], mid[1], ear.tip[0], ear.tip[1])
+    g.addColorStop(0, rgba(mix(back, [90, 70, 50], 0.16), 1)); g.addColorStop(0.25, rgba(back, 1)); g.addColorStop(1, rgba(mix(back, [255, 250, 240], 0.08), 1))
     ctx.fillStyle = g; ctx.fill()
-    ctx.lineWidth = 0.8; ctx.strokeStyle = rgba([70, 50, 32], 0.4 * alphaScale)
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke()
+    // The rounded fold catches light along its ridge.
+    ctx.lineJoin = 'round'
+    ctx.beginPath(); ear.fold.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
+    ctx.filter = 'blur(0.6px)'; ctx.lineWidth = 1.6; ctx.strokeStyle = rgba([255, 250, 240], 0.45 * alphaScale); ctx.stroke()
+    ctx.filter = 'none'
     ctx.restore()
   }
 }
