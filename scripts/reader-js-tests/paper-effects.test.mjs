@@ -208,6 +208,12 @@ test('seepageRepeatsTheWholeClusterMirrored', () => {
       assert.equal(mark.seed, own[index].seed)
       assert.deepEqual(mark.rect, own[index].rect)
       assert.equal(mark.mirror, !own[index].mirror)
+      assert.equal(mark.rotationDeg, (360 - own[index].rotationDeg) % 360)
+      // Page-down seen from the mark's frame (rotate, then mirror) is unchanged on the reverse,
+      // so drips still run down the page: the reverse is a page-space mirror, not a flip.
+      const down = m => { const t = m.rotationDeg * Math.PI / 180; return [(m.mirror ? -1 : 1) * Math.sin(t), Math.cos(t)] }
+      const [a, b] = [down(mark), down(own[index])]
+      assert.ok(Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9, `page ${page} part ${index} down ${a} vs ${b}`)
     })
     checked++
   }

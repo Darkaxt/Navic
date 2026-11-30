@@ -285,8 +285,13 @@ export const paperMarksForPage = ({
       }
       const rect = placeMark(event, box, textBox)
       if (!rect) continue
-      // Seepage shows the reverse of the stain: odd pages mirror every part of it.
-      const flip = mirror => k % 2 === 1 ? !mirror : mirror
+      // Seepage shows the reverse of the stain: odd pages mirror every part of it across the
+      // page's vertical axis. Renderers rotate and then mirror in the mark's own frame, so a
+      // page-space mirror is a toggled mirror with the rotation negated (otherwise a rotated
+      // drip would come out upside down).
+      const reverse = k % 2 === 1
+      const flip = mirror => reverse ? !mirror : mirror
+      const turn = rotationDeg => reverse ? (360 - rotationDeg) % 360 : rotationDeg
       const parts = [{ part: 0, rect, variant: event.variant, rotationDeg: event.rotationDeg, mirror: event.mirror, stretch: event.stretch }]
       event.satellites.forEach((satellite, index) => {
         const satelliteRect = placeSatellite(satellite, rect, box, textBox)
@@ -303,7 +308,7 @@ export const paperMarksForPage = ({
           mirror: flip(part.mirror),
           rect: part.rect,
           variant: part.variant,
-          rotationDeg: part.rotationDeg,
+          rotationDeg: turn(part.rotationDeg),
           stretch: part.stretch,
           tint: event.tint,
           seed: `${seed}|${part.part}`,
