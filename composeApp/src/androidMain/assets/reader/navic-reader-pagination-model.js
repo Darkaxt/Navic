@@ -63,6 +63,11 @@ export const readerPaginationRenderState = input => ({
   ...(input?.illustrationsDigest && input.illustrationsDigest !== 'none'
     ? { illustrationsDigest: String(input.illustrationsDigest) }
     : {}),
+  // A section suppressed as the cover has no pages, so it changes the page map. Omitted when there
+  // are none, like illustrationsDigest.
+  ...(Array.isArray(input?.coverSections) && input.coverSections.length
+    ? { coverSections: input.coverSections.map(Number).sort((a, b) => a - b) }
+    : {}),
 })
 
 export const readerPaginationFingerprint = input =>

@@ -473,6 +473,7 @@ function readerPaginationRenderMetadata() {
     spreadMode: width >= height ? 'dual' : 'single',
     ...this.readerPaginationSettingsMetadata(settings),
     adaptivePageBox,
+    coverSections: [...(this.suppressedCoverSectionIndexes || [])],
     runtimeVersion: 'navic-reader-pagination-profile-7',
   }
 }
