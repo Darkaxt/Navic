@@ -29,7 +29,8 @@ export const PaperDefaultParams = Object.freeze({
 
 const MarkSizeFraction = 0.18
 const MarkMinScale = 0.5
-const MarkMinSidePx = 40
+const MarkMinSidePx = 24
+const MarkMinVisibleFraction = 0.03
 const MarkPadPx = 4
 const Anchors = Object.freeze(['tl', 'tr', 'bl', 'br', 'top', 'bottom', 'outer'])
 
@@ -103,23 +104,38 @@ const AnchorCandidates = Object.freeze({
   outer: [['right', 'middle'], ['left', 'middle']],
 })
 
-// Square rect fully inside a margin band, so it can never overlap the text block.
+// Square rect in a margin band. Reader margins are usually narrower than a mark, so the mark may hang
+// off the page edge (the renderer clips it there, like a splash cut by the trim) but its inner edge
+// always stays MarkPadPx clear of the text block. Bands thinner than MarkMinVisibleFraction of the
+// page's short side carry no marks.
 const placeMark = (event, pageBox, textBox) => {
-  const wanted = event.scale * MarkSizeFraction * Math.min(pageBox.w, pageBox.h)
+  const short = Math.min(pageBox.w, pageBox.h)
+  const side = Math.floor(event.scale * MarkSizeFraction * short)
+  if (side < MarkMinSidePx) return null
+  const minVisible = MarkMinVisibleFraction * short
   const bands = marginBands(pageBox, textBox)
   for (const [bandName, along] of AnchorCandidates[event.anchor] || []) {
     const band = bands[bandName]
-    const thickness = (band.axis === 'x' ? band.h : band.w) - MarkPadPx * 2
-    const length = (band.axis === 'x' ? band.w : band.h) - MarkPadPx * 2
-    const side = Math.min(wanted, thickness, length)
-    if (side < wanted * MarkMinScale || side < MarkMinSidePx) continue
-    const slack = length - side
-    const reach = Math.min(slack, 0.15 * length) * event.alongJitter
-    const offset = along === 'start' ? reach : along === 'end' ? slack - reach : slack / 2 + (event.alongJitter - 0.5) * 0.3 * slack
-    const across = ((band.axis === 'x' ? band.h : band.w) - side) / 2
-    const x = band.axis === 'x' ? band.x + MarkPadPx + offset : band.x + across
-    const y = band.axis === 'x' ? band.y + across : band.y + MarkPadPx + offset
-    return { x: Math.round(x), y: Math.round(y), w: Math.floor(side), h: Math.floor(side) }
+    const horizontal = band.axis === 'x'
+    const thickness = (horizontal ? band.h : band.w) - MarkPadPx
+    const length = horizontal ? band.w : band.h
+    if (thickness < minVisible || length < side) continue
+    // Across: centred when the band is thick enough, else flush with the text-side pad and overhanging the edge.
+    const bandStart = horizontal ? band.y : band.x
+    const textSide = bandName === 'top' || bandName === 'left' ? 'end' : 'start'
+    const across = thickness >= side
+      ? bandStart + (textSide === 'start' ? MarkPadPx : 0) + (thickness - side) / 2
+      : textSide === 'end' ? bandStart + thickness - side : bandStart + MarkPadPx
+    // Along: corners may overhang the side edge a little; 'middle' stays near the centre.
+    const overhang = side * 0.3 * event.alongJitter
+    const alongStart = along === 'start'
+      ? -overhang
+      : along === 'end'
+        ? length - side + overhang
+        : (length - side) / 2 + (event.alongJitter - 0.5) * 0.3 * (length - side)
+    const x = horizontal ? band.x + alongStart : across
+    const y = horizontal ? across : band.y + alongStart
+    return { x: Math.round(x), y: Math.round(y), w: side, h: side }
   }
   return null
 }

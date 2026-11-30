@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Navic paper styles lab</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #15171a; color: #d8dade; display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
+  aside { padding: 12px 14px; background: #1d2024; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
+  main { padding: 14px 18px; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #8a93a0; margin: 14px 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips button { background: #2a2e34; color: #d8dade; border: 1px solid #3a3f47; border-radius: 12px; padding: 3px 9px; cursor: pointer; }
+  .chips button.on { background: #3f6fb0; border-color: #5d8fd6; }
+  label.slider { display: grid; grid-template-columns: 112px 1fr 44px; gap: 6px; align-items: center; margin: 3px 0; }
+  label.slider output { text-align: right; font-variant-numeric: tabular-nums; color: #aab3bf; }
+  #page-strip { display: grid; grid-template-columns: repeat(4, max-content); gap: 14px; }
+  .page { position: relative; }
+  .page span { position: absolute; left: 6px; bottom: -16px; font-size: 11px; color: #7d8590; }
+  canvas.sheet { box-shadow: 0 2px 10px rgba(0,0,0,.45); display: block; }
+  #highlight-preview { display: grid; grid-template-columns: repeat(3, max-content); gap: 12px; margin-top: 30px; }
+  textarea { width: 100%; height: 160px; background: #111; color: #cfd6df; border: 1px solid #333; font: 11px monospace; }
+  .note { color: #8a93a0; font-size: 12px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Paper styles lab</h1>
+  <div class="note">Stock by period, effects by genre. Placeholder marks are procedural; donor textures load when <code>?donors=</code> points at the processed output.</div>
+  <h2>Theme</h2>
+  <div class="chips" id="themes">
+    <button data-theme="sepia" class="on">Sepia</button>
+    <button data-theme="light">Light</button>
+    <button data-theme="dark">Dark</button>
+  </div>
+  <h2>Stock</h2>
+  <div class="chips" id="stocks">
+    <button data-stock="vellum">Vellum</button>
+    <button data-stock="rag">Rag</button>
+    <button data-stock="pulp" class="on">Pulp</button>
+    <button data-stock="modern">Modern</button>
+    <button data-stock="polymer">Polymer</button>
+    <button data-stock="austerity">Austerity</button>
+  </div>
+  <h2>Effects</h2>
+  <div class="chips" id="effects">
+    <button data-effect="blood" class="on">Blood</button>
+    <button data-effect="water">Water</button>
+    <button data-effect="soot">Soot</button>
+    <button data-effect="wear" class="on">Wear</button>
+  </div>
+  <h2>Stock params</h2>
+  <div id="stock-sliders"></div>
+  <h2>Effect params</h2>
+  <div id="effect-sliders"></div>
+  <h2>Export</h2>
+  <button id="export-params">Export params.json</button>
+  <textarea id="export-output" readonly></textarea>
+</aside>
+<main>
+  <div class="note" id="caption"></div>
+  <h2>8 consecutive pages (events, seepage, show-through)</h2>
+  <div id="page-strip"></div>
+  <h2>WordSync highlight per stock</h2>
+  <div id="highlight-preview"></div>
+</main>
+<script type="module">
+import {
+  PaperDefaultParams, PaperStocks, paperMarksForPage, paperHighlightStyle, paperHash,
+} from '../../../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
+import { generatePolymerTile, drawPolymerSheen } from './polymer.js'
+
+const query = new URLSearchParams(location.search)
+const donorsBase = query.get('donors')
+const params = structuredClone(PaperDefaultParams)
+const state = { theme: 'sepia', stock: 'pulp', effects: new Set(['blood', 'wear']), startPage: Number(query.get('start') || 0) }
+const PageW = 300, PageH = 480, Dpr = Math.min(2, devicePixelRatio || 1)
+const TextBox = { x: 34, y: 40, w: PageW - 68, h: PageH - 80 }
+const Themes = {
+  sepia: { text: '#5b4636', tint: [244, 236, 216] },
+  light: { text: '#222222', tint: [251, 250, 247] },
+  dark: { text: '#cfc6b8', tint: [32, 30, 28] },
+}
+const StockBase = {
+  vellum: { rgb: [226, 196, 150], grain: 0.10, edge: 0.32, foxing: 0 },
+  rag: { rgb: [242, 233, 212], grain: 0.05, edge: 0.14, foxing: 0.6 },
+  pulp: { rgb: [234, 214, 160], grain: 0.08, edge: 0.24, foxing: 0.15 },
+  modern: { rgb: [250, 247, 240], grain: 0.03, edge: 0.06, foxing: 0 },
+  polymer: { rgb: [244, 247, 250], grain: 0, edge: 0, foxing: 0 },
+  austerity: { rgb: [196, 196, 190], grain: 0.09, edge: 0.10, foxing: 0 },
+}
+const MarkColors = {
+  blood: { dried: [92, 30, 20], fresh: [150, 22, 22] },
+  water: { dried: [110, 92, 62], fresh: [110, 92, 62] },
+  soot: { dried: [40, 36, 33], fresh: [40, 36, 33] },
+}
+
+// Original sample prose (no third-party text), long enough for eight pages.
+const Sample = `The road out of the valley had not been mended in years, and the cart lurched over every stone as if it meant to throw the travellers into the ditch. Mara held the lamp steady between her knees and watched the hedges slide past, black against a sky that was only a shade lighter. Somewhere behind them a dog was barking, then it stopped, and the silence that followed was worse than the noise. They had been told the house would be empty. They had been told a great many things. When the lamp finally showed the gate, it was standing open, and the gravel beyond it was marked with long dark streaks that ran toward the door and did not come back. Tomas climbed down first. He did not say anything, but she saw his hand go to the knife at his belt and stay there. Inside, the hall smelled of cold ashes and something sweeter underneath, something she did not want to name. The stairs creaked under them. On the landing a window had been broken from the outside, and the glass lay in a fan across the boards, catching the lamplight in a hundred small points. Mara counted the doors. Four on the left, three on the right, and at the end a narrow one painted the same colour as the wall, as if someone had hoped it would be forgotten. She did not forget it. She walked toward it slowly, and the floor seemed to tilt beneath her as she went, the way a ship's deck tilts in a long swell. The handle was warm. That was the first wrong thing. The second was the sound on the other side, very faint, a patient scratching like a pen across paper, steady and unhurried, as though whoever made it had all the time in the world and knew exactly how the story ended.`
+const Words = Array.from({ length: 6 }, () => Sample).join(' ').split(/\s+/)
+
+const ctxFor = (canvas, w, h) => {
+  canvas.width = Math.round(w * Dpr); canvas.height = Math.round(h * Dpr)
+  canvas.style.width = `${w}px`; canvas.style.height = `${h}px`
+  const ctx = canvas.getContext('2d'); ctx.setTransform(Dpr, 0, 0, Dpr, 0, 0); return ctx
+}
+
+// Lay all words into page-sized line chunks once per theme/font.
+const paginate = () => {
+  const probe = document.createElement('canvas').getContext('2d')
+  probe.font = '13px Georgia, serif'
+  const lineH = 19, linesPerPage = Math.floor(TextBox.h / lineH)
+  const lines = []; let line = ''
+  for (const word of Words) {
+    const next = line ? `${line} ${word}` : word
+    if (probe.measureText(next).width > TextBox.w && line) { lines.push(line); line = word } else line = next
+  }
+  if (line) lines.push(line)
+  const pages = []
+  for (let i = 0; i < lines.length; i += linesPerPage) pages.push(lines.slice(i, i + linesPerPage))
+  return { pages, lineH }
+}
+const Layout = paginate()
+const pageLines = index => Layout.pages[((index % Layout.pages.length) + Layout.pages.length) % Layout.pages.length]
+
+const drawText = (ctx, index, color, alpha = 1, highlightWord = -1, highlight = null) => {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.font = '13px Georgia, serif'; ctx.textBaseline = 'top'
+  const lines = pageLines(index)
+  let wordCounter = 0
+  lines.forEach((line, row) => {
+    const y = TextBox.y + row * Layout.lineH
+    if (highlight && highlightWord >= 0) {
+      let x = TextBox.x
+      for (const word of line.split(' ')) {
+        const width = ctx.measureText(word).width
+        if (wordCounter === highlightWord) drawHighlight(ctx, x, y, width, highlight)
+        x += width + ctx.measureText(' ').width; wordCounter++
+      }
+    }
+    ctx.fillStyle = color; ctx.fillText(line, TextBox.x, y)
+  })
+  ctx.restore()
+}
+
+const drawHighlight = (ctx, x, y, width, style) => {
+  ctx.save(); ctx.globalCompositeOperation = style.blend === 'normal' ? 'source-over' : style.blend
+  ctx.fillStyle = style.color; ctx.strokeStyle = style.color
+  if (style.shape === 'underline') { ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x - 1, y + 16); ctx.quadraticCurveTo(x + width / 2, y + 17.5, x + width + 1, y + 15.5); ctx.stroke() }
+  else if (style.shape === 'bar') ctx.fillRect(x - 2, y - 1, width + 4, 17)
+  else if (style.shape === 'glow') { ctx.shadowColor = style.color; ctx.shadowBlur = 8; ctx.fillRect(x - 2, y, width + 4, 15) }
+  else { ctx.beginPath(); ctx.roundRect(x - 3, y - 1, width + 6, 17, 5); ctx.fill() }
+  ctx.restore()
+}
+
+const noise = (ctx, w, h, amount, seed) => {
+  if (!(amount > 0)) return
+  const image = ctx.getImageData(0, 0, Math.round(w * Dpr), Math.round(h * Dpr))
+  let s = paperHash(`grain|${seed}`) || 1
+  for (let i = 0; i < image.data.length; i += 4) {
+    s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0
+    const n = ((s / 4294967296) - 0.5) * 255 * amount
+    image.data[i] += n; image.data[i + 1] += n; image.data[i + 2] += n * 0.9
+  }
+  ctx.putImageData(image, 0, 0)
+}
+
+const donorImages = new Map()
+const donorImage = url => {
+  if (!donorImages.has(url)) {
+    const image = new Image(); image.onload = () => render(); image.src = url; donorImages.set(url, image)
+  }
+  const image = donorImages.get(url); return image.complete && image.naturalWidth ? image : null
+}
+
+const drawStock = (ctx, stock, pageIndex) => {
+  const theme = Themes[state.theme]; const base = StockBase[stock]
+  const dark = state.theme === 'dark'
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v * (1 - t) + b[i] * t))
+  const rgb = dark ? mix(base.rgb, theme.tint, 0.86) : mix(base.rgb, theme.tint, stock === 'modern' ? 0.4 : 0.15)
+  ctx.fillStyle = `rgb(${rgb.join(',')})`; ctx.fillRect(0, 0, PageW, PageH)
+  const donor = donorsBase && stock !== 'polymer' ? donorImage(`${donorsBase.replace(/\/$/, '')}/stocks/${stock}/paper-0${1 + (paperHash(`v|${pageIndex}`) % 2)}.webp`) : null
+  if (donor) { ctx.save(); ctx.globalAlpha = dark ? 0.12 : 0.85; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(donor, 0, 0, PageW, PageH); ctx.restore() }
+  else if (stock === 'modern') { const tex = donorImage('../../../../composeApp/src/androidMain/assets/reader/paper-textures/paper-texture-05.jpg'); if (tex) { ctx.save(); ctx.globalAlpha = dark ? 0.08 : 0.5; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(tex, 0, 0, PageW, PageH); ctx.restore() } }
+  if (stock === 'polymer') {
+    const p = params.stocks.polymer
+    const tile = generatePolymerTile({ size: 512, cellPx: p.hexCellPx, contrast: dark ? p.hexContrast * 2.5 : p.hexContrast, seed: pageIndex % 3 })
+    ctx.save(); if (dark) { ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.5 } ctx.drawImage(tile, 0, 0, 512, 512); ctx.restore()
+    drawPolymerSheen(ctx, PageW, PageH, dark ? 0.25 : 0.35)
+  } else noise(ctx, PageW, PageH, base.grain * (dark ? 0.4 : 1), `${stock}|${pageIndex}`)
+  // Foxing freckles (rag/pulp age marks), deterministic per page.
+  if (base.foxing > 0 && !dark) {
+    const count = Math.round(base.foxing * 14)
+    for (let i = 0; i < count; i++) {
+      const h = paperHash(`fox|${pageIndex}|${i}`)
+      const x = (h % 1000) / 1000 * PageW, y = ((h >>> 10) % 1000) / 1000 * PageH, r = 1 + (h >>> 20) % 4
+      ctx.fillStyle = `rgba(150, 96, 48, ${0.08 + ((h >>> 24) % 10) / 100})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+    }
+  }
+  // Edges: rubbed darkening, boosted by wear.
+  const wear = state.effects.has('wear') ? params.effects.wear : null
+  const edge = (base.edge + (wear ? wear.edgeBoost * (stock === 'polymer' ? 0.2 : 1) : 0)) * (dark ? 0.5 : 1)
+  if (edge > 0) {
+    const g = ctx.createRadialGradient(PageW / 2, PageH / 2, Math.min(PageW, PageH) * 0.35, PageW / 2, PageH / 2, Math.max(PageW, PageH) * 0.62)
+    g.addColorStop(0, 'rgba(70, 40, 15, 0)'); g.addColorStop(1, `rgba(70, 40, 15, ${edge})`)
+    ctx.fillStyle = g; ctx.fillRect(0, 0, PageW, PageH)
+  }
+  if (wear && stock !== 'polymer') {
+    ctx.save(); ctx.strokeStyle = `rgba(80, 60, 40, ${wear.creaseOpacity * (dark ? 0.5 : 1)})`; ctx.lineWidth = 0.8
+    const h = paperHash(`crease|${pageIndex}`)
+    ctx.beginPath(); ctx.moveTo(0, PageH * (0.3 + (h % 40) / 100)); ctx.lineTo(PageW, PageH * (0.28 + ((h >>> 8) % 44) / 100)); ctx.stroke()
+    ctx.restore()
+  }
+}
+
+// Procedural placeholder marks, replaced by isolated donor marks once processed.
+const markCanvas = (effect, variant, sourcePage, side, tint) => {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = Math.max(8, Math.round(side * Dpr))
+  const ctx = canvas.getContext('2d'); ctx.scale(Dpr, Dpr)
+  const color = MarkColors[effect][tint] || MarkColors[effect].dried
+  let s = paperHash(`mark|${effect}|${variant}|${sourcePage}`) || 1
+  const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 }
+  const c = side / 2
+  if (effect === 'water') {
+    for (let ring = 0; ring < 1 + variant % 2; ring++) {
+      const r = side * (0.28 + rnd() * 0.12), x = c + (rnd() - 0.5) * side * 0.2, y = c + (rnd() - 0.5) * side * 0.2
+      ctx.strokeStyle = `rgba(${color.join(',')}, 0.8)`; ctx.lineWidth = 1.5 + rnd() * 2
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.9 + rnd() * 0.15), rnd() * 3, 0, Math.PI * 2); ctx.stroke()
+      ctx.fillStyle = `rgba(${color.join(',')}, 0.12)`; ctx.fill()
+    }
+  } else if (effect === 'soot') {
+    for (let i = 0; i < 9; i++) {
+      const g = ctx.createRadialGradient(c + (rnd() - .5) * side * .5, c + (rnd() - .5) * side * .5, 0, c, c, side * (0.15 + rnd() * 0.25))
+      g.addColorStop(0, `rgba(${color.join(',')}, 0.35)`); g.addColorStop(1, `rgba(${color.join(',')}, 0)`)
+      ctx.fillStyle = g; ctx.fillRect(0, 0, side, side)
+    }
+  } else {
+    const blobs = 1 + Math.floor(rnd() * 2)
+    for (let b = 0; b < blobs; b++) {
+      const x = c + (rnd() - .5) * side * .3, y = c + (rnd() - .5) * side * .3, r = side * (0.12 + rnd() * 0.1)
+      ctx.fillStyle = `rgba(${color.join(',')}, 0.9)`
+      ctx.beginPath()
+      for (let a = 0; a <= 24; a++) { const t = a / 24 * Math.PI * 2, rr = r * (0.75 + rnd() * 0.45); a ? ctx.lineTo(x + Math.cos(t) * rr, y + Math.sin(t) * rr) : ctx.moveTo(x + rr, y) }
+      ctx.fill()
+      for (let d = 0; d < 14; d++) {
+        const t = rnd() * Math.PI * 2, dist = r * (1.2 + rnd() * 1.6), dr = 0.6 + rnd() * r * 0.18
+        ctx.beginPath(); ctx.arc(x + Math.cos(t) * dist, y + Math.sin(t) * dist, dr, 0, Math.PI * 2); ctx.fill()
+      }
+    }
+  }
+  return canvas
+}
+
+const drawMarks = (ctx, pageIndex) => {
+  const marks = paperMarksForPage({
+    bookKey: 'lab', pageIndex, effects: [...state.effects], effectParams: params.effects,
+    stockParams: params.stocks[state.stock], pageBox: { w: PageW, h: PageH }, textBox: TextBox,
+  })
+  const dark = state.theme === 'dark'
+  for (const mark of marks) {
+    const image = markCanvas(mark.effect, mark.variant, mark.sourcePage, mark.rect.w, mark.tint)
+    ctx.save()
+    ctx.globalAlpha = Math.min(1, mark.strength * (dark ? 0.7 : 1))
+    ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
+    if (mark.blurPx > 0) ctx.filter = `blur(${mark.blurPx}px)`
+    ctx.translate(mark.rect.x + mark.rect.w / 2, mark.rect.y + mark.rect.h / 2)
+    ctx.rotate(mark.rotationDeg * Math.PI / 180)
+    ctx.scale(mark.mirror ? -1 : 1, 1)
+    ctx.drawImage(image, -mark.rect.w / 2, -mark.rect.h / 2, mark.rect.w, mark.rect.h)
+    ctx.restore()
+  }
+  return marks
+}
+
+// Show-through: the physical reverse (next page) mirrored and blurred; polymer ghosts the previous page.
+const drawShowThrough = (ctx, pageIndex) => {
+  const stockParams = params.stocks[state.stock]
+  const color = Themes[state.theme].text
+  if (state.stock === 'polymer') {
+    if (!(stockParams.ghost > 0) || pageIndex <= 0) return
+    ctx.save(); ctx.filter = 'blur(0.6px)'; drawText(ctx, pageIndex - 1, color, stockParams.ghost); ctx.restore()
+    return
+  }
+  if (!(stockParams.showThrough > 0)) return
+  ctx.save(); ctx.filter = 'blur(1.1px)'; ctx.translate(PageW, 0); ctx.scale(-1, 1)
+  drawText(ctx, pageIndex + 1, color, stockParams.showThrough); ctx.restore()
+}
+
+// Without ?start=N, open the strip one page before the first event so the seepage is in view.
+const autoStart = () => {
+  for (let page = 0; page < 400; page++) {
+    const marks = paperMarksForPage({
+      bookKey: 'lab', pageIndex: page, effects: [...state.effects], effectParams: params.effects,
+      stockParams: params.stocks[state.stock], pageBox: { w: PageW, h: PageH }, textBox: TextBox,
+    })
+    if (marks.some(mark => mark.k === 0)) return Math.max(0, page - 1)
+  }
+  return 0
+}
+
+const render = () => {
+  if (!query.has('start')) state.startPage = autoStart()
+  const strip = document.getElementById('page-strip'); strip.replaceChildren()
+  let events = 0
+  for (let offset = 0; offset < 8; offset++) {
+    const pageIndex = state.startPage + offset
+    const wrap = document.createElement('div'); wrap.className = 'page'
+    const canvas = document.createElement('canvas'); canvas.className = 'sheet'
+    const ctx = ctxFor(canvas, PageW, PageH)
+    drawStock(ctx, state.stock, pageIndex)
+    drawShowThrough(ctx, pageIndex)
+    const marks = drawMarks(ctx, pageIndex)
+    events += marks.filter(mark => mark.k === 0).length
+    drawText(ctx, pageIndex, Themes[state.theme].text)
+    const label = document.createElement('span')
+    label.textContent = `p${pageIndex}  ${marks.map(m => `${m.effect}${m.k ? ` seep${m.k}` : ''}`).join(', ')}`
+    wrap.append(canvas, label); strip.append(wrap)
+  }
+  document.getElementById('caption').textContent = `${state.stock} · ${[...state.effects].join(' + ') || 'no effects'} · ${state.theme} · ${events} event(s) in this strip (pages ${state.startPage}–${state.startPage + 7}; add ?start=N to scroll)`
+  renderHighlights()
+}
+
+const renderHighlights = () => {
+  const host = document.getElementById('highlight-preview'); host.replaceChildren()
+  for (const stock of PaperStocks) {
+    const wrap = document.createElement('div'); wrap.className = 'page'
+    const canvas = document.createElement('canvas'); canvas.className = 'sheet'
+    const ctx = ctxFor(canvas, PageW, 120)
+    const saved = state.stock; state.stock = stock
+    drawStock(ctx, stock, 0); state.stock = saved
+    ctx.save(); ctx.translate(0, -28)
+    drawText(ctx, 0, Themes[state.theme].text, 1, 9, paperHighlightStyle(params.stocks[stock], state.theme))
+    ctx.restore()
+    const label = document.createElement('span'); label.textContent = stock
+    wrap.append(canvas, label); host.append(wrap)
+  }
+}
+
+const Sliders = {
+  stock: [
+    ['porosity', 0, 1, 0.05], ['showThrough', 0, 0.2, 0.005], ['ghost', 0, 0.2, 0.005],
+    ['hexCellPx', 6, 30, 1, 'polymer'], ['hexContrast', 0, 0.1, 0.0025, 'polymer'],
+  ],
+  effect: [
+    ['eventRate', 0, 0.5, 0.01], ['strength', 0, 1, 0.05], ['strengthJitter', 0, 1, 0.05],
+    ['seepDecay', 0, 1, 0.05], ['seepPages', 0, 4, 1], ['blurStepPx', 0, 6, 0.25], ['scale', 0.4, 2, 0.05], ['freshPercent', 0, 50, 1],
+  ],
+}
+const slider = (host, label, get, set, min, max, step) => {
+  const row = document.createElement('label'); row.className = 'slider'
+  const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step, value: get() })
+  const out = document.createElement('output'); out.value = Number(get()).toFixed(step < 0.01 ? 3 : 2)
+  input.oninput = () => { set(Number(input.value)); out.value = Number(input.value).toFixed(step < 0.01 ? 3 : 2); render() }
+  row.append(Object.assign(document.createElement('span'), { textContent: label }), input, out); host.append(row)
+}
+const buildSliders = () => {
+  const stockHost = document.getElementById('stock-sliders'); stockHost.replaceChildren()
+  for (const [key, min, max, step, only] of Sliders.stock) {
+    if (only && only !== state.stock) continue
+    const p = params.stocks[state.stock]
+    slider(stockHost, key, () => p[key] ?? 0, v => { p[key] = v }, min, max, step)
+  }
+  const p = params.stocks[state.stock].highlight
+  slider(stockHost, `highlight α (${state.theme})`, () => p.alpha[state.theme], v => { p.alpha[state.theme] = v }, 0, 1, 0.02)
+  const effectHost = document.getElementById('effect-sliders'); effectHost.replaceChildren()
+  for (const effect of state.effects) {
+    if (effect === 'wear') {
+      const w = params.effects.wear
+      effectHost.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'wear' }))
+      slider(effectHost, 'edgeBoost', () => w.edgeBoost, v => { w.edgeBoost = v }, 0, 1, 0.05)
+      slider(effectHost, 'creaseOpacity', () => w.creaseOpacity, v => { w.creaseOpacity = v }, 0, 0.5, 0.01)
+      continue
+    }
+    effectHost.append(Object.assign(document.createElement('div'), { className: 'note', textContent: effect }))
+    for (const [key, min, max, step] of Sliders.effect) {
+      const e = params.effects[effect]
+      slider(effectHost, key, () => e[key] ?? 0, v => { e[key] = v }, min, max, step)
+    }
+  }
+}
+
+const chips = (id, attr, onPick, multi = false) => {
+  for (const button of document.querySelectorAll(`#${id} button`)) {
+    button.onclick = () => {
+      if (multi) button.classList.toggle('on')
+      else for (const other of document.querySelectorAll(`#${id} button`)) other.classList.toggle('on', other === button)
+      onPick(button.dataset[attr], button.classList.contains('on')); buildSliders(); render()
+    }
+  }
+}
+chips('themes', 'theme', value => { state.theme = value })
+chips('stocks', 'stock', value => { state.stock = value })
+chips('effects', 'effect', (value, on) => { on ? state.effects.add(value) : state.effects.delete(value) }, true)
+document.getElementById('export-params').onclick = () => {
+  document.getElementById('export-output').value = JSON.stringify(params, null, 2)
+}
+buildSliders(); render()
+</script>
+</body>
+</html>

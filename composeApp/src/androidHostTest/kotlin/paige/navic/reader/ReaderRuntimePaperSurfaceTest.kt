@@ -22,6 +22,28 @@ class ReaderRuntimePaperSurfaceTest {
 	}
 
 	@Test
+	fun readerPaperStylesLabIsTrackedAndUsesProductionModule() {
+		fun find(name: String) = listOf(
+			File("docs/superpowers/prototypes/reader-paper-styles/$name"),
+			File("../docs/superpowers/prototypes/reader-paper-styles/$name")
+		).firstOrNull { it.isFile }
+		val lab = find("index.html")
+		assertTrue(lab != null, "Paper styles tuning lab must be tracked before paper styles ship.")
+		assertTrue(find("README.md") != null, "Paper styles lab must document how to serve and review it.")
+		val html = lab.readText()
+		listOf(
+			"navic-reader-paper-effects.js",
+			"data-stock=\"polymer\"",
+			"id=\"page-strip\"",
+			"id=\"export-params\"",
+			"data-theme=\"sepia\"",
+			"data-theme=\"light\"",
+			"data-theme=\"dark\"",
+			"id=\"highlight-preview\""
+		).forEach { assertContains(html, it) }
+	}
+
+	@Test
 	fun readerPageShellPrototypeIsTrackedAndCaptureFriendly() {
 		val prototype = listOf(
 			File("docs/superpowers/prototypes/reader-page-shell/index.html"),

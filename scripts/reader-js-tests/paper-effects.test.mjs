@@ -101,11 +101,25 @@ test('marksNeverIntersectTextBlock', () => {
     for (const mark of marks) {
       drawn++
       assert.ok(!intersects(mark.rect, textBox), `page ${page} ${JSON.stringify(mark.rect)}`)
-      assert.ok(mark.rect.x >= 0 && mark.rect.y >= 0)
-      assert.ok(mark.rect.x + mark.rect.w <= pageBox.w && mark.rect.y + mark.rect.h <= pageBox.h)
+      // May hang off the page edge (clipped by the renderer) but must stay visibly on the page.
+      assert.ok(intersects(mark.rect, { x: 0, y: 0, ...pageBox }), `page ${page} off-page`)
     }
   }
   assert.ok(drawn > 100, `drawn=${drawn}`)
+  // Phone-sized page with narrow margins still gets marks, overhanging the edge, never over text.
+  const phone = { w: 400, h: 760 }
+  const phoneText = { x: 22, y: 36, w: 356, h: 690 }
+  let phoneDrawn = 0
+  for (let page = 0; page < 500; page++) {
+    for (const mark of paperMarksForPage({
+      bookKey: 'phone', pageIndex: page, effects: ['blood'], effectParams: PaperDefaultParams.effects,
+      stockParams: PaperDefaultParams.stocks.rag, pageBox: phone, textBox: phoneText,
+    })) {
+      phoneDrawn++
+      assert.ok(!intersects(mark.rect, phoneText), `phone page ${page} ${JSON.stringify(mark.rect)}`)
+    }
+  }
+  assert.ok(phoneDrawn > 20, `phoneDrawn=${phoneDrawn}`)
   const tight = { x: 30, y: 30, w: 940, h: 1540 }
   for (let page = 0; page < 500; page++) {
     assert.deepEqual(paperMarksForPage({
