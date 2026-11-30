@@ -48,6 +48,7 @@
     <button data-effect="blood" class="on">Blood</button>
     <button data-effect="water">Water</button>
     <button data-effect="soot">Soot</button>
+    <button data-effect="ink">Ink</button>
     <button data-effect="wear" class="on">Wear</button>
   </div>
   <h2>Effect source</h2>
@@ -73,7 +74,7 @@
 </main>
 <script type="module">
 import {
-  PaperDefaultParams, PaperStocks, paperMarksForPage, paperHighlightStyle, paperHash, paperWearForPage,
+  PaperDefaultParams, PaperStocks, PaperEffects, paperMarksForPage, paperHighlightStyle, paperHash, paperWearForPage,
   PaperBloodFamilies, PaperWaterFamilies, PaperSootFamilies,
 } from '../../../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
 import {
@@ -177,6 +178,87 @@ const noise = (ctx, w, h, amount, seed) => {
     image.data[i] += n; image.data[i + 1] += n; image.data[i + 2] += n * 0.9
   }
   ctx.putImageData(image, 0, 0)
+}
+
+const localEffects = () => [...state.effects].filter(effect => PaperEffects.includes(effect))
+
+// Bindery paper plan (GET /opds/books/{id}/paper-plan) for ?plan=<book id>: lab-plans.json holds the
+// fetched plans plus each file's out/-relative path. The plan replaces the random per-page picks.
+// Geometry is spine-relative (x 0 = spine, 1 = fore-edge; y 0 = head); verso pages mirror it, so
+// the same (x, y) on consecutive pages is the same physical spot. ?pages= sets the book length.
+const planBook = query.get('plan')
+const planPages = Math.max(8, Number(query.get('pages')) || 240)
+let plan = null
+if (planBook) {
+  fetch(`${(query.get('plans') || '../../../../.paper-plans').replace(/\/$/, '')}/lab-plans.json`).then(response => response.json()).then(all => {
+    plan = all[planBook] || null
+    if (!plan) return console.warn('no plan for book', planBook)
+    state.stock = plan.stock?.name || 'modern'
+    state.effects = new Set(plan.effects.map(effect => effect.name))
+    for (const button of document.querySelectorAll('#stocks button')) button.classList.toggle('on', button.dataset.stock === state.stock)
+    for (const button of document.querySelectorAll('#effects button')) button.classList.toggle('on', state.effects.has(button.dataset.effect))
+    if (!query.has('start')) { state.startPage = Math.max(0, planPageOf(plan.effects.flatMap(e => e.episodes).sort((a, b) => a.at - b.at)[0]?.at ?? 0) - 1); query.set('start', state.startPage) }
+    buildSliders(); render()
+  }).catch(error => console.warn('paper plan unavailable', error))
+}
+const planPageOf = at => Math.min(planPages - 1, Math.floor(at * planPages))
+const planImage = sha => plan?.paths?.[sha] && donorsBase ? donorImage(`${donorsBase.replace(/\/$/, '')}/${plan.paths[sha]}`) : null
+const isRecto = pageIndex => outerSide(pageIndex) === 'right'
+
+// Plan episodes on this page: marks at their spine-relative spot, overlays whole-page.
+const drawPlan = (ctx, pageIndex) => {
+  const notes = []
+  if (!plan) return notes
+  const recto = isRecto(pageIndex), dark = state.theme === 'dark'
+  for (const effect of plan.effects) {
+    if (!state.effects.has(effect.name)) continue
+    for (const episode of effect.episodes) {
+      const k = pageIndex - planPageOf(episode.at)
+      const page = episode.pages[k]
+      if (k < 0 || !page) continue
+      const image = planImage(episode.file)
+      notes.push(`${effect.name} ${episode.role}${episode.anchor === 'edge-outer' ? ':edge' : ''}${k ? ` +${k}` : ''}`)
+      if (!image) continue
+      ctx.save()
+      ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
+      ctx.globalAlpha = page.opacity * (dark ? 0.7 : 1)
+      // Soak-through (no per-page jitter) softens through the leaf; fingertip re-prints stay sharp.
+      if (k > 0 && !('dx' in page || 'dy' in page || 'rotation' in page)) ctx.filter = `blur(${Math.min(3, 0.8 * k)}px)`
+      const iw = image.naturalWidth, ih = image.naturalHeight
+      if (episode.role === 'overlay') {
+        const scale = Math.max(PageW / iw, PageH / ih)
+        ctx.translate(PageW / 2, PageH / 2)
+        if (!recto) ctx.scale(-1, 1)
+        ctx.drawImage(image, -iw * scale / 2, -ih * scale / 2, iw * scale, ih * scale)
+      } else {
+        const x = episode.x + (page.dx || 0), y = episode.y + (page.dy || 0)
+        const w = episode.width * PageW, h = w * ih / iw
+        ctx.translate((recto ? x : 1 - x) * PageW, y * PageH)
+        if (!recto) ctx.scale(-1, 1)
+        ctx.rotate((episode.rotation + (page.rotation || 0)) * Math.PI / 180)
+        ctx.drawImage(image, -w / 2, -h / 2, w, h)
+      }
+      ctx.restore()
+    }
+  }
+  return notes
+}
+
+// The soot book-block burn: one burn/cut pair for the whole book, on every page, authored as a
+// recto (spine left) and mirrored on a verso. Drawn last: the char covers text and wear, and the
+// cut burns the sheet itself away.
+const drawPlanBurn = (ctx, pageIndex) => {
+  const burn = plan?.effects.find(effect => effect.name === 'soot' && effect.burn && state.effects.has('soot'))?.burn
+  if (!burn) return false
+  const image = planImage(burn.file), cut = planImage(burn.cut)
+  if (!image) return false
+  ctx.save()
+  if (!isRecto(pageIndex)) { ctx.translate(PageW, 0); ctx.scale(-1, 1) }
+  ctx.globalCompositeOperation = state.theme === 'dark' ? 'source-over' : 'multiply'
+  ctx.drawImage(image, 0, 0, PageW, PageH)
+  if (cut) { ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(cut, 0, 0, PageW, PageH) }
+  ctx.restore()
+  return true
 }
 
 const donorImages = new Map()
@@ -405,7 +487,7 @@ const familyOf = mark => mark.edge ? `${mark.effect === 'soot' ? 'scorch' : 'soa
 
 const drawMarks = (ctx, pageIndex) => {
   const marks = paperMarksForPage({
-    bookKey: 'lab', pageIndex, effects: [...state.effects], effectParams: params.effects,
+    bookKey: 'lab', pageIndex, effects: localEffects(), effectParams: params.effects,
     stockParams: params.stocks[state.stock], pageBox: { w: PageW, h: PageH }, textBox: TextBox, outer: outerSide(pageIndex),
   })
   const dark = state.theme === 'dark'
@@ -482,7 +564,8 @@ const drawWear = (ctx, pageIndex) => {
   }
   // Border grime art (effects/wear overlays) first, so the trim cut below also cuts it.
   const grime = donorAssets.overlay.wear || []
-  const grimeImage = grime.length ? donorImage(grime[paperHash(`wear|${pageIndex}`) % grime.length].url) : null
+  // A plan places its own grime overlays (drawPlan); the per-page pick is the local fallback.
+  const grimeImage = grime.length && !plan ? donorImage(grime[paperHash(`wear|${pageIndex}`) % grime.length].url) : null
   if (grimeImage) {
     ctx.save(); ctx.globalAlpha = Math.min(1, Number(params.effects.wear.edgeBoost) || 0)
     ctx.globalCompositeOperation = sheet.dark ? 'source-over' : 'multiply'
@@ -513,7 +596,7 @@ const drawShowThrough = (ctx, pageIndex) => {
 const autoStart = () => {
   for (let page = 0; page < 400; page++) {
     const marks = paperMarksForPage({
-      bookKey: 'lab', pageIndex: page, effects: [...state.effects], effectParams: params.effects,
+      bookKey: 'lab', pageIndex: page, effects: localEffects(), effectParams: params.effects,
       stockParams: params.stocks[state.stock], pageBox: { w: PageW, h: PageH }, textBox: TextBox,
     })
     if (marks.some(mark => mark.k === 0)) return Math.max(0, page - 1)
@@ -532,13 +615,15 @@ const render = () => {
     const ctx = ctxFor(canvas, PageW, PageH)
     drawStock(ctx, state.stock, pageIndex)
     drawShowThrough(ctx, pageIndex)
-    const marks = drawMarks(ctx, pageIndex)
-    events += marks.filter(mark => mark.k === 0).length
+    const marks = plan ? [] : drawMarks(ctx, pageIndex)
+    const planNotes = drawPlan(ctx, pageIndex)
+    events += marks.filter(mark => mark.k === 0).length + planNotes.filter(note => !note.includes(' +')).length
     drawText(ctx, pageIndex, Themes[state.theme].text)
     const wear = drawWear(ctx, pageIndex)
+    if (drawPlanBurn(ctx, pageIndex)) planNotes.push('burn')
     const label = document.createElement('span')
     const wearNotes = wear ? [wear.dogEar && 'dog-ear', wear.tears.length && 'tear', wear.creases.length && 'crease'].filter(Boolean) : []
-    label.textContent = `p${pageIndex}  ${[...marks.filter(m => m.part === 0).map(m => `${m.effect} ${familyOf(m)}${m.k ? ` seep${m.k}` : ''}`), ...wearNotes].join(', ')}`
+    label.textContent = `p${pageIndex}${plan ? (isRecto(pageIndex) ? 'r' : 'v') : ''}  ${[...marks.filter(m => m.part === 0).map(m => `${m.effect} ${familyOf(m)}${m.k ? ` seep${m.k}` : ''}`), ...planNotes, ...wearNotes].join(', ')}`
     wrap.append(canvas, label); strip.append(wrap)
   }
   document.getElementById('caption').textContent = `${state.stock} · ${[...state.effects].join(' + ') || 'no effects'} · ${state.theme} · ${events} event(s) in this strip (pages ${state.startPage}–${state.startPage + 7}; add ?start=N to scroll)`
@@ -594,7 +679,7 @@ const buildSliders = () => {
   const p = params.stocks[state.stock].highlight
   slider(stockHost, `highlight α (${state.theme})`, () => p.alpha[state.theme], v => { p.alpha[state.theme] = v }, 0, 1, 0.02)
   const effectHost = document.getElementById('effect-sliders'); effectHost.replaceChildren()
-  for (const effect of state.effects) {
+  for (const effect of localEffects()) {
     if (effect === 'wear') {
       const w = params.effects.wear
       effectHost.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'wear' }))

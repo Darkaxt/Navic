@@ -103,6 +103,12 @@ These replace the matching task text below.
   - The per-book override is its own preference, `readerPaperOverridesJson` (`{"<bookId>": {"stock"?, "effects"?}}`), with `ReaderPaperOverride` and `PreferenceManager.readerPaperOverride/setReaderPaperOverride`, not fields on `ReaderSettings`. Per-book `ReaderSettings` only persist under Book scope, so a Global-scope edit would have dropped the paper choice.
   - `readerWhispersyncHighlightMatchPaper` is a tri-state string (`""` unset, `"true"`, `"false"`) and the helper is `effectiveReaderHighlightMatchesPaper(stored: String, colorArgb: Int)`, so an unset value can migrate from the stored colour.
   - The "Automatic" chip does not show the resolved name yet; Task 7 passes it in once the profile is resolved.
+- **Task 5/7, paper plan (Bindery deae300, docs/paper-plan.md):** placement comes from `GET /opds/books/{id}/paper-plan`, not from random per-page picks.
+  - Fetch it with the paper-styles auth and keep it per book with its `planId` ETag (`If-None-Match` gives 304). Download only the plan's `files` by sha. A 404 or no plan offline falls back to `paperMarksForPage`.
+  - Episodes: `at` (0..1) maps to the page containing it in the current layout. `pages[k]` applies to that page + k with its opacity and optional `dx/dy/rotation`. Marks sit at a spine-relative centre (`x` 0 = spine, 1 = fore-edge; `y` 0 = head) with `width` a share of the page width. On a verso, screen x = 1 - x and the image is mirrored in page space. Overlays are whole-page, mirrored on a verso. Soak-through runs (no jitter) blur a little per page; fingertip runs stay sharp.
+  - Soot: one `burn` + `cut` pair for the whole book, on every page, drawn last: multiply the burn, then `destination-out` the cut. Both are authored as a recto and mirrored on a verso.
+  - New effect `ink` (letters, diaries, poetry, academia) comes only through plans. The Task 6 effect toggles gain Ink.
+  - The lab renders plans with `?plan=<book id>`, from `lab-plans.json` (`.paper-plans` junction, fetched plans plus local paths). Checked for books 4075 (blood + wear), 3932 (soot burn) and 3745 (ink).
 
 ### Task 1: Shared paper-effects module (pure JS)
 
