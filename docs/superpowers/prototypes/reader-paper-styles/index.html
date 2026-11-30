@@ -363,11 +363,34 @@ const drawMarks = (ctx, pageIndex) => {
   return marks
 }
 
+// A page-sized render of the current stock for a page (procedural stocks included).
+const stockCanvas = pageIndex => {
+  const canvas = document.createElement('canvas'); canvas.width = Math.round(PageW * Dpr); canvas.height = Math.round(PageH * Dpr)
+  const ctx = canvas.getContext('2d'); ctx.scale(Dpr, Dpr)
+  drawStock(ctx, state.stock, pageIndex)
+  return canvas
+}
+const meanRgb = canvas => {
+  const probe = document.createElement('canvas'); probe.width = probe.height = 16
+  const ctx = probe.getContext('2d'); ctx.drawImage(canvas, 0, 0, 16, 16)
+  const data = ctx.getImageData(0, 0, 16, 16).data
+  const sum = [0, 0, 0]
+  for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 1]; sum[2] += data[i + 2] }
+  return sum.map(v => Math.round(v / (data.length / 4)))
+}
+
 // Wear goes last: it cuts the sheet's outline (fray, chips, dog-ear) through stock, marks and text.
 const drawWear = (ctx, pageIndex) => {
   if (!state.effects.has('wear') || state.stock === 'polymer') return
   const wear = paperWearForPage({ bookKey: 'lab', pageIndex, params: params.effects.wear })
-  const sheet = { width: PageW, height: PageH, outer: outerSide(pageIndex), paperRgb: sheetRgb(state.stock), dark: state.theme === 'dark' }
+  // Real paper for what wear reveals: the flap is the reverse of this leaf (the stock as drawn
+  // for page + 1) and the leaves below carry their own stock (pages + 2, + 4). The flat
+  // fallback colour is the measured mean of this page's stock, not the nominal tint.
+  const own = stockCanvas(pageIndex)
+  const sheet = {
+    width: PageW, height: PageH, outer: outerSide(pageIndex), paperRgb: meanRgb(own), dark: state.theme === 'dark',
+    reverseImage: stockCanvas(pageIndex + 1), leafImages: [stockCanvas(pageIndex + 2), stockCanvas(pageIndex + 4)],
+  }
   // Border grime art (effects/wear overlays) first, so the trim cut below also cuts it.
   const grime = donorAssets.overlay.wear || []
   const grimeImage = grime.length ? donorImage(grime[paperHash(`wear|${pageIndex}`) % grime.length].url) : null

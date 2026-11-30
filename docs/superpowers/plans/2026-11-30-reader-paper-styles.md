@@ -305,6 +305,13 @@ These replace the matching task text below.
 
 ### Task 8: Curl reverse face (blocked on the lab values)
 
+**Owner requirement (2026-11-30, relayed by eBook Backend):** "the curl animation in navic should be able to know when the background belongs to the current page or the next one so that the animation only moves the right layer". This binds Tasks 7 and 8:
+- Each paper element belongs to the page that owns it: the stock variant, marks and seeps, edge overlays, wear (trim, chips, tears, dog-ear flap), foxing and show-through. All of it renders into that page's own layer and moves with the same transform as its text, during curl, drag and snap alike.
+- The turning leaf carries its own front paper. Its curled-over back is the reverse of the same leaf: its stock mirrored, plus the mirrored seep of its own marks.
+- The revealed page stays still and shows only its own stock and its own marks (seep k=1 included). Nothing from the turning page stays on it.
+- The stack under a page (`drawLeavesUnder`, which shows through cuts and the dog-ear's missing corner) is a static layer beneath the turning leaf, never baked into the turning page's bitmap.
+- Acceptance check: curl slowly a page with a fresh blood mark and a dog-ear. The mark and the flap ride the leaf and show mirrored on its back. The page beneath shows only its own paper and its k=1 seep.
+
 **Files:**
 - Modify:
   - `composeApp/src/androidMain/kotlin/paige/navic/ui/screens/reader/ReaderPageTurnBitmapSource.android.kt:1052`

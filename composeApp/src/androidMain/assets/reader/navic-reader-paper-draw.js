@@ -461,8 +461,10 @@ export const drawEdgeStain = (ctx, mark, { width, height, outer = 'right', dark 
 
 // Page-border wear as real damage: a frayed and chipped trim, dog-eared corners, small tears,
 // thumb grime on the outer edge and soft creases. `wear` comes from paperWearForPage.
-// outer: 'left' or 'right' (the fore-edge). paperRgb: the sheet's colour, for the folded flap.
-export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperRgb = [236, 226, 204], dark = false } = {}) => {
+// outer: 'left' or 'right' (the fore-edge). paperRgb: the sheet's measured mean colour (fallback
+// fill). reverseImage: optional page-sized render of the sheet's reverse side (its stock), so the
+// folded flap shows real paper, mirrored as the back of the leaf, rather than a flat colour.
+export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperRgb = [236, 226, 204], dark = false, reverseImage = null } = {}) => {
   if (!wear || !(width > 0) || !(height > 0)) return
   const short = Math.min(width, height)
   const alphaScale = dark ? 0.5 : 1
@@ -710,12 +712,28 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
     ctx.filter = 'blur(1.5px)'
     path(flap, ux * 1.5, uy * 1.5); ctx.fillStyle = rgba([40, 28, 18], 0.25 * alphaScale); ctx.fill()
     ctx.filter = 'none'
-    const back = mix(paperRgb, [150, 110, 70], dark ? 0.06 : 0.14)
-    const g = ctx.createLinearGradient(ear.foot[0], ear.foot[1], tip[0], tip[1])
-    g.addColorStop(0, rgba(mix(back, [255, 250, 240], 0.3), 1))
-    g.addColorStop(0.3, rgba(back, 1))
-    g.addColorStop(1, rgba(mix(back, [100, 70, 42], 0.3), 1))
-    path(flap); ctx.fillStyle = g; ctx.fill()
+    if (reverseImage) {
+      // The back of the leaf: the stock mirrored across the page, then lit at the fold and
+      // shaded toward the lifted tip.
+      ctx.save(); path(flap); ctx.clip()
+      ctx.save(); ctx.translate(width, 0); ctx.scale(-1, 1); ctx.drawImage(reverseImage, 0, 0, width, height); ctx.restore()
+      const shade = ctx.createLinearGradient(ear.foot[0], ear.foot[1], tip[0], tip[1])
+      shade.addColorStop(0, 'rgb(255, 255, 255)')
+      shade.addColorStop(0.3, rgba(mix([255, 255, 255], [150, 110, 70], dark ? 0.06 : 0.14), 1))
+      shade.addColorStop(1, rgba(mix([255, 255, 255], [100, 70, 42], 0.4), 1))
+      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = shade; ctx.fillRect(0, 0, width, height)
+      const light = ctx.createLinearGradient(ear.foot[0], ear.foot[1], tip[0], tip[1])
+      light.addColorStop(0, rgba([255, 250, 240], 0.3 * alphaScale)); light.addColorStop(0.35, rgba([255, 250, 240], 0))
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = light; ctx.fillRect(0, 0, width, height)
+      ctx.restore()
+    } else {
+      const back = mix(paperRgb, [150, 110, 70], dark ? 0.06 : 0.14)
+      const g = ctx.createLinearGradient(ear.foot[0], ear.foot[1], tip[0], tip[1])
+      g.addColorStop(0, rgba(mix(back, [255, 250, 240], 0.3), 1))
+      g.addColorStop(0.3, rgba(back, 1))
+      g.addColorStop(1, rgba(mix(back, [100, 70, 42], 0.3), 1))
+      path(flap); ctx.fillStyle = g; ctx.fill()
+    }
     // Toned, deckled rim on the flap's free edges (its thickness catching the light on one side).
     ctx.lineJoin = 'round'
     ctx.filter = 'blur(1.5px)'
@@ -733,8 +751,9 @@ export const drawPageWear = (ctx, wear, { width, height, outer = 'right', paperR
 // The page stack under a worn page: where wear cut the outline (fray, chips, tears, a dog-ear's
 // missing corner) the next leaves show through, each with its own wear, a little shaded and offset,
 // instead of the background. `leaves`: paperWearForPage results, nearest first. Call after
-// drawPageWear on the same ctx.
-export const drawLeavesUnder = (ctx, leaves, { width, height, outer = 'right', paperRgb = [236, 226, 204], dark = false } = {}) => {
+// drawPageWear on the same ctx. leafImages: optional page-sized renders of each leaf's own stock
+// (same order as `leaves`); without one a leaf is filled with paperRgb.
+export const drawLeavesUnder = (ctx, leaves, { width, height, outer = 'right', paperRgb = [236, 226, 204], dark = false, leafImages = [] } = {}) => {
   if (!(width > 0) || !(height > 0)) return
   const transform = ctx.getTransform()
   leaves.forEach((wear, depth) => {
@@ -744,8 +763,17 @@ export const drawLeavesUnder = (ctx, leaves, { width, height, outer = 'right', p
     const lctx = leaf.getContext('2d')
     lctx.setTransform(transform)
     // Deeper leaves sit further in the top page's shadow.
-    const shade = mix(paperRgb, [60, 44, 28], (dark ? 0.12 : 0.1) * (depth + 1))
-    lctx.fillStyle = rgba(shade, 1); lctx.fillRect(0, 0, width, height)
+    const darken = (dark ? 0.12 : 0.1) * (depth + 1)
+    const shade = mix(paperRgb, [60, 44, 28], darken)
+    const image = leafImages[depth]
+    if (image) {
+      lctx.drawImage(image, 0, 0, width, height)
+      lctx.globalCompositeOperation = 'multiply'
+      lctx.fillStyle = rgba(mix([255, 255, 255], [60, 44, 28], darken), 1); lctx.fillRect(0, 0, width, height)
+      lctx.globalCompositeOperation = 'source-over'
+    } else {
+      lctx.fillStyle = rgba(shade, 1); lctx.fillRect(0, 0, width, height)
+    }
     // A leaf below shows its own frayed trim, chips and tears, never a folded flap.
     drawPageWear(lctx, { ...wear, dogEar: null }, { width, height, outer, paperRgb: shade, dark })
     ctx.save()
