@@ -326,7 +326,9 @@ export const readerSectionLooksLikeCover = (section, index = 0) => {
     (index === 0 && /(cover|cubierta|portada)/.test(tokens))
 }
 
-export const readerContentDocumentLooksLikeCover = (doc, section, index = 0) => {
+// imageSize: the first image's measured size, for documents whose image is not decoded (or not
+// rendered at all) yet, where naturalWidth is still 0.
+export const readerContentDocumentLooksLikeCover = (doc, section, index = 0, imageSize = null) => {
   if (!doc || index !== 0) return false
   if (readerSectionLooksLikeCover(section, index)) return true
   const text = doc.body?.textContent?.replace(/\s+/g, ' ').trim() || ''
@@ -345,8 +347,8 @@ export const readerContentDocumentLooksLikeCover = (doc, section, index = 0) => 
   ].filter(Boolean).join(' ').toLowerCase()
   if (/cover|frontcover|cover-image|coverpage|cubierta|portada/.test(tokenText)) return true
   const image = images[0]
-  const width = Number(image.getAttribute('width') || image.naturalWidth)
-  const height = Number(image.getAttribute('height') || image.naturalHeight)
+  const width = Number(image.getAttribute('width') || imageSize?.width || image.naturalWidth)
+  const height = Number(image.getAttribute('height') || imageSize?.height || image.naturalHeight)
   const aspect = width > 0 ? height / width : 0
   return Number.isFinite(aspect) && aspect >= 1.15 && aspect <= 1.85
 }

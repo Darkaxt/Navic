@@ -541,9 +541,7 @@ class NavicReaderRuntime {
     this.pendingUserNavigationCausalSequence = null
     this.pendingExplicitCueSelectionCausalSequence = null
     this.destinationCommitSequence = 0
-    const normalizedFoliateSessionId = typeof foliateSessionId === 'string'
-      ? foliateSessionId.trim()
-      : ''
+    const normalizedFoliateSessionId = typeof foliateSessionId === 'string' ? foliateSessionId.trim() : ''
     if (!normalizedFoliateSessionId) {
       logError('openPublication:missing-session')
       post({ type: 'error', code: 'missing_session', message: 'Reader runtime session is required.' })
@@ -589,6 +587,7 @@ class NavicReaderRuntime {
       this.applyReaderViewportLayout('view-opened')
       log('openPublication:view-opened', describeUrl(url))
       if (settings) this.applySettings(settings)
+      await this.detectImageOnlyCoverSection()
       const shellCoverAllowed = this.view?.isFixedLayout !== true
       const shellCoverUrl = this.externalShellCover || this.suppressWebShellCover ? null : shellCoverAllowed ? await this.loadShellCover() : null
       const hasShellCoverSurface = this.externalShellCover || Boolean(shellCoverUrl)
@@ -604,7 +603,7 @@ class NavicReaderRuntime {
         if (shouldStartAtShellCover) {
           await this.goToFirstReadableContent()
         } else if (locator) {
-          await this.view.goTo(locator)
+          await this.goToStartLocator(locator, navigateToFallback)
         } else if (Number.isFinite(progress)) {
           await this.goToProgress(progress)
         } else if (hasShellCoverSurface) {

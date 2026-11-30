@@ -295,6 +295,13 @@ function postCurrentLocationSnapshot(reason = 'snapshot', options = {}) {
 // forever. This one-shot timer is not frame-gated. It posts the current location; failing that it
 // re-renders and repeats the start navigation once, then falls back to the saved progress or the
 // first readable page. Each step logs an outcome token.
+// Foliate reports an unresolvable locator (e.g. a CFI written against other text) by returning false.
+async function goToStartLocator(locator, navigateToFallback) {
+  if (await this.view.goTo(locator) !== false) return
+  log('location-start:locator-failed')
+  await navigateToFallback()
+}
+
 function scheduleInitialLocationLiveness(navigateToStart, navigateToFallback) {
   const generation = this.publicationSessionGeneration
   const unlocated = () =>
@@ -901,6 +908,7 @@ export const NavicReaderLocationMethods = {
   goToLocator,
   currentFixedLayoutLocationDetail,
   postCurrentLocationSnapshot,
+  goToStartLocator,
   scheduleInitialLocationLiveness,
   postLocationChanged,
   beginControlledRelocation,

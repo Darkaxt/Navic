@@ -104,7 +104,7 @@ class ReaderRuntimeImageLinkTest {
 		)
 		assertContains(
 			bridgeText,
-			"await this.view.goTo(locator)",
+			"await this.goToStartLocator(locator, navigateToFallback)",
 			message = "The saved location should be preserved behind the initial cover overlay."
 		)
 		assertContains(

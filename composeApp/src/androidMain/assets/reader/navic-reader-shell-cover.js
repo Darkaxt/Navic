@@ -145,6 +145,36 @@ function sectionTargetsCover(section, index) {
 }
 
 
+// An untitled image-only first section (Bindery-made EPUBs have no cover metadata) is the cover,
+// but its image has no size until it decodes, after the section is already laid out and paginated.
+// Measure it from the EPUB before layout so pagination and the start position skip it from the start.
+async function detectImageOnlyCoverSection() {
+  const book = this.view?.book
+  const section = book?.sections?.[0]
+  if (!section || this.view?.isFixedLayout === true || this.sectionTargetsCover(section, 0)) return false
+  try {
+    const doc = await section.createDocument?.()
+    const image = doc?.images?.[0]
+    if (!image || (doc.body?.textContent || '').replace(/\s+/g, ' ').trim().length > 40) return false
+    let imageSize = null
+    const src = image.getAttribute('src')
+    if (src && !(Number(image.getAttribute('width')) > 0) && typeof createImageBitmap === 'function') {
+      const data = await book.loadBlob(section.resolveHref(src))
+      const bitmap = await createImageBitmap(data instanceof Blob ? data : new Blob([data]))
+      imageSize = { width: bitmap.width, height: bitmap.height }
+      bitmap.close?.()
+    }
+    if (!readerContentDocumentLooksLikeCover(doc, section, 0, imageSize)) return false
+    this.suppressedCoverSectionIndexes.add(0)
+    log('cover-document:detected', 'index=0')
+    return true
+  } catch (error) {
+    logError('cover-document:detect-failed', error?.message || error)
+    return false
+  }
+}
+
+
 function startLocatorTargetsShellCover(startLocator) {
   if (!readerStartLocatorHasPosition(startLocator)) return false
   const coverSections = this.coverSectionEntries()
@@ -304,7 +334,7 @@ function suppressLoadedCoverDocument(doc, index) {
   if (!Number.isFinite(normalizedIndex)) return false
   const sectionIndex = Math.floor(normalizedIndex)
   const section = this.view?.book?.sections?.[sectionIndex]
-  if (!readerContentDocumentLooksLikeCover(doc, section, sectionIndex)) return false
+  if (!this.suppressedCoverSectionIndexes.has(sectionIndex) && !readerContentDocumentLooksLikeCover(doc, section, sectionIndex)) return false
   this.suppressedCoverSectionIndexes.add(sectionIndex)
   doc.documentElement.dataset.navicSuppressedCover = 'true'
   doc.body?.setAttribute?.('data-navic-suppressed-cover', 'true')
@@ -374,6 +404,7 @@ export const NavicReaderShellCoverMethods = {
   coverSectionEntries,
   hasNonCoverReadableContent,
   sectionTargetsCover,
+  detectImageOnlyCoverSection,
   startLocatorTargetsShellCover,
   detailTargetsCover,
   sectionHrefForDetail,

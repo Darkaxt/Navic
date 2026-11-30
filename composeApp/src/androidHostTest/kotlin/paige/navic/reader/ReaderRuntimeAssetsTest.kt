@@ -1283,6 +1283,50 @@ class ReaderRuntimeAssetsTest {
 	}
 
 	@Test
+	fun readerCfisAddressTheEpubDocumentNotInjectedPlates() {
+		// I Am Legend: a position saved on the EPUB text failed on the illustrated page (plates shift the
+		// body children), so the book opened nowhere and page preparation never got live authority.
+		val viewText = readerAssetRoot().resolve("vendor/foliate-js/view.js").readText()
+		val getCfi = viewText.substringAfter("getCFI(index, range) {").substringBefore("\n    }\n")
+		val resolveCfi = viewText.substringAfter("resolveCFI(cfi, filter = navicCanonicalCFIFilter) {").substringBefore("\n    async goTo(target)")
+		val filter = viewText.substringAfter("export const navicCanonicalCFIFilter = node => {").substringBefore("\n}\n")
+
+		assertContains(filter, "data-navic-illustration')) return NodeFilter.FILTER_REJECT")
+		assertContains(filter, "data-navic-loose-text-paragraph')) return NodeFilter.FILTER_SKIP")
+		assertContains(getCfi, "CFI.fromRange(navicCanonicalRange(range), navicCanonicalCFIFilter)")
+		assertContains(resolveCfi, "navicAnchorWithLegacyFallback(")
+		assertFalse(viewText.contains("#searchCFIs"), "Every CFI is canonical now, not only search results.")
+
+		val reader = readerBridgeText()
+		val openPublication = reader.substringAfter("async openPublication(").substringBefore("\n  onInternalLink(")
+		val navigateToStart = openPublication
+			.substringAfter("const navigateToStart = async () => {")
+			.substringBefore("\n      const navigateToFallback")
+		assertContains(navigateToStart, "await this.goToStartLocator(locator, navigateToFallback)")
+		val goToStart = readerAssetRoot().resolve("navic-reader-location.js").readText()
+			.substringAfter("async function goToStartLocator(locator, navigateToFallback) {").substringBefore("\n}\n")
+		assertContains(goToStart, "if (await this.view.goTo(locator) !== false) return")
+		assertContains(goToStart, "await navigateToFallback()")
+	}
+
+	@Test
+	fun imageOnlyFirstSectionIsMeasuredAsCoverBeforeLayout() {
+		val reader = readerBridgeText()
+		val openPublication = reader.substringAfter("async openPublication(").substringBefore("\n  onInternalLink(")
+		val detect = openPublication.indexOf("await this.detectImageOnlyCoverSection()")
+		assertTrue(detect in 0 until openPublication.indexOf("this.startLocatorTargetsShellCover(startLocator)"))
+		assertTrue(detect < openPublication.indexOf("await navigateToStart()"))
+		val shellCover = readerAssetRoot().resolve("navic-reader-shell-cover.js").readText()
+		val detection = shellCover
+			.substringAfter("async function detectImageOnlyCoverSection() {")
+			.substringBefore("\n}\n")
+		assertContains(detection, "createImageBitmap(")
+		assertContains(detection, "readerContentDocumentLooksLikeCover(doc, section, 0, imageSize)")
+		assertContains(detection, "this.suppressedCoverSectionIndexes.add(0)")
+		assertContains(shellCover, "if (!this.suppressedCoverSectionIndexes.has(sectionIndex) && !readerContentDocumentLooksLikeCover(")
+	}
+
+	@Test
 	fun adbReaderSmokeCanRequireNativeChapterRailEndpointAfterPostActionProbe() {
 		val scriptText = repoScriptFile("adb-reader-smoke.ps1").readText()
 		val matrixText = repoScriptFile("adb-reader-komikku-matrix.ps1").readText()

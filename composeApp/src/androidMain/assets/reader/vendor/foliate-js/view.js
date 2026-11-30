@@ -220,14 +220,54 @@ const languageInfo = lang => {
     }
 }
 
-// Navic: illustration plates and spacers (navic-reader-render-profile.js) are absent from clean
-// documents; loose-text paragraph wrappers (navic-reader-typography.js) only regroup their text.
+// Navic: every CFI addresses the EPUB's own section document, so positions match Bindery, Whispersync
+// and the plain (un-illustrated) book. Illustration plates (navic-reader-render-profile.js) are absent
+// from that document; loose-text paragraph wrappers (navic-reader-typography.js) only regroup its text.
 // Line fragments merged by typography cannot be undone here.
-const navicSearchCFIFilter = node => {
+export const navicCanonicalCFIFilter = node => {
     if (node.nodeType !== 1) return NodeFilter.FILTER_ACCEPT
     if (node.hasAttribute('data-navic-illustration')) return NodeFilter.FILTER_REJECT
     if (node.hasAttribute('data-navic-loose-text-paragraph')) return NodeFilter.FILTER_SKIP
     return NodeFilter.FILTER_ACCEPT
+}
+
+// A range boundary inside a plate has no canonical address: move it to the content after the plate
+// (or, for a plate that ends its section, before it) instead of collapsing to the section start.
+const navicPlateAround = node => {
+    for (let n = node; n && n.nodeType !== 9; n = n.parentNode)
+        if (n.nodeType === 1 && n.hasAttribute('data-navic-illustration')) return n
+    return null
+}
+const navicCanonicalRange = range => {
+    const startPlate = navicPlateAround(range.startContainer)
+    const endPlate = navicPlateAround(range.endContainer)
+    if (!startPlate && !endPlate) return range
+    const canonical = range.cloneRange()
+    if (startPlate) {
+        let next = startPlate.nextSibling
+        while (next && navicPlateAround(next)) next = next.nextSibling
+        if (next) canonical.setStart(next, 0)
+        else canonical.setStartBefore(startPlate)
+    }
+    if (endPlate) canonical.setEndBefore(endPlate)
+    if (canonical.compareBoundaryPoints(Range.START_TO_END, canonical) < 0) canonical.collapse(true)
+    return canonical
+}
+
+// CFIs saved before canonical addressing were taken on the rendered document, plates included.
+const navicAnchorWithLegacyFallback = (resolved, legacyAnchor) => {
+    if (!resolved?.anchor) return resolved
+    const canonicalAnchor = resolved.anchor
+    return {
+        ...resolved,
+        anchor: doc => {
+            try {
+                return canonicalAnchor(doc)
+            } catch (e) {
+                return legacyAnchor(doc)
+            }
+        },
+    }
 }
 
 export class View extends HTMLElement {
@@ -454,18 +494,21 @@ export class View extends HTMLElement {
     getCFI(index, range) {
         const baseCFI = this.book.sections[index].cfi ?? CFI.fake.fromIndex(index)
         if (!range) return baseCFI
-        return CFI.joinIndir(baseCFI, CFI.fromRange(range))
+        return CFI.joinIndir(baseCFI, CFI.fromRange(navicCanonicalRange(range), navicCanonicalCFIFilter))
     }
-    // Navic: search CFIs are computed on clean section documents (#searchSection), so they resolve
-    // with navicSearchCFIFilter, which hides nodes Navic inserts into the rendered document.
-    resolveCFI(cfi, filter = this.#searchCFIs.has(cfi) ? navicSearchCFIFilter : undefined) {
-        if (this.book.resolveCFI)
-            return this.book.resolveCFI(cfi, filter)
+    resolveCFI(cfi, filter = navicCanonicalCFIFilter) {
+        if (this.book.resolveCFI) {
+            const resolved = this.book.resolveCFI(cfi, filter)
+            if (filter !== navicCanonicalCFIFilter) return resolved
+            const legacy = this.book.resolveCFI(cfi)
+            return navicAnchorWithLegacyFallback(resolved, doc => legacy.anchor(doc))
+        }
         else {
             const parts = CFI.parse(cfi)
             const index = CFI.fake.toIndex((parts.parent ?? parts).shift())
             const anchor = doc => CFI.toRange(doc, parts, filter)
-            return { index, anchor }
+            if (filter !== navicCanonicalCFIFilter) return { index, anchor }
+            return navicAnchorWithLegacyFallback({ index, anchor }, doc => CFI.toRange(doc, parts))
         }
     }
     resolveNavigation(target) {
@@ -571,7 +614,6 @@ export class View extends HTMLElement {
             if (subitems.length) yield { index, subitems }
         }
     }
-    #searchCFIs = new Set()
     async * search(opts) {
         this.clearSearch()
         const { searchMatcher } = await import('./search.js')
@@ -587,7 +629,6 @@ export class View extends HTMLElement {
 
         for await (const result of iter) {
             if (result.subitems){
-                for (const { cfi } of result.subitems) this.#searchCFIs.add(cfi)
                 const list = result.subitems
                     .map(({ cfi }) => ({ value: SEARCH_PREFIX + cfi }))
                 this.#searchResults.set(result.index, list)
@@ -599,7 +640,6 @@ export class View extends HTMLElement {
             }
             else {
                 if (result.cfi) {
-                    this.#searchCFIs.add(result.cfi)
                     const item = { value: SEARCH_PREFIX + result.cfi }
                     list.push(item)
                     this.addAnnotation(item)
@@ -613,7 +653,6 @@ export class View extends HTMLElement {
         for (const list of this.#searchResults.values())
             for (const item of list) this.deleteAnnotation(item)
         this.#searchResults.clear()
-        this.#searchCFIs.clear()
     }
     async initTTS(granularity = 'word') {
         const doc = this.renderer.getContents()[0].doc
