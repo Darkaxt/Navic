@@ -6,6 +6,8 @@ import {
   paperHighlightStyle,
   normalizePaperStock,
   normalizePaperEffects,
+  paperWearForPage,
+  PaperBloodFamilies,
   PaperDefaultParams,
 } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
 
@@ -100,6 +102,7 @@ test('marksNeverIntersectTextBlock', () => {
     })
     for (const mark of marks) {
       drawn++
+      if (mark.edge) continue
       assert.ok(!intersects(mark.rect, textBox), `page ${page} ${JSON.stringify(mark.rect)}`)
       // May hang off the page edge (clipped by the renderer) but must stay visibly on the page.
       assert.ok(intersects(mark.rect, { x: 0, y: 0, ...pageBox }), `page ${page} off-page`)
@@ -151,4 +154,109 @@ test('highlightStyleFollowsStock', () => {
   assert.ok(['wash', 'underline', 'bar', 'glow'].includes(styles.rag.shape))
   // Dark theme returns a usable colour too.
   assert.match(paperHighlightStyle(PaperDefaultParams.stocks.vellum, 'dark').color, /^rgba\(/)
+})
+
+const bloodMarks = (bookKey, pages, box = pageBox, text = textBox) => {
+  const out = []
+  for (let page = 0; page < pages; page++) {
+    out.push(...paperMarksForPage({
+      bookKey, pageIndex: page, effects: ['blood'], effectParams: PaperDefaultParams.effects,
+      stockParams: PaperDefaultParams.stocks.polymer, pageBox: box, textBox: text,
+    }))
+  }
+  return out
+}
+
+test('bloodVariesWidelyInSizeAndShape', () => {
+  // Owner: "much more variation in shapes and sizes".
+  const marks = bloodMarks('variety', 3000)
+  const mains = marks.filter(mark => mark.part === 0)
+  const sides = mains.map(mark => mark.rect.w)
+  assert.ok(Math.max(...sides) / Math.min(...sides) >= 4, `sides ${Math.min(...sides)}..${Math.max(...sides)}`)
+  // Sizes skew small: most splats are below the middle of the range, a few are big.
+  const mid = (Math.min(...sides) + Math.max(...sides)) / 2
+  const median = [...sides].sort((a, b) => a - b)[Math.floor(sides.length / 2)]
+  assert.ok(median < mid, `median ${median} mid ${mid}`)
+  assert.ok(sides.some(side => side > mid))
+  // Every family shows up, and squashed shapes too.
+  const families = new Set(mains.map(mark => PaperBloodFamilies[mark.variant % PaperBloodFamilies.length]))
+  assert.deepEqual([...families].sort(), [...PaperBloodFamilies].sort())
+  assert.ok(mains.some(mark => mark.stretch < 0.65) && mains.some(mark => mark.stretch > 0.95))
+  // Some events throw satellites, each smaller than its main splat and with its own seed.
+  const satellites = marks.filter(mark => mark.part > 0)
+  assert.ok(satellites.length > mains.length * 0.3, `satellites=${satellites.length} mains=${mains.length}`)
+  for (const satellite of satellites) {
+    const main = mains.find(mark => mark.sourcePage === satellite.sourcePage && mark.k === satellite.k)
+    assert.ok(main && satellite.rect.w < main.rect.w && satellite.seed !== main.seed)
+  }
+})
+
+test('seepageRepeatsTheWholeClusterMirrored', () => {
+  const effectParams = { blood: { ...PaperDefaultParams.effects.blood, clusterMax: 3, seepPages: 1 } }
+  const stockParams = PaperDefaultParams.stocks.pulp
+  let checked = 0
+  for (let page = 0; page < 400; page++) {
+    const own = paperMarksForPage({ bookKey: 'cluster', pageIndex: page, effects: ['blood'], effectParams, stockParams, pageBox, textBox })
+      .filter(mark => mark.sourcePage === page && mark.k === 0)
+    if (own.length < 2) continue
+    const next = paperMarksForPage({ bookKey: 'cluster', pageIndex: page + 1, effects: ['blood'], effectParams, stockParams, pageBox, textBox })
+      .filter(mark => mark.sourcePage === page && mark.k === 1)
+    assert.equal(next.length, own.length)
+    next.forEach((mark, index) => {
+      assert.equal(mark.seed, own[index].seed)
+      assert.deepEqual(mark.rect, own[index].rect)
+      assert.equal(mark.mirror, !own[index].mirror)
+    })
+    checked++
+  }
+  assert.ok(checked > 5, `checked=${checked}`)
+})
+
+test('waterSoaksInFromTheBorder', () => {
+  const effectParams = PaperDefaultParams.effects
+  const stockParams = PaperDefaultParams.stocks.pulp
+  let edges = 0, margin = 0
+  for (let page = 0; page < 3000; page++) {
+    for (const outer of ['left', 'right']) {
+      for (const mark of paperMarksForPage({ bookKey: 'water', pageIndex: page, effects: ['water'], effectParams, stockParams, pageBox, textBox, outer })) {
+        if (!mark.edge) { margin++; continue }
+        edges++
+        const { rect } = mark
+        // Anchored on the trim it soaks in from, never floating mid-page.
+        const touches = rect.y <= 0 || rect.y + rect.h >= pageBox.h || rect.x <= 0 || rect.x + rect.w >= pageBox.w
+        assert.ok(touches, JSON.stringify(mark))
+        if (mark.edge.side === 'outer') assert.equal(rect.x <= 0, outer === 'left')
+        assert.ok(mark.edge.depth <= PaperDefaultParams.effects.water.edgeDepthMax + 1e-9)
+      }
+    }
+  }
+  assert.ok(edges > 100 && margin > 100, `edges=${edges} margin=${margin}`)
+})
+
+test('wearIsBorderDamageSharedAcrossLeaves', () => {
+  const params = PaperDefaultParams.effects.wear
+  let dogEars = 0, tears = 0, chips = 0
+  for (let page = 0; page < 2000; page++) {
+    const wear = paperWearForPage({ bookKey: 'worn', pageIndex: page, params })
+    assert.deepEqual(wear, paperWearForPage({ bookKey: 'worn', pageIndex: page, params }))
+    assert.ok(wear.fray > 0)
+    for (const item of [...wear.chips, ...wear.tears]) assert.ok(['top', 'bottom', 'outer'].includes(item.side))
+    chips += wear.chips.length
+    tears += wear.tears.length
+    if (wear.dogEar) dogEars++
+    // The thumb dirties the same stretch of fore-edge all through the book.
+    assert.equal(wear.thumbAt, paperWearForPage({ bookKey: 'worn', pageIndex: 0, params }).thumbAt)
+  }
+  assert.ok(chips > 1000 && tears > 60 && dogEars > 60, `chips=${chips} tears=${tears} dogEars=${dogEars}`)
+  // A dog-ear folds neighbouring leaves together: most dog-eared pages have a dog-eared neighbour.
+  let runs = 0, eared = 0
+  for (let page = 1; page < 1999; page++) {
+    const here = paperWearForPage({ bookKey: 'worn', pageIndex: page, params }).dogEar
+    if (!here) continue
+    eared++
+    const prev = paperWearForPage({ bookKey: 'worn', pageIndex: page - 1, params }).dogEar
+    const next = paperWearForPage({ bookKey: 'worn', pageIndex: page + 1, params }).dogEar
+    if ((prev && prev.corner === here.corner) || (next && next.corner === here.corner)) runs++
+  }
+  assert.ok(runs > eared * 0.5, `runs=${runs} eared=${eared}`)
 })

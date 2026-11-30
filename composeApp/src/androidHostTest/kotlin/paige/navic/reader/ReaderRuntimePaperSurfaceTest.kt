@@ -33,6 +33,7 @@ class ReaderRuntimePaperSurfaceTest {
 		val html = lab.readText()
 		listOf(
 			"navic-reader-paper-effects.js",
+			"navic-reader-paper-draw.js",
 			"data-stock=\"polymer\"",
 			"id=\"page-strip\"",
 			"id=\"export-params\"",

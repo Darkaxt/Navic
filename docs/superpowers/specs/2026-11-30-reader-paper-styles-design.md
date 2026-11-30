@@ -32,7 +32,9 @@ The aim is atmosphere you notice without it getting in the way of reading.
 
 ## Anti-goals (failure even if it "works")
 
-- Anything that hurts readability: marks under the text block, moiré, or strong contrast.
+- Anything that hurts readability: dense marks under the text block, moiré, or strong contrast.
+  (Revised 2026-11-30: a faint edge-soaked water stain or scorch may reach under the text, as in real
+  water damage; margin marks still never do.)
 - Effects everywhere. Blood on every page is wallpaper, not atmosphere.
 - Flicker: a page must look identical every time you return to it.
 - Fake show-through (baked pseudo-script) that never matches the real text.
@@ -145,7 +147,22 @@ Unknown stock values render as modern, and unknown effects are ignored. Either w
 - **Strengths** come from the stock's and effect's `params`, then the theme multipliers that already exist.
 - **Effect events (blood, water; soot without seepage).**
   - Occur on about 1 page in 6–8 (`params.eventRate`), decided by a stable hash of (book, page).
-  - Each event has a source mark, a corner or margin anchor, rotation, mirror and scale. It never sits under the text block.
+  - Each event has a source mark, a corner or margin anchor, rotation, mirror and scale. Margin marks never sit under the text block.
+  - Revised 2026-11-30 after the owner's review ("the effects are unrealistic and lame"; blood needs "much more
+    variation in shapes and sizes"; water "would be more like the page borders absorbing liquid"; wear must be
+    real border damage, not a shadow):
+    - Blood comes in six families (drop, spatter, drip, smear, mist, pool), a skewed size range (0.3–2×, mostly
+      small), squash/stretch, and 0–3 satellite splats per event. Seepage repeats the whole cluster.
+    - Water and soot may instead soak in from a page edge (`edgeShare`): a tinted body bounded by a wandering
+      tide line with nested older lines (water) or a browned, burnt-away rim (scorch). These edge stains may reach
+      faintly under the text. They are anchored to the trim they soak from and keep the same shape while seeping.
+    - Wear is physical damage drawn last, cutting the sheet's outline: frayed trim, chips, small tears,
+      dog-eared corners that persist across neighbouring leaves, thumb grime on the fore-edge, and creases.
+      It stays procedural.
+    - Stains render from real photo assets when present: full-page `effects/<effect>/overlay-0N.webp` (multiply,
+      straight alpha, cover-fit, per-event variant, 0/180° turn and mirror) for edge stains and
+      `mark-0N.webp` for margin marks, listed in `manifest.json` (role, anchor). The procedural drawers in
+      `navic-reader-paper-draw.js` are the fallback while an effect has no assets.
   - Blood is mostly dried oxblood to rust-brown; bright red is rare and low strength.
   - Seepage: page n+k shows the same mark at strength × (effect `seepDecay` × stock `porosity`)^k, blurred more each step.
     It is mirrored horizontally on odd k, for up to `params.seepPages` pages (2–3), then clean pages follow.

@@ -6,6 +6,11 @@
 export const PaperStocks = Object.freeze(['vellum', 'rag', 'pulp', 'modern', 'polymer', 'austerity'])
 export const PaperEffects = Object.freeze(['blood', 'water', 'soot', 'wear'])
 export const PaperDefaultStock = 'modern'
+// Every effect is drawn procedurally (navic-reader-paper-draw.js); `variant` picks the family.
+// Edge-soaked water and scorched soot are not families: the event's `edge` decides those.
+export const PaperBloodFamilies = Object.freeze(['drop', 'spatter', 'drip', 'smear', 'mist', 'pool'])
+export const PaperWaterFamilies = Object.freeze(['bloom', 'ring', 'drops'])
+export const PaperSootFamilies = Object.freeze(['print', 'smudge'])
 
 // Placeholder values until the owner agrees them on the tuning lab; the agreed values arrive as
 // each Bindery folder's params.json and override these field by field.
@@ -19,11 +24,22 @@ export const PaperDefaultParams = Object.freeze({
     austerity: { porosity: 0.8, showThrough: 0, ghost: 0, highlight: { rgb: [110, 110, 110], alpha: { light: 0.3, sepia: 0.32, dark: 0.45 }, blend: 'multiply', shape: 'bar' } },
   },
   effects: {
-    blood: { event: true, eventRate: 1 / 7, strength: 0.55, strengthJitter: 0.3, seeps: true, seepDecay: 0.55, seepPages: 3, blurPx: 0.5, blurStepPx: 2.5, scale: 1, variants: 4, freshPercent: 8 },
-    water: { event: true, eventRate: 1 / 8, strength: 0.4, strengthJitter: 0.3, seeps: true, seepDecay: 0.6, seepPages: 2, blurPx: 0.5, blurStepPx: 3, scale: 1.1, variants: 4, freshPercent: 0 },
-    soot: { event: true, eventRate: 1 / 7, strength: 0.45, strengthJitter: 0.3, seeps: false, seepDecay: 0, seepPages: 0, blurPx: 0.5, blurStepPx: 0, scale: 0.9, variants: 4, freshPercent: 0 },
-    // Wear is a whole-book modifier on the stock's edges and creasing, not an event.
-    wear: { event: false, edgeBoost: 0.35, creaseOpacity: 0.12 },
+    blood: { event: true, eventRate: 1 / 7, strength: 0.55, strengthJitter: 0.3, seeps: true, seepDecay: 0.55, seepPages: 3, blurPx: 0.5, blurStepPx: 2.5, scale: 1, variants: 12, freshPercent: 8,
+      // Owner: much more variation in shapes and sizes. Sizes skew small with the odd big splash;
+      // shapes squash along a random axis; an event can throw smaller satellite splats nearby.
+      scaleMin: 0.3, scaleMax: 2, scaleSkew: 1.8, stretchMin: 0.45, clusterMax: 3 },
+    // Water: tide-lined blooms, broken cup rings and rimmed drops in the margins, or a stain soaked
+    // in from a page border (edgeShare of events) that goes through the next leaves.
+    water: { event: true, eventRate: 1 / 8, strength: 0.55, strengthJitter: 0.3, seeps: true, seepDecay: 0.75, seepPages: 3, blurPx: 0.3, blurStepPx: 1.2, scale: 1, variants: 3, freshPercent: 0,
+      scaleMin: 0.4, scaleMax: 1.8, scaleSkew: 1.4, stretchMin: 0.7, clusterMax: 2,
+      edgeShare: 0.45, edgeDepthMin: 0.08, edgeDepthMax: 0.4, edgeExtentMin: 0.3, edgeExtentMax: 1, tideLinesMax: 3 },
+    // Soot: sooty fingerprints and ash smudges in the margins, or a scorch burnt in from an edge.
+    soot: { event: true, eventRate: 1 / 7, strength: 0.5, strengthJitter: 0.3, seeps: false, seepDecay: 0, seepPages: 0, blurPx: 0.3, blurStepPx: 0, scale: 0.8, variants: 2, freshPercent: 0,
+      scaleMin: 0.4, scaleMax: 1.2, scaleSkew: 1.3, stretchMin: 0.6, clusterMax: 1,
+      edgeShare: 0.35, edgeDepthMin: 0.02, edgeDepthMax: 0.07, edgeExtentMin: 0.08, edgeExtentMax: 0.3, tideLinesMax: 0 },
+    // Wear is a whole-book modifier: real border damage (fray, chips, tears, dog-ears, thumb grime,
+    // creases) decided per page by paperWearForPage, never a vignette.
+    wear: { event: false, edgeBoost: 0.6, creaseOpacity: 0.12, fray: 0.5, chipMax: 3, tearRate: 0.08, dogEarRate: 0.2, thumb: 0.5, creaseRate: 0.15 },
   },
 })
 
@@ -32,6 +48,7 @@ const MarkMinScale = 0.5
 const MarkMinSidePx = 24
 const MarkMinVisibleFraction = 0.03
 const MarkPadPx = 4
+const SatelliteMinSidePx = 10
 const Anchors = Object.freeze(['tl', 'tr', 'bl', 'br', 'top', 'bottom', 'outer'])
 
 export const paperHash = text => {
@@ -61,6 +78,69 @@ export const normalizePaperEffects = values => {
   return out
 }
 
+const clamp01 = value => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0))
+
+// Size factor: uniform 0.75-1.25 unless the effect widens it; scaleSkew > 1 favours small marks.
+const eventScale = (params, u) => {
+  const min = Number(params.scaleMin ?? 0.75)
+  const max = Number(params.scaleMax ?? 1.25)
+  const skew = Math.max(0.1, Number(params.scaleSkew) || 1)
+  return (min + (max - min) * u ** skew) * (Number(params.scale) || 1)
+}
+
+// Smaller splats thrown around the main one: each its own shape, size, turn and direction.
+const eventSatellites = (key, params, variants) => {
+  const max = Math.max(0, Math.floor(Number(params.clusterMax) || 0))
+  const count = Math.floor(unit(key, 'cluster') * (max + 1))
+  const out = []
+  for (let i = 0; i < count; i++) {
+    const k = `${key}|sat${i}`
+    out.push({
+      variant: paperHash(`${k}|variant`) % variants,
+      size: 0.2 + 0.45 * unit(k, 'size'),
+      angle: unit(k, 'angle') * Math.PI * 2,
+      distance: 0.45 + 0.6 * unit(k, 'distance'),
+      rotationDeg: Math.round(unit(k, 'rotation') * 360),
+      mirror: unit(k, 'mirror') < 0.5,
+      stretch: 1 - (1 - clamp01(Number(params.stretchMin ?? 1))) * unit(k, 'stretch'),
+    })
+  }
+  return out
+}
+
+// Edge stain geometry: which border, where along it (0 = spine end, or top for the fore-edge),
+// how much of it and how deep it soaks in (fractions of the page's short side).
+const EdgeSides = Object.freeze(['top', 'bottom', 'outer'])
+const eventEdge = (key, params) => {
+  const extentMin = Number(params.edgeExtentMin ?? 0.2), extentMax = Number(params.edgeExtentMax ?? 0.8)
+  const depthMin = Number(params.edgeDepthMin ?? 0.05), depthMax = Number(params.edgeDepthMax ?? 0.2)
+  const extent = extentMin + (extentMax - extentMin) * unit(key, 'edge-extent')
+  const side = EdgeSides[paperHash(`${key}|edge-side`) % EdgeSides.length]
+  // Liquid and fire favour the outer corners: half the stains are pushed against one.
+  const cornered = unit(key, 'edge-corner') < 0.5
+  const cornerAt = side === 'outer' ? (unit(key, 'edge-end') < 0.5 ? extent / 2 : 1 - extent / 2) : 1 - extent / 2
+  return {
+    side,
+    at: cornered ? cornerAt : extent / 2 + (1 - extent) * unit(key, 'edge-at'),
+    extent,
+    depth: depthMin + (depthMax - depthMin) * unit(key, 'edge-depth'),
+    tideLines: Math.floor(unit(key, 'edge-tides') * (Math.max(0, Math.floor(Number(params.tideLinesMax) || 0)) + 1)),
+  }
+}
+
+// Page-space box of an edge stain (for clipping and tests); `outer` is the fore-edge side.
+const edgeRect = (edge, box, outer) => {
+  const short = Math.min(box.w, box.h)
+  const depth = Math.round(edge.depth * short * 1.35)
+  if (edge.side === 'outer') {
+    const h = Math.round(edge.extent * box.h)
+    return { x: outer === 'left' ? 0 : box.w - depth, y: Math.round(edge.at * box.h - h / 2), w: depth, h }
+  }
+  const w = Math.round(edge.extent * box.w)
+  const centre = outer === 'left' ? box.w - edge.at * box.w : edge.at * box.w
+  return { x: Math.round(centre - w / 2), y: edge.side === 'top' ? 0 : box.h - depth, w, h: depth }
+}
+
 export const paperEventForPage = ({ bookKey = '', pageIndex = 0, effect = '', params = null } = {}) => {
   if (!params || params.event === false) return null
   const rate = Number(params.eventRate)
@@ -75,8 +155,12 @@ export const paperEventForPage = ({ bookKey = '', pageIndex = 0, effect = '', pa
     anchor: Anchors[paperHash(`${key}|anchor`) % Anchors.length],
     rotationDeg: Math.round(unit(key, 'rotation') * 360),
     mirror: unit(key, 'mirror') < 0.5,
-    scale: (0.75 + 0.5 * unit(key, 'scale')) * (Number(params.scale) || 1),
+    scale: eventScale(params, unit(key, 'scale')),
+    // 1 = round; lower squashes the mark along its rotated axis (it never grows past its square).
+    stretch: 1 - (1 - clamp01(Number(params.stretchMin ?? 1))) * unit(key, 'stretch'),
+    satellites: eventSatellites(key, params, variants),
     strength: (Number(params.strength) || 0) * (1 - jitter * unit(key, 'strength')),
+    edge: unit(key, 'edge') < (Number(params.edgeShare) || 0) ? eventEdge(key, params) : null,
     tint: paperHash(`${key}|tint`) % 100 < (Number(params.freshPercent) || 0) ? 'fresh' : 'dried',
     alongJitter: unit(key, 'along'),
   }
@@ -140,6 +224,21 @@ const placeMark = (event, pageBox, textBox) => {
   return null
 }
 
+// A satellite sits around the main mark's centre; it is dropped if it would touch the text block
+// (plus pad) or fall off the page entirely.
+const placeSatellite = (satellite, main, pageBox, textBox) => {
+  const side = Math.floor(main.w * satellite.size)
+  if (side < SatelliteMinSidePx) return null
+  const cx = main.x + main.w / 2 + Math.cos(satellite.angle) * satellite.distance * main.w
+  const cy = main.y + main.h / 2 + Math.sin(satellite.angle) * satellite.distance * main.h
+  const rect = { x: Math.round(cx - side / 2), y: Math.round(cy - side / 2), w: side, h: side }
+  const padded = { x: textBox.x - MarkPadPx, y: textBox.y - MarkPadPx, w: textBox.w + 2 * MarkPadPx, h: textBox.h + 2 * MarkPadPx }
+  if (overlaps(rect, padded) || !overlaps(rect, pageBox)) return null
+  return rect
+}
+
+const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+
 const validBox = box => box && [box.x ?? 0, box.y ?? 0, box.w, box.h].every(Number.isFinite) && box.w > 0 && box.h > 0
 
 export const paperMarksForPage = ({
@@ -150,6 +249,7 @@ export const paperMarksForPage = ({
   stockParams = {},
   pageBox = null,
   textBox = null,
+  outer = 'right',
 } = {}) => {
   if (!validBox(pageBox) || !validBox(textBox)) return []
   const box = { x: 0, y: 0, ...pageBox }
@@ -165,25 +265,110 @@ export const paperMarksForPage = ({
       if (sourcePage < 0) break
       const event = paperEventForPage({ bookKey, pageIndex: sourcePage, effect, params })
       if (!event) continue
-      const rect = placeMark(event, box, textBox)
-      if (!rect) continue
       const strength = event.strength * decay ** k
       if (k > 0 && !(strength > 0.005)) continue
-      marks.push({
-        effect,
-        sourcePage,
-        k,
-        strength,
-        blurPx: (Number(params.blurPx) || 0) + k * (Number(params.blurStepPx) || 0),
-        mirror: k % 2 === 1 ? !event.mirror : event.mirror,
-        rect,
-        variant: event.variant,
-        rotationDeg: event.rotationDeg,
-        tint: event.tint,
+      const blurPx = (Number(params.blurPx) || 0) + k * (Number(params.blurStepPx) || 0)
+      const seed = `${bookKey}|${effect}|${sourcePage}`
+      if (event.edge) {
+        // Soaked in from the border, it goes through the stack in the same place (positions are
+        // relative to spine and fore-edge), so following leaves carry it unmirrored. It may reach
+        // under the text, faintly, as real water damage does.
+        marks.push({
+          // rotation (0/180 by half-turns) and mirror only pick how a full-page overlay is laid down.
+          effect, sourcePage, k, part: 0, strength, blurPx, mirror: event.mirror,
+          rect: edgeRect(event.edge, box, outer), edge: event.edge,
+          variant: event.variant, rotationDeg: event.rotationDeg < 180 ? 0 : 180, stretch: 1, tint: event.tint, seed,
+        })
+        continue
+      }
+      const rect = placeMark(event, box, textBox)
+      if (!rect) continue
+      // Seepage shows the reverse of the stain: odd pages mirror every part of it.
+      const flip = mirror => k % 2 === 1 ? !mirror : mirror
+      const parts = [{ part: 0, rect, variant: event.variant, rotationDeg: event.rotationDeg, mirror: event.mirror, stretch: event.stretch }]
+      event.satellites.forEach((satellite, index) => {
+        const satelliteRect = placeSatellite(satellite, rect, box, textBox)
+        if (satelliteRect) parts.push({ part: index + 1, rect: satelliteRect, ...satellite })
       })
+      for (const part of parts) {
+        marks.push({
+          effect,
+          sourcePage,
+          k,
+          part: part.part,
+          strength,
+          blurPx,
+          mirror: flip(part.mirror),
+          rect: part.rect,
+          variant: part.variant,
+          rotationDeg: part.rotationDeg,
+          stretch: part.stretch,
+          tint: event.tint,
+          seed: `${seed}|${part.part}`,
+        })
+      }
     }
   }
   return marks
+}
+
+// Wear for one page. Damage a real book shares across neighbouring leaves is keyed by book
+// (where the thumb dirties the fore-edge) or by runs of pages (a dog-ear folds 1-3 leaves).
+export const paperWearForPage = ({ bookKey = '', pageIndex = 0, params = null } = {}) => {
+  if (!params || !(pageIndex >= 0)) return null
+  const key = `${bookKey}|wear|${pageIndex}`
+  const chips = []
+  const chipCount = Math.floor(unit(key, 'chips') * (Math.max(0, Math.floor(Number(params.chipMax) || 0)) + 1))
+  for (let i = 0; i < chipCount; i++) {
+    const k = `${key}|chip${i}`
+    chips.push({
+      side: EdgeSides[paperHash(`${k}|side`) % EdgeSides.length],
+      at: unit(k, 'at'),
+      depth: 0.004 + 0.016 * unit(k, 'depth'),
+      width: 0.02 + 0.06 * unit(k, 'width'),
+    })
+  }
+  const tears = []
+  if (unit(key, 'tear') < (Number(params.tearRate) || 0)) {
+    tears.push({
+      side: EdgeSides[paperHash(`${key}|tear-side`) % EdgeSides.length],
+      at: 0.15 + 0.7 * unit(key, 'tear-at'),
+      length: 0.02 + 0.045 * unit(key, 'tear-length'),
+      angleDeg: Math.round((unit(key, 'tear-angle') - 0.5) * 50),
+    })
+  }
+  const RunPages = 5
+  const block = Math.floor(pageIndex / RunPages)
+  const earKey = `${bookKey}|wear|ear${block}`
+  let dogEar = null
+  if (unit(earKey, 'ear') < (Number(params.dogEarRate) || 0)) {
+    const start = block * RunPages + Math.floor(unit(earKey, 'start') * 3)
+    const length = 1 + Math.floor(unit(earKey, 'length') * 3)
+    if (pageIndex >= start && pageIndex < start + length) {
+      dogEar = { corner: unit(earKey, 'corner') < 0.65 ? 'top' : 'bottom', size: 0.04 + 0.07 * unit(earKey, 'size') }
+    }
+  }
+  const creases = []
+  if (unit(key, 'crease') < (Number(params.creaseRate) || 0)) {
+    creases.push({
+      corner: unit(key, 'crease-corner') < 0.5 ? 'top' : 'bottom',
+      at: 0.4 * unit(key, 'crease-at'),
+      length: 0.08 + 0.17 * unit(key, 'crease-length'),
+      curve: (unit(key, 'crease-curve') - 0.5) * 0.6,
+    })
+  }
+  return {
+    seed: paperHash(key),
+    fray: Math.max(0, Number(params.fray) || 0) * 0.012,
+    edge: Math.max(0, Number(params.edgeBoost) || 0),
+    chips,
+    tears,
+    dogEar,
+    thumb: Math.max(0, Number(params.thumb) || 0),
+    thumbAt: 0.5 + 0.3 * unit(`${bookKey}|wear`, 'thumb'),
+    creases,
+    creaseOpacity: Math.max(0, Number(params.creaseOpacity) || 0),
+  }
 }
 
 export const paperHighlightStyle = (stockParams, themeKey = 'light') => {

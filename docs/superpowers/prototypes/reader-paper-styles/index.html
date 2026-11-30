@@ -18,7 +18,7 @@
   #page-strip { display: grid; grid-template-columns: repeat(4, max-content); gap: 14px; }
   .page { position: relative; }
   .page span { position: absolute; left: 6px; bottom: -16px; font-size: 11px; color: #7d8590; }
-  canvas.sheet { box-shadow: 0 2px 10px rgba(0,0,0,.45); display: block; }
+  canvas.sheet { display: block; filter: drop-shadow(0 2px 6px rgba(0,0,0,.55)); }
   #highlight-preview { display: grid; grid-template-columns: repeat(3, max-content); gap: 12px; margin-top: 30px; }
   textarea { width: 100%; height: 160px; background: #111; color: #cfd6df; border: 1px solid #333; font: 11px monospace; }
   .note { color: #8a93a0; font-size: 12px; }
@@ -67,8 +67,12 @@
 </main>
 <script type="module">
 import {
-  PaperDefaultParams, PaperStocks, paperMarksForPage, paperHighlightStyle, paperHash,
+  PaperDefaultParams, PaperStocks, paperMarksForPage, paperHighlightStyle, paperHash, paperWearForPage,
+  PaperBloodFamilies, PaperWaterFamilies, PaperSootFamilies,
 } from '../../../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
+import {
+  drawBloodMark, drawWaterMark, drawSootMark, drawEdgeStain, drawPageWear,
+} from '../../../../composeApp/src/androidMain/assets/reader/navic-reader-paper-draw.js'
 import { generatePolymerTile, drawPolymerSheen } from './polymer.js'
 
 const query = new URLSearchParams(location.search)
@@ -90,10 +94,12 @@ const StockBase = {
   polymer: { rgb: [244, 247, 250], grain: 0, edge: 0, foxing: 0 },
   austerity: { rgb: [196, 196, 190], grain: 0.09, edge: 0.10, foxing: 0 },
 }
-const MarkColors = {
-  blood: { dried: [92, 30, 20], fresh: [150, 22, 22] },
-  water: { dried: [110, 92, 62], fresh: [110, 92, 62] },
-  soot: { dried: [40, 36, 33], fresh: [40, 36, 33] },
+// Recto pages (even index here) have their fore-edge on the right.
+const outerSide = pageIndex => pageIndex % 2 === 0 ? 'right' : 'left'
+const sheetRgb = stock => {
+  const theme = Themes[state.theme]; const base = StockBase[stock]
+  const mixed = (a, b, t) => a.map((v, i) => Math.round(v * (1 - t) + b[i] * t))
+  return state.theme === 'dark' ? mixed(base.rgb, theme.tint, 0.86) : mixed(base.rgb, theme.tint, stock === 'modern' ? 0.4 : 0.15)
 }
 
 // Original sample prose (no third-party text), long enough for eight pages.
@@ -197,79 +203,103 @@ const drawStock = (ctx, stock, pageIndex) => {
       ctx.fillStyle = `rgba(150, 96, 48, ${0.08 + ((h >>> 24) % 10) / 100})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
     }
   }
-  // Edges: rubbed darkening, boosted by wear.
-  const wear = state.effects.has('wear') ? params.effects.wear : null
-  const edge = (base.edge + (wear ? wear.edgeBoost * (stock === 'polymer' ? 0.2 : 1) : 0)) * (dark ? 0.5 : 1)
+  // The stock's own gentle edge toning; wear is real border damage, drawn last by drawWear.
+  const edge = base.edge * (dark ? 0.5 : 1)
   if (edge > 0) {
     const g = ctx.createRadialGradient(PageW / 2, PageH / 2, Math.min(PageW, PageH) * 0.35, PageW / 2, PageH / 2, Math.max(PageW, PageH) * 0.62)
     g.addColorStop(0, 'rgba(70, 40, 15, 0)'); g.addColorStop(1, `rgba(70, 40, 15, ${edge})`)
     ctx.fillStyle = g; ctx.fillRect(0, 0, PageW, PageH)
   }
-  if (wear && stock !== 'polymer') {
-    ctx.save(); ctx.strokeStyle = `rgba(80, 60, 40, ${wear.creaseOpacity * (dark ? 0.5 : 1)})`; ctx.lineWidth = 0.8
-    const h = paperHash(`crease|${pageIndex}`)
-    ctx.beginPath(); ctx.moveTo(0, PageH * (0.3 + (h % 40) / 100)); ctx.lineTo(PageW, PageH * (0.28 + ((h >>> 8) % 44) / 100)); ctx.stroke()
-    ctx.restore()
-  }
 }
 
-// Procedural placeholder marks, replaced by isolated donor marks once processed.
-const markCanvas = (effect, variant, sourcePage, side, tint) => {
+// Photo assets from ?donors= (manifest.json: role overlay|mark per effect folder) win; the
+// procedural marks of navic-reader-paper-draw.js are the fallback while an effect has none.
+const donorAssets = { overlay: {}, mark: {} }
+if (donorsBase) {
+  const base = donorsBase.replace(/\/$/, '')
+  fetch(`${base}/manifest.json`).then(response => response.ok ? response.json() : []).then(entries => {
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      const [kind, effect] = String(entry.folder || '').split('/')
+      if (kind !== 'effects' || !donorAssets[entry.role]) continue
+      ;(donorAssets[entry.role][effect] ||= []).push(`${base}/${entry.folder}/${entry.file}`)
+    }
+    render()
+  }).catch(() => {})
+}
+const donorFor = (role, mark) => {
+  const list = donorAssets[role][mark.effect]
+  return list?.length ? donorImage(list[mark.variant % list.length]) : null
+}
+
+// Full-page overlay, cover-fit, laid down by the event's half-turn and mirror.
+const drawOverlay = (ctx, image, mark) => {
+  const scale = Math.max(PageW / image.naturalWidth, PageH / image.naturalHeight)
+  const w = image.naturalWidth * scale, h = image.naturalHeight * scale
+  ctx.translate(PageW / 2, PageH / 2)
+  if (mark.rotationDeg === 180) ctx.rotate(Math.PI)
+  if (mark.mirror) ctx.scale(-1, 1)
+  ctx.drawImage(image, -w / 2, -h / 2, w, h)
+}
+
+const MarkDrawers = { blood: drawBloodMark, water: drawWaterMark, soot: drawSootMark }
+const markCanvas = mark => {
+  const side = mark.rect.w
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = Math.max(8, Math.round(side * Dpr))
   const ctx = canvas.getContext('2d'); ctx.scale(Dpr, Dpr)
-  const color = MarkColors[effect][tint] || MarkColors[effect].dried
-  let s = paperHash(`mark|${effect}|${variant}|${sourcePage}`) || 1
-  const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 }
-  const c = side / 2
-  if (effect === 'water') {
-    for (let ring = 0; ring < 1 + variant % 2; ring++) {
-      const r = side * (0.28 + rnd() * 0.12), x = c + (rnd() - 0.5) * side * 0.2, y = c + (rnd() - 0.5) * side * 0.2
-      ctx.strokeStyle = `rgba(${color.join(',')}, 0.8)`; ctx.lineWidth = 1.5 + rnd() * 2
-      ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.9 + rnd() * 0.15), rnd() * 3, 0, Math.PI * 2); ctx.stroke()
-      ctx.fillStyle = `rgba(${color.join(',')}, 0.12)`; ctx.fill()
-    }
-  } else if (effect === 'soot') {
-    for (let i = 0; i < 9; i++) {
-      const g = ctx.createRadialGradient(c + (rnd() - .5) * side * .5, c + (rnd() - .5) * side * .5, 0, c, c, side * (0.15 + rnd() * 0.25))
-      g.addColorStop(0, `rgba(${color.join(',')}, 0.35)`); g.addColorStop(1, `rgba(${color.join(',')}, 0)`)
-      ctx.fillStyle = g; ctx.fillRect(0, 0, side, side)
-    }
-  } else {
-    const blobs = 1 + Math.floor(rnd() * 2)
-    for (let b = 0; b < blobs; b++) {
-      const x = c + (rnd() - .5) * side * .3, y = c + (rnd() - .5) * side * .3, r = side * (0.12 + rnd() * 0.1)
-      ctx.fillStyle = `rgba(${color.join(',')}, 0.9)`
-      ctx.beginPath()
-      for (let a = 0; a <= 24; a++) { const t = a / 24 * Math.PI * 2, rr = r * (0.75 + rnd() * 0.45); a ? ctx.lineTo(x + Math.cos(t) * rr, y + Math.sin(t) * rr) : ctx.moveTo(x + rr, y) }
-      ctx.fill()
-      for (let d = 0; d < 14; d++) {
-        const t = rnd() * Math.PI * 2, dist = r * (1.2 + rnd() * 1.6), dr = 0.6 + rnd() * r * 0.18
-        ctx.beginPath(); ctx.arc(x + Math.cos(t) * dist, y + Math.sin(t) * dist, dr, 0, Math.PI * 2); ctx.fill()
-      }
-    }
-  }
+  // Page-down in the mark's own frame, so drips run down the page whatever the rotation.
+  let gravityDeg = 90 - mark.rotationDeg
+  if (mark.mirror) gravityDeg = 180 - gravityDeg
+  MarkDrawers[mark.effect](ctx, { side, seed: mark.seed, variant: mark.variant, tint: mark.tint, gravityDeg })
   return canvas
 }
+
+const edgeCanvas = (mark, pageIndex) => {
+  const canvas = document.createElement('canvas'); canvas.width = Math.round(PageW * Dpr); canvas.height = Math.round(PageH * Dpr)
+  const ctx = canvas.getContext('2d'); ctx.scale(Dpr, Dpr)
+  drawEdgeStain(ctx, mark, { width: PageW, height: PageH, outer: outerSide(pageIndex), dark: state.theme === 'dark' })
+  return canvas
+}
+
+const familyOf = mark => mark.edge ? `${mark.effect === 'soot' ? 'scorch' : 'soak'}:${mark.edge.side}`
+  : ({ blood: PaperBloodFamilies, water: PaperWaterFamilies, soot: PaperSootFamilies }[mark.effect][mark.variant % { blood: PaperBloodFamilies, water: PaperWaterFamilies, soot: PaperSootFamilies }[mark.effect].length])
 
 const drawMarks = (ctx, pageIndex) => {
   const marks = paperMarksForPage({
     bookKey: 'lab', pageIndex, effects: [...state.effects], effectParams: params.effects,
-    stockParams: params.stocks[state.stock], pageBox: { w: PageW, h: PageH }, textBox: TextBox,
+    stockParams: params.stocks[state.stock], pageBox: { w: PageW, h: PageH }, textBox: TextBox, outer: outerSide(pageIndex),
   })
   const dark = state.theme === 'dark'
   for (const mark of marks) {
-    const image = markCanvas(mark.effect, mark.variant, mark.sourcePage, mark.rect.w, mark.tint)
     ctx.save()
-    ctx.globalAlpha = Math.min(1, mark.strength * (dark ? 0.7 : 1))
+    ctx.globalAlpha = Math.min(1, mark.strength * (dark ? 0.7 : 1) * 1.6)
     ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
     if (mark.blurPx > 0) ctx.filter = `blur(${mark.blurPx}px)`
-    ctx.translate(mark.rect.x + mark.rect.w / 2, mark.rect.y + mark.rect.h / 2)
-    ctx.rotate(mark.rotationDeg * Math.PI / 180)
-    ctx.scale(mark.mirror ? -1 : 1, 1)
-    ctx.drawImage(image, -mark.rect.w / 2, -mark.rect.h / 2, mark.rect.w, mark.rect.h)
+    const overlay = mark.edge ? donorFor('overlay', mark) : null
+    const photoMark = mark.edge ? null : donorFor('mark', mark)
+    if (overlay) {
+      if (dark) ctx.globalCompositeOperation = 'source-over'
+      drawOverlay(ctx, overlay, mark)
+    } else if (mark.edge) {
+      // A scorch burns the paper away at its rim: punch that out of the sheet, not just tint it.
+      if (mark.effect === 'soot') ctx.globalCompositeOperation = 'source-over'
+      ctx.drawImage(edgeCanvas(mark, pageIndex), 0, 0, PageW, PageH)
+    } else {
+      ctx.translate(mark.rect.x + mark.rect.w / 2, mark.rect.y + mark.rect.h / 2)
+      ctx.rotate(mark.rotationDeg * Math.PI / 180)
+      ctx.scale(mark.mirror ? -1 : 1, mark.stretch ?? 1)
+      ctx.drawImage(photoMark || markCanvas(mark), -mark.rect.w / 2, -mark.rect.h / 2, mark.rect.w, mark.rect.h)
+    }
     ctx.restore()
   }
   return marks
+}
+
+// Wear goes last: it cuts the sheet's outline (fray, chips, dog-ear) through stock, marks and text.
+const drawWear = (ctx, pageIndex) => {
+  if (!state.effects.has('wear') || state.stock === 'polymer') return
+  const wear = paperWearForPage({ bookKey: 'lab', pageIndex, params: params.effects.wear })
+  drawPageWear(ctx, wear, { width: PageW, height: PageH, outer: outerSide(pageIndex), paperRgb: sheetRgb(state.stock), dark: state.theme === 'dark' })
+  return wear
 }
 
 // Show-through: the physical reverse (next page) mirrored and blurred; polymer ghosts the previous page.
@@ -312,8 +342,10 @@ const render = () => {
     const marks = drawMarks(ctx, pageIndex)
     events += marks.filter(mark => mark.k === 0).length
     drawText(ctx, pageIndex, Themes[state.theme].text)
+    const wear = drawWear(ctx, pageIndex)
     const label = document.createElement('span')
-    label.textContent = `p${pageIndex}  ${marks.map(m => `${m.effect}${m.k ? ` seep${m.k}` : ''}`).join(', ')}`
+    const wearNotes = wear ? [wear.dogEar && 'dog-ear', wear.tears.length && 'tear', wear.creases.length && 'crease'].filter(Boolean) : []
+    label.textContent = `p${pageIndex}  ${[...marks.filter(m => m.part === 0).map(m => `${m.effect} ${familyOf(m)}${m.k ? ` seep${m.k}` : ''}`), ...wearNotes].join(', ')}`
     wrap.append(canvas, label); strip.append(wrap)
   }
   document.getElementById('caption').textContent = `${state.stock} · ${[...state.effects].join(' + ') || 'no effects'} · ${state.theme} · ${events} event(s) in this strip (pages ${state.startPage}–${state.startPage + 7}; add ?start=N to scroll)`
@@ -344,6 +376,12 @@ const Sliders = {
   effect: [
     ['eventRate', 0, 0.5, 0.01], ['strength', 0, 1, 0.05], ['strengthJitter', 0, 1, 0.05],
     ['seepDecay', 0, 1, 0.05], ['seepPages', 0, 4, 1], ['blurStepPx', 0, 6, 0.25], ['scale', 0.4, 2, 0.05], ['freshPercent', 0, 50, 1],
+    ['scaleMin', 0.1, 1.5, 0.05], ['scaleMax', 0.5, 3, 0.05], ['scaleSkew', 0.5, 3, 0.1], ['stretchMin', 0.2, 1, 0.05], ['clusterMax', 0, 6, 1],
+    ['edgeShare', 0, 1, 0.05], ['edgeDepthMax', 0.02, 0.6, 0.01], ['edgeExtentMax', 0.1, 1, 0.05], ['tideLinesMax', 0, 5, 1],
+  ],
+  wear: [
+    ['edgeBoost', 0, 1.5, 0.05], ['fray', 0, 2, 0.05], ['chipMax', 0, 8, 1], ['tearRate', 0, 0.5, 0.01],
+    ['dogEarRate', 0, 1, 0.05], ['thumb', 0, 1.5, 0.05], ['creaseRate', 0, 1, 0.05], ['creaseOpacity', 0, 0.5, 0.01],
   ],
 }
 const slider = (host, label, get, set, min, max, step) => {
@@ -367,8 +405,7 @@ const buildSliders = () => {
     if (effect === 'wear') {
       const w = params.effects.wear
       effectHost.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'wear' }))
-      slider(effectHost, 'edgeBoost', () => w.edgeBoost, v => { w.edgeBoost = v }, 0, 1, 0.05)
-      slider(effectHost, 'creaseOpacity', () => w.creaseOpacity, v => { w.creaseOpacity = v }, 0, 0.5, 0.01)
+      for (const [key, min, max, step] of Sliders.wear) slider(effectHost, key, () => w[key] ?? 0, v => { w[key] = v }, min, max, step)
       continue
     }
     effectHost.append(Object.assign(document.createElement('div'), { className: 'note', textContent: effect }))
