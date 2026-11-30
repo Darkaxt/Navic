@@ -244,19 +244,64 @@ const drawPlan = (ctx, pageIndex) => {
   return notes
 }
 
-// The soot book-block burn: one burn/cut pair for the whole book, on every page, authored as a
-// recto (spine left) and mirrored on a verso. Drawn last: the char covers text and wear, and the
-// cut burns the sheet itself away.
-const drawPlanBurn = (ctx, pageIndex) => {
-  const burn = plan?.effects.find(effect => effect.name === 'soot' && effect.burn && state.effects.has('soot'))?.burn
-  if (!burn) return false
-  const image = planImage(burn.file), cut = planImage(burn.cut)
+// Burned books (plan v3): each leaf (recto 2n + its verso 2n+1) has its own burn from
+// burn.variants, picked by burn.leaves[n % length], optionally flipped vertically. The verso is
+// the horizontal mirror of its own recto. Burn opacity = leaf.intensity x the book-position curve
+// (covers shield the outer leaves); the cut always applies in full.
+const planBurn = () => plan?.effects.find(effect => effect.name === 'soot' && effect.burn && state.effects.has('soot'))?.burn
+const burnCurve = (points, at) => {
+  const sorted = [...points].sort((a, b) => a.at - b.at)
+  if (at <= sorted[0].at) return sorted[0].value
+  for (let i = 1; i < sorted.length; i++) {
+    const a = sorted[i - 1], b = sorted[i]
+    if (at <= b.at) return a.value + (b.value - a.value) * ((at - a.at) / Math.max(1e-6, b.at - a.at))
+  }
+  return sorted[sorted.length - 1].value
+}
+// Draws this page's burn (multiply) and cut (destination-out) into ctx; false while images load.
+const drawLeafBurn = (ctx, burn, pageIndex) => {
+  const leaf = burn.leaves[Math.floor(pageIndex / 2) % burn.leaves.length]
+  const variant = burn.variants[leaf.variant]
+  const image = planImage(variant.file), cut = planImage(variant.cut)
   if (!image) return false
   ctx.save()
   if (!isRecto(pageIndex)) { ctx.translate(PageW, 0); ctx.scale(-1, 1) }
+  if (leaf.flipY) { ctx.translate(0, PageH); ctx.scale(1, -1) }
   ctx.globalCompositeOperation = state.theme === 'dark' ? 'source-over' : 'multiply'
+  ctx.globalAlpha = Math.min(1, leaf.intensity * burnCurve(burn.intensity, pageIndex / planPages))
   ctx.drawImage(image, 0, 0, PageW, PageH)
-  if (cut) { ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(cut, 0, 0, PageW, PageH) }
+  if (cut) { ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(cut, 0, 0, PageW, PageH) }
+  ctx.restore()
+  return true
+}
+// What the burned-away paper reveals: the leaves below on the same side of the spine (later
+// rectos under a recto, earlier versos under a verso), each with its own burn and a little darker
+// per step, then the board. BurnBoard is a plain charred-cloth colour until a board texture exists.
+const BurnDepth = 3
+const BurnBoard = '#2b2019'
+const burnBehind = (burn, pageIndex) => {
+  const canvas = document.createElement('canvas'); canvas.width = Math.round(PageW * Dpr); canvas.height = Math.round(PageH * Dpr)
+  const ctx = canvas.getContext('2d'); ctx.scale(Dpr, Dpr)
+  ctx.fillStyle = BurnBoard; ctx.fillRect(0, 0, PageW, PageH)
+  const step = isRecto(pageIndex) ? 2 : -2
+  for (let k = BurnDepth; k >= 1; k--) {
+    const page = pageIndex + step * k
+    if (page < 0 || page >= planPages) continue
+    const leaf = stockCanvas(page)
+    const leafCtx = leaf.getContext('2d'); leafCtx.setTransform(Dpr, 0, 0, Dpr, 0, 0)
+    drawLeafBurn(leafCtx, burn, page)
+    leafCtx.globalCompositeOperation = 'source-atop'; leafCtx.fillStyle = `rgba(0,0,0,${0.14 * k})`; leafCtx.fillRect(0, 0, PageW, PageH)
+    ctx.drawImage(leaf, 0, 0, PageW, PageH)
+  }
+  return canvas
+}
+// Drawn last on the page: the char covers text and wear, the cut burns the sheet away, and the
+// leaves below fill what was cut (destination-over only paints the cleared pixels).
+const drawPlanBurn = (ctx, pageIndex) => {
+  const burn = planBurn()
+  if (!burn || !drawLeafBurn(ctx, burn, pageIndex)) return false
+  ctx.save(); ctx.globalCompositeOperation = 'destination-over'
+  ctx.drawImage(burnBehind(burn, pageIndex), 0, 0, PageW, PageH)
   ctx.restore()
   return true
 }
