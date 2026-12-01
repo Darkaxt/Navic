@@ -546,8 +546,8 @@ class ReaderRuntimePaperSurfaceTest {
 
 		assertContains(
 			textureOpacity,
-			"'0.28'",
-			message = "The root surface texture is the single full-window paper owner, but it must remain visible enough to show page movement."
+			"'1'",
+			message = "The texture layer carries each page's whole stock paper (divided by the stock colour), so it multiplies at full strength."
 		)
 		assertFalse(
 			textureOpacity.contains("return '0.66'"),
@@ -661,7 +661,7 @@ class ReaderRuntimePaperSurfaceTest {
 		assertContains(surfaceTextureUpdater, "readerRoot.dataset.navicSurfacePaperTextureAsset")
 		assertContains(
 			surfaceLayerUpdater,
-			"readerPaperTextureBackgroundImage(page.variant)",
+			"paintReaderPaperStockArtwork(artwork, {",
 			message = "The moving page texture owner carries current and adjacent page slots, including independent spread pages."
 		)
 		assertContains(indexText, "body > foliate-view")
@@ -678,7 +678,7 @@ class ReaderRuntimePaperSurfaceTest {
 			message = "The static backing belongs behind Foliate so it covers margins/fallback without duplicating the moving paper texture."
 		)
 		assertContains(surfaceLayerUpdater, "readerSurfaceTextureSlotTransform")
-		assertContains(surfaceLayerUpdater, "readerPaperTextureBackgroundPosition(null)")
+		assertContains(surfaceLayerUpdater, "key: page.key || slot.key || ''")
 		assertContains(applySettings, "this.renderSurfacePaperTextureLayers()")
 		assertContains(onLoad, "this.updateReaderPageNumberLayer()")
 		assertContains(
@@ -1183,9 +1183,14 @@ class ReaderRuntimePaperSurfaceTest {
 			surfaceLayerUpdater.contains("height: '100vh'"),
 			"Android WebView resolved 100vh to a zero-height fixed texture layer in the reader."
 		)
-		assertContains(surfaceLayerUpdater, "const paperBase = readerSurfacePaperBaseBackground(")
-		assertContains(surfaceLayerUpdater, "'background-image': paperBase.image === 'none'")
-		assertContains(surfaceLayerUpdater, "readerPaperTextureBackgroundImage(page.variant)")
+		assertContains(surfaceLayerUpdater, "paintReaderPaperStockArtwork(artwork, {")
+		assertContains(surfaceLayerUpdater, "stock: settings?.paperStock")
+		assertContains(surfaceLayerUpdater, "textureUrl: readerAssetUrl(page.variant.asset)")
+		assertContains(surfaceLayerUpdater, "preloadReaderPaperStockTextures(ReaderPaperTextureAssets.map(readerAssetUrl))")
+		assertFalse(
+			surfaceLayerUpdater.contains("readerPaperTextureBackgroundImage(page.variant)"),
+			"The page paper is a painted stock canvas, not the raw donor texture as a CSS background."
+		)
 		assertContains(surfaceLayerUpdater, "opacity: readerSurfacePaperTextureOpacity(settings)")
 		assertContains(surfaceLayerUpdater, "'pointer-events': 'none'")
 	}
@@ -1385,7 +1390,7 @@ class ReaderRuntimePaperSurfaceTest {
 		assertContains(surfaceTextureUpdate, "this.surfaceBorderOverlaySlots = borderOverlaySlots")
 		assertContains(surfaceLayerUpdater, "for (const slot of textureSlots)")
 		assertContains(surfaceLayerUpdater, "readerSurfaceTextureSlotTransform({")
-		assertContains(surfaceLayerUpdater, "readerPaperTextureBackgroundPosition(null)")
+		assertContains(surfaceLayerUpdater, "key: page.key || slot.key || ''")
 		assertContains(surfaceLayerUpdater, "transform: readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection })")
 		assertContains(surfaceLayerUpdater, "transform: readerPaperTextureTransform(page.variant)")
 		assertContains(borderLayerUpdater, "for (const slot of borderOverlaySlots)")

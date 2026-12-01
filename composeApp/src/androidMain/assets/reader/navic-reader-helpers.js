@@ -48,8 +48,12 @@ import {
   readerPortraitBindingHintBoxShadow,
   readerSurfaceBackCoverBackground,
   readerSurfacePageDecorationGeometry,
-  readerSurfacePaperBaseBackground,
 } from './navic-reader-paper-surface.js'
+import {
+  ReaderPaperStockTextureAlpha,
+  paintReaderPaperStockArtwork,
+  preloadReaderPaperStockTextures,
+} from './navic-reader-paper-stock.js'
 import {
   closestElement,
   komikkuNavigationRegions,
@@ -638,7 +642,7 @@ export {
 } from './navic-reader-motion.js'
 
 export const readerSurfacePaperTextureOpacity = settings =>
-  settings?.paperTextureEnabled === false ? '0' : '0.28'
+  settings?.paperTextureEnabled === false ? '0' : '1'
 
 export const readerSurfacePageBorderOverlayOpacity = settings =>
   settings?.pageEdgesEnabled === false ? '0' : '0.58'
@@ -1088,6 +1092,7 @@ export const updateReaderStaticPaperBackingLayer = (layer, textureSlots, setting
 
 export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, scrollOffset = null, flowMode = '', readerDirection = '', decorationGeometry = null) => {
   if (!layer || !Array.isArray(textureSlots) || !textureSlots.some(slot => slot?.variant?.asset)) return
+  preloadReaderPaperStockTextures(ReaderPaperTextureAssets.map(readerAssetUrl))
   const { width, height } = readerViewportSize()
   const widthPx = `${width}px`
   const heightPx = `${height}px`
@@ -1129,7 +1134,6 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
       const pageBounds = decorationGeometry?.pages?.[page.page] || null
       const pageWidth = pageBounds?.width || (page.page === 'full' ? widthPx : '50%')
       const pageLeft = pageBounds?.left || (page.page === 'right' ? '50%' : '0px')
-      const paperBase = readerSurfacePaperBaseBackground(settings, decorationGeometry?.boundedSpread ? 'spread' : 'single')
       const layoutProfile = decorationGeometry?.layoutProfile || null
       setStylesImportant(artwork, {
         position: 'absolute',
@@ -1138,18 +1142,24 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
         left: pageLeft,
         width: pageWidth,
         height: heightPx,
-        'background-image': paperBase.image === 'none'
-          ? readerPaperTextureBackgroundImage(page.variant)
-          : `${paperBase.image}, ${readerPaperTextureBackgroundImage(page.variant)}`,
-        'background-size': paperBase.image === 'none' ? 'cover' : '100% 100%, cover',
-        'background-position': paperBase.image === 'none'
-          ? readerPaperTextureBackgroundPosition(null)
-          : `center center, ${readerPaperTextureBackgroundPosition(null)}`,
-        'background-repeat': paperBase.image === 'none' ? 'no-repeat' : 'no-repeat, no-repeat',
-        'background-color': paperBase.image === 'none' ? 'transparent' : paperBase.color,
+        'background-image': 'none',
+        'background-color': 'transparent',
+        overflow: 'hidden',
         transform: readerPaperTextureTransform(page.variant),
         'transform-origin': 'center',
         'box-shadow': readerPortraitBindingHintBoxShadow(settings, layoutProfile),
+      })
+      // The page's own stock paper (Task 7b): the bundled donor texture slides per page under the
+      // stock's grain, foxing and edge toning; polymer is procedural.
+      paintReaderPaperStockArtwork(artwork, {
+        stock: settings?.paperStock,
+        key: page.key || slot.key || '',
+        width: pageWidth,
+        height,
+        viewportWidth: width,
+        viewportHeight: height,
+        textureUrl: readerAssetUrl(page.variant.asset),
+        textureAlpha: ReaderPaperStockTextureAlpha.bundled,
       })
     }
   }

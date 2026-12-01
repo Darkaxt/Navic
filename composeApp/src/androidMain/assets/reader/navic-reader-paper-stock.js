@@ -1,0 +1,263 @@
+// Per-page stock paper (Task 7b), ported from the tuning lab's drawStock
+// (docs/superpowers/prototypes/reader-paper-styles/index.html): a cover-fit texture whose crop slides
+// per page, grain, foxing, the stock's edge toning, and procedural hexagons on polymer.
+//
+// The page below is already painted in the stock colour, and every paper layer multiplies over the
+// text (the #58 paper/text split relies on that). So the canvas holds the paper divided by the stock
+// colour: multiplied over the stock-coloured page, it gives the lab's paper exactly, except grain
+// brighter than the stock, which multiply cannot add.
+import { PaperDefaultParams, PaperStockBase, normalizePaperStock, paperHash } from './navic-reader-paper-effects.js'
+
+// The donor texture's strength: a plan stock texture (Bindery) as agreed on the lab, the bundled
+// pool more gently, as the lab's modern fallback.
+export const ReaderPaperStockTextureAlpha = Object.freeze({ plan: 0.85, bundled: 0.5 })
+
+const seeded = seed => {
+  let state = paperHash(`polymer|${seed}`) || 1
+  return () => {
+    state ^= state << 13; state >>>= 0
+    state ^= state >>> 17
+    state ^= state << 5; state >>>= 0
+    return state / 4294967296
+  }
+}
+
+const polymerTiles = new Map()
+const polymerTile = (cellPx, contrast, seed) => {
+  const key = `${cellPx}|${contrast}|${seed}`
+  if (polymerTiles.has(key)) return polymerTiles.get(key)
+  const size = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')
+  const random = seeded(seed)
+  ctx.fillStyle = `rgb(${PaperStockBase.polymer.rgb.join(',')})`
+  ctx.fillRect(0, 0, size, size)
+  // Flat-top hexagons with jittered vertices and a stroke that thins with the cell.
+  const r = Math.max(1.5, cellPx), w = r * 1.5, h = Math.sqrt(3) * r
+  ctx.lineWidth = Math.min(1, Math.max(0.35, r / 7))
+  for (let col = -1; col * w < size + w; col++) {
+    for (let row = -1; row * h < size + h; row++) {
+      const cx = col * w, cy = row * h + (col % 2 ? h / 2 : 0)
+      const shade = 120 + Math.round(random() * 40)
+      ctx.strokeStyle = `rgba(${shade}, ${shade + 8}, ${shade + 16}, ${contrast * (0.7 + random() * 0.6)})`
+      ctx.beginPath()
+      for (let i = 0; i < 6; i++) {
+        const angle = Math.PI / 3 * i, jitter = r * 0.06 * (random() - 0.5)
+        const x = cx + (r + jitter) * Math.cos(angle), y = cy + (r + jitter) * Math.sin(angle)
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+      }
+      ctx.closePath()
+      ctx.stroke()
+    }
+  }
+  // Rare hairline scratches.
+  for (let i = 0; i < 2; i++) {
+    const x = random() * size, y = random() * size, length = size * (0.08 + random() * 0.2), angle = random() * Math.PI
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.35 + random() * 0.3})`
+    ctx.lineWidth = 0.6
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length); ctx.stroke()
+  }
+  polymerTiles.set(key, canvas)
+  return canvas
+}
+
+const drawPolymerSheen = (ctx, width, height, strength = 0.35) => {
+  const band = Math.max(3, Math.round(Math.min(width, height) * 0.012))
+  const gradient = ctx.createLinearGradient(0, 0, width, height)
+  gradient.addColorStop(0, `rgba(120, 200, 255, ${strength})`)
+  gradient.addColorStop(0.35, `rgba(200, 140, 255, ${strength * 0.8})`)
+  gradient.addColorStop(0.7, `rgba(120, 255, 210, ${strength * 0.8})`)
+  gradient.addColorStop(1, `rgba(255, 210, 140, ${strength})`)
+  ctx.save()
+  ctx.strokeStyle = gradient
+  ctx.lineWidth = band
+  ctx.strokeRect(band / 2, band / 2, width - band, height - band)
+  ctx.restore()
+}
+
+// The texture covers the page at its own aspect; the crop window slides with the page key.
+const drawCover = (ctx, image, width, height, key) => {
+  const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
+  if (!(iw > 0) || !(ih > 0)) return
+  const scale = Math.max(width / iw, height / ih), w = iw * scale, h = ih * scale
+  const h32 = paperHash(`cover|${key}`)
+  ctx.drawImage(image, -(w - width) * ((h32 % 1000) / 1000), -(h - height) * (((h32 >>> 10) % 1000) / 1000), w, h)
+}
+
+/**
+ * Paints one page's stock paper, divided by the stock colour, into `canvas` (sized by the caller in
+ * device pixels; `width`/`height` are CSS pixels). `texture` is a loaded image or null.
+ */
+export const drawReaderPaperStock = (canvas, { stock, key, width, height, texture = null, textureAlpha = ReaderPaperStockTextureAlpha.bundled }) => {
+  const name = normalizePaperStock(stock)
+  const base = PaperStockBase[name]
+  const ctx = canvas.getContext('2d')
+  const sx = canvas.width / width, sy = canvas.height / height
+  ctx.setTransform(sx, 0, 0, sy, 0, 0)
+  ctx.globalAlpha = 1
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.fillStyle = `rgb(${base.rgb.join(',')})`
+  ctx.fillRect(0, 0, width, height)
+  if (name === 'polymer') {
+    const params = PaperDefaultParams.stocks.polymer
+    ctx.fillStyle = ctx.createPattern(polymerTile(params.hexCellPx, params.hexContrast, paperHash(key) % 3), 'repeat')
+    ctx.fillRect(0, 0, width, height)
+    drawPolymerSheen(ctx, width, height, 0.35)
+  } else if (texture) {
+    ctx.save(); ctx.globalAlpha = textureAlpha; ctx.globalCompositeOperation = 'multiply'
+    drawCover(ctx, texture, width, height, key)
+    ctx.restore()
+  }
+  // Foxing freckles (rag/pulp age marks), fixed per page.
+  for (let i = 0, count = Math.round(base.foxing * 14); i < count; i++) {
+    const h = paperHash(`fox|${key}|${i}`)
+    const x = (h % 1000) / 1000 * width, y = ((h >>> 10) % 1000) / 1000 * height, r = 1 + (h >>> 20) % 4
+    ctx.fillStyle = `rgba(150, 96, 48, ${0.08 + ((h >>> 24) % 10) / 100})`
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+  }
+  // The stock's gentle edge toning (wear is the plan's border damage, drawn with the effects).
+  if (base.edge > 0) {
+    const g = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.62)
+    g.addColorStop(0, 'rgba(70, 40, 15, 0)')
+    g.addColorStop(1, `rgba(70, 40, 15, ${base.edge})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, width, height)
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  // Grain, then the division by the stock colour, in one pass.
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const data = image.data
+  const amount = name === 'polymer' ? 0 : base.grain
+  const [br, bg, bb] = base.rgb
+  let s = paperHash(`grain|${name}|${key}`) || 1
+  for (let i = 0; i < data.length; i += 4) {
+    let n = 0
+    if (amount > 0) {
+      s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0
+      n = ((s / 4294967296) - 0.5) * 255 * amount
+    }
+    data[i] = (data[i] + n) * 255 / br
+    data[i + 1] = (data[i + 1] + n) * 255 / bg
+    data[i + 2] = (data[i + 2] + n * 0.9) * 255 / bb
+    data[i + 3] = 255
+  }
+  ctx.putImageData(image, 0, 0)
+  return canvas
+}
+
+// Donor textures, decoded once per URL. `waiters` repaint pages that were drawn before the decode.
+const stockTextures = new Map()
+const stockTexture = url => {
+  if (!url) return null
+  let entry = stockTextures.get(url)
+  if (!entry) {
+    const image = new Image()
+    entry = { image, state: 'pending', waiters: new Set() }
+    stockTextures.set(url, entry)
+    const settle = state => () => {
+      entry.state = state
+      const waiters = Array.from(entry.waiters)
+      entry.waiters.clear()
+      for (const waiter of waiters) waiter()
+    }
+    image.onload = settle('ready')
+    image.onerror = settle('failed')
+    image.decoding = 'async'
+    image.src = url
+  }
+  return entry
+}
+
+/** Starts decoding the given texture URLs so the first pages rarely paint without their texture. */
+export const preloadReaderPaperStockTextures = urls => {
+  for (const url of urls || []) stockTexture(url)
+}
+
+// Painted pages, most recent last. A page that comes back (the leaf turned back, the moving layer
+// showing the same page) reuses its pixels instead of repainting.
+const ReaderPaperStockCanvasCacheSize = 8
+const stockCanvases = new Map()
+const rememberStockCanvas = (signature, canvas) => {
+  stockCanvases.delete(signature)
+  stockCanvases.set(signature, canvas)
+  for (const [key, cached] of stockCanvases) {
+    if (stockCanvases.size <= ReaderPaperStockCanvasCacheSize) break
+    if (!cached.isConnected) stockCanvases.delete(key)
+  }
+}
+
+const ReaderPaperStockCanvasAttribute = 'data-navic-paper-stock-canvas'
+
+const placeStockCanvas = (artwork, canvas) => {
+  canvas.setAttribute(ReaderPaperStockCanvasAttribute, 'true')
+  canvas.setAttribute('aria-hidden', 'true')
+  for (const [name, value] of Object.entries({
+    position: 'absolute', left: '0px', top: '0px', width: '100%', height: '100%', display: 'block', 'pointer-events': 'none',
+  })) canvas.style.setProperty(name, value, 'important')
+  const current = artwork.querySelector?.(`[${ReaderPaperStockCanvasAttribute}]`)
+  if (current === canvas) return
+  if (current) current.replaceWith(canvas)
+  else artwork.append(canvas)
+}
+
+const readerCssLength = (value, total) => {
+  const text = String(value ?? '').trim()
+  const number = Number.parseFloat(text)
+  if (!Number.isFinite(number)) return total
+  return text.endsWith('%') ? total * number / 100 : number
+}
+
+/**
+ * Puts one page's stock paper into `artwork` as a canvas the page's CSS size (`width`/`height` may
+ * be CSS lengths relative to the viewport). The canvas carries its signature and paint state, so the
+ * paper split fingerprint (#58) changes when the paper does.
+ */
+export const paintReaderPaperStockArtwork = (artwork, {
+  stock, key, width, height, viewportWidth, viewportHeight, textureUrl = '', textureAlpha = ReaderPaperStockTextureAlpha.bundled,
+}) => {
+  if (!artwork) return null
+  const w = Math.max(1, Math.round(readerCssLength(width, viewportWidth)))
+  const h = Math.max(1, Math.round(readerCssLength(height, viewportHeight)))
+  const name = normalizePaperStock(stock)
+  const url = name === 'polymer' ? '' : textureUrl
+  const signature = `${name}|${key}|${w}x${h}|${url}|${textureAlpha}`
+  const existing = artwork.querySelector?.(`[${ReaderPaperStockCanvasAttribute}]`)
+  if (existing?.dataset.navicPaperStockKey === signature) return existing
+  let canvas = stockCanvases.get(signature)
+  if (canvas) {
+    if (canvas.isConnected) {
+      const copy = document.createElement('canvas')
+      copy.width = canvas.width
+      copy.height = canvas.height
+      copy.getContext('2d').drawImage(canvas, 0, 0)
+      copy.dataset.navicPaperStockKey = signature
+      copy.dataset.navicPaperStockState = canvas.dataset.navicPaperStockState
+      canvas = copy
+    } else {
+      rememberStockCanvas(signature, canvas)
+    }
+    placeStockCanvas(artwork, canvas)
+    return canvas
+  }
+  canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  canvas.dataset.navicPaperStockKey = signature
+  const texture = stockTexture(url)
+  const paint = () => {
+    if (canvas.dataset.navicPaperStockKey !== signature) return
+    const ready = !texture || texture.state !== 'pending'
+    drawReaderPaperStock(canvas, {
+      stock: name, key, width: w, height: h,
+      texture: texture?.state === 'ready' ? texture.image : null,
+      textureAlpha,
+    })
+    canvas.dataset.navicPaperStockState = ready ? 'ready' : 'pending'
+    if (ready) rememberStockCanvas(signature, canvas)
+  }
+  paint()
+  if (texture?.state === 'pending') texture.waiters.add(paint)
+  placeStockCanvas(artwork, canvas)
+  return canvas
+}
