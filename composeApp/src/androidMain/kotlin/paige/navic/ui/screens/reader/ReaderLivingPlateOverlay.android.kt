@@ -67,8 +67,87 @@ internal data class ReaderLivingPlateTarget(
 	/** The warp loop's reveal map (part of what makes a plate playable; the ink colouring ignores it). */
 	val revealPath: String?,
 	/** A Magic-level video-model loop (#79): its first frame is its poster, reached by a slow dissolve. */
-	val advanced: Boolean = false
+	val advanced: Boolean = false,
+	/** The page's paper stock colour and ink density, for printing the plate into it (Task 7c). */
+	val paperRgb: Int = Color.WHITE,
+	val paperInk: Float = 1f
 )
+
+/** The picture's ground share and darkest printable ground, as navic-reader-print-media.js. */
+internal const val LivingPlateGroundShare = 0.02f
+internal const val LivingPlateGroundMin = 0.75f
+
+private fun livingPlateLuminance(r: Float, g: Float, b: Float) = 0.299f * r + 0.587f * g + 0.114f * b
+
+/**
+ * The plate's ground from ARGB pixels: the mean colour (0..1 per channel) of the brightest
+ * [LivingPlateGroundShare] of opaque pixels, or white when darker than [LivingPlateGroundMin].
+ * Same rule as readerPlateGround in navic-reader-print-media.js.
+ */
+internal fun livingPlateGround(pixels: IntArray): FloatArray {
+	val hist = IntArray(256)
+	var n = 0
+	for (p in pixels) {
+		if ((p ushr 24) < 128) continue
+		hist[Math.round(livingPlateLuminance(((p shr 16) and 255).toFloat(), ((p shr 8) and 255).toFloat(), (p and 255).toFloat()))]++
+		n++
+	}
+	if (n == 0) return floatArrayOf(1f, 1f, 1f)
+	var cut = 255
+	var seen = 0
+	while (cut > 0 && seen + hist[cut] < n * LivingPlateGroundShare) seen += hist[cut--]
+	val sum = DoubleArray(3)
+	var count = 0
+	for (p in pixels) {
+		if ((p ushr 24) < 128) continue
+		val r = ((p shr 16) and 255).toFloat()
+		val g = ((p shr 8) and 255).toFloat()
+		val b = (p and 255).toFloat()
+		if (livingPlateLuminance(r, g, b) < cut - 0.5f) continue
+		sum[0] += r.toDouble(); sum[1] += g.toDouble(); sum[2] += b.toDouble()
+		count++
+	}
+	val ground = FloatArray(3) { (sum[it] / count / 255.0).toFloat() }
+	return if (livingPlateLuminance(ground[0], ground[1], ground[2]) >= LivingPlateGroundMin) ground else floatArrayOf(1f, 1f, 1f)
+}
+
+/**
+ * The print as one colour matrix (Android ColorMatrix layout, offsets in 0..255): per channel,
+ * level by the ground, lay the ink veil (white at 1 - ink), then take the stock colour. The native
+ * overlay sits above the WebView's paper layer, so unlike the page's filter the stock colour is part
+ * of it. One matrix clamps only at the end: the few pixels brighter than the ground print a shade
+ * lighter than the bare stock.
+ */
+internal fun livingPlatePrintMatrix(ground: FloatArray, paperRgb: IntArray, ink: Float): FloatArray {
+	val matrix = FloatArray(20)
+	for (c in 0 until 3) {
+		val stock = paperRgb[c].toFloat()
+		matrix[c * 5 + c] = ink * stock / 255f / ground[c].coerceAtLeast(1f / 255f)
+		matrix[c * 5 + 4] = (1f - ink) * stock
+	}
+	matrix[18] = 1f
+	return matrix
+}
+
+/** The plate's print, measured once on its static image and used for every loop frame (no flicker). */
+private fun livingPlatePrintPaint(image: Bitmap?, target: ReaderLivingPlateTarget): Paint? {
+	if (image == null || target.paperInk >= 1f && target.paperRgb == Color.WHITE) return null
+	val ground = runCatching {
+		val scale = minOf(1f, 256f / maxOf(image.width, image.height))
+		val sample = Bitmap.createScaledBitmap(
+			image,
+			(image.width * scale).toInt().coerceAtLeast(1),
+			(image.height * scale).toInt().coerceAtLeast(1),
+			true
+		)
+		val pixels = IntArray(sample.width * sample.height)
+		sample.getPixels(pixels, 0, sample.width, 0, 0, sample.width, sample.height)
+		if (sample !== image) sample.recycle()
+		livingPlateGround(pixels)
+	}.getOrElse { floatArrayOf(1f, 1f, 1f) }
+	val rgb = intArrayOf(Color.red(target.paperRgb), Color.green(target.paperRgb), Color.blue(target.paperRgb))
+	return Paint().apply { colorFilter = ColorMatrixColorFilter(livingPlatePrintMatrix(ground, rgb, target.paperInk)) }
+}
 
 /**
  * Living plates (Darkaxt/Navic#77): a native layer drawn over the settled WebView page, below the
@@ -99,7 +178,7 @@ internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context)
 
 	/** Shows exactly these plates; the same set already showing keeps playing. */
 	fun show(targets: List<ReaderLivingPlateTarget>) {
-		val key = targets.joinToString("|") { "${it.sceneId}@${it.bounds.flattenToString()}:${it.loopPath}" }
+		val key = targets.joinToString("|") { "${it.sceneId}@${it.bounds.flattenToString()}:${it.loopPath}:${it.paperRgb}/${it.paperInk}" }
 		if (targets.isEmpty()) {
 			clear()
 			return
@@ -239,15 +318,18 @@ private class LivingPlateView(
 	private var restoredLoop = false
 	private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
 	private var edgeShaders: Pair<Shader, Shader>? = null
+	/** Prints the whole plate (grey, ink, loop frames) into the page's paper: its layer's colour filter. */
+	private val printPaint: Paint?
 
 	init {
 		setWillNotDraw(false)
-		setLayerType(LAYER_TYPE_HARDWARE, null)
 		textureView.isOpaque = false
 		textureView.surfaceTextureListener = this
 		addView(textureView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 		addView(revealView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 		revealView.load(target)
+		printPaint = livingPlatePrintPaint(revealView.colourImage, target)
+		setLayerType(LAYER_TYPE_HARDWARE, printPaint)
 		// The ink is generated off the main thread; the plate stays grey until it is ready.
 		val mw = (target.bounds.width() / LivingPlateInkMaskScale).coerceAtLeast(1)
 		val mh = (target.bounds.height() / LivingPlateInkMaskScale).coerceAtLeast(1)
@@ -459,7 +541,8 @@ private class LivingPlateView(
 		val w = target.bounds.width().toFloat()
 		val h = target.bounds.height().toFloat()
 		if (w <= 0f || h <= 0f) return false
-		val save = canvas.saveLayer(0f, 0f, w, h, null)
+		// Recorded as shown: printed into the paper like the plate's own layer.
+		val save = canvas.saveLayer(0f, 0f, w, h, printPaint)
 		val frameAlpha = textureView.alpha
 		if (frameAlpha > 0f && textureView.isAvailable) {
 			// Half resolution: the curl samples it at half the page raster's resolution anyway.

@@ -7,6 +7,7 @@ import {
   readerPaperStockKey,
   readerPaperPalette,
 } from './navic-reader-settings.js'
+import { printReaderDocumentMedia } from './navic-reader-print-media.js'
 import {
   applyReaderParagraphSpacing,
   isThemeBackgroundMediaElement,
@@ -632,6 +633,7 @@ export const applyReaderContentDocumentRenderProfile = (doc, settings = {}, sect
   normalizeReaderLineFragmentParagraphs(doc, settings)
   applyReaderParagraphSpacing(doc, settings)
   root.dataset.navicReaderPaperStock = readerPaperStockKey(settings.paperStock)
+  printReaderDocumentMedia(doc, settings.paperStock)
   delete root.dataset.navicPaperTextureKey
   delete root.dataset.navicPaperTextureAsset
   let themeStyle = doc.getElementById(ReaderDocumentThemeStyleId)

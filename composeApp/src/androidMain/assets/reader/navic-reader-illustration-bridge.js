@@ -1,4 +1,5 @@
 import { closeReaderDocumentFigures, toggleReaderDocumentFigure } from './navic-reader-render-profile.js'
+import { PaperStockBase, normalizePaperStock } from './navic-reader-paper-effects.js'
 
 // Native bridge for illustrations in the loaded section documents: living plates (#77) and
 // document figures (#82). Coordinates are CSS px of the WebView viewport.
@@ -26,6 +27,8 @@ export const readerLivingPlateRectsJson = runtime => {
       const frame = doc?.defaultView?.frameElement
       if (!doc?.body || !frame?.isConnected) continue
       const frameRect = frame.getBoundingClientRect()
+      // The native overlay prints each plate into this document's paper stock (Task 7c).
+      const paper = PaperStockBase[normalizePaperStock(doc.documentElement?.dataset?.navicReaderPaperStock)]
       const scaleX = frame.offsetWidth > 0 ? frameRect.width / frame.offsetWidth : 1
       const scaleY = frame.offsetHeight > 0 ? frameRect.height / frame.offsetHeight : 1
       for (const image of doc.body.querySelectorAll('img[data-navic-illustration-image]')) {
@@ -50,6 +53,8 @@ export const readerLivingPlateRectsJson = runtime => {
           loopSha256,
           revealSha256: image.dataset.navicLivingReveal || '',
           advancedLoopSha256,
+          paperRgb: [...paper.rgb],
+          paperInk: paper.ink,
           left,
           top,
           width,

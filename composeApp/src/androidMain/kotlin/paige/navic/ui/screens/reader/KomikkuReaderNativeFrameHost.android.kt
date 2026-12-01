@@ -2170,7 +2170,15 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 				top + (plate.optDouble("height") * dpr).roundToInt()
 			)
 			if (bounds.width() < 8 || bounds.height() < 8) return@mapNotNull null
-			ReaderLivingPlateTarget(plate.optString("sceneId"), bounds, image, loop, reveal, advanced = advancedLoop != null)
+			val paperRgb = plate.optJSONArray("paperRgb")?.takeIf { it.length() == 3 }
+				?.let { rgb -> android.graphics.Color.rgb(rgb.optInt(0, 255), rgb.optInt(1, 255), rgb.optInt(2, 255)) }
+				?: android.graphics.Color.WHITE
+			ReaderLivingPlateTarget(
+				plate.optString("sceneId"), bounds, image, loop, reveal,
+				advanced = advancedLoop != null,
+				paperRgb = paperRgb,
+				paperInk = plate.optDouble("paperInk", 1.0).toFloat().coerceIn(0f, 1f)
+			)
 		}
 	}.getOrElse { error ->
 		Logger.w(KomikkuReaderNativeFrameHostTag, "living-plates probe unreadable", error)
