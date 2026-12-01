@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   readerPlateGround,
   readerPrintPixels,
+  printReaderDocumentMedia,
+  readerDocumentPrintsSettled,
 } from '../../composeApp/src/androidMain/assets/reader/navic-reader-print-media.js'
 import { PaperStockBase } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
 
@@ -63,4 +65,29 @@ test('halfTransparentPixelsKeepTheirCoverage', () => {
   const shown = over(data, base.rgb)
   const expected = base.rgb[0] * (1 - 128 / 255 * base.ink)
   assert.ok(Math.abs(shown[0] - expected) <= 1.5)
+})
+
+test('aRasterWaitsForPrintsUntilEachPictureGivesUp', async () => {
+  const listeners = {}
+  const image = {
+    complete: false,
+    naturalWidth: 0,
+    attributes: {},
+    getAttribute(name) { return this.attributes[name] ?? null },
+    setAttribute(name, value) { this.attributes[name] = String(value) },
+    hasAttribute(name) { return name in this.attributes },
+    removeAttribute(name) { delete this.attributes[name] },
+    addEventListener(type, listener) { listeners[type] = listener },
+  }
+  const doc = { body: {}, querySelectorAll: () => [image] }
+  image.ownerDocument = doc
+  assert.equal(printReaderDocumentMedia(doc, 'pulp'), 1)
+  let settled = false
+  const wait = readerDocumentPrintsSettled(doc).then(() => { settled = true })
+  await Promise.resolve()
+  assert.equal(settled, false, 'a picture still loading keeps the raster waiting')
+  listeners.error()
+  await wait
+  assert.equal(settled, true)
+  assert.equal((await readerDocumentPrintsSettled(doc)).length, 0)
 })

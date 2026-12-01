@@ -43,6 +43,7 @@ import {
 } from '../navic-reader-settings.js'
 import { throwIfOperationAborted } from './bounded-operation-runtime.js'
 import { requiredString } from './synthetic-raster-foliate-session.js'
+import { readerDocumentPrintsSettled } from '../navic-reader-print-media.js'
 
 const MaximumExactCommitAttempts = 12
 const MaximumStableObservationFrames = 90
@@ -51,17 +52,20 @@ const MaximumContentImageWaitMillis = 4000
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
 // A chapter that opens with an illustration relayouts as its images load and decode, which
-// invalidates a commit made in the meantime (#70). Retries wait for those images to settle.
+// invalidates a commit made in the meantime (#70). Retries wait for those images to settle, and
+// for their paper prints (Task 7c) to show, so a page raster never holds an unprinted picture.
 const waitForContentImages = async view => {
   const images = []
   const fonts = []
+  const prints = []
   for (const content of view?.renderer?.getContents?.() || []) {
     const doc = content?.doc
     if (!doc) continue
     images.push(...doc.querySelectorAll('img, image'))
     if (doc.fonts?.ready) fonts.push(doc.fonts.ready.catch(() => {}))
+    prints.push(readerDocumentPrintsSettled(doc))
   }
-  const pending = fonts.concat(images.map(image => {
+  const pending = fonts.concat(prints, images.map(image => {
     if (typeof image.decode === 'function' && image.complete !== false) {
       return image.decode().catch(() => {})
     }
@@ -76,6 +80,20 @@ const waitForContentImages = async view => {
     Promise.all(pending),
     new Promise(resolve => setTimeout(resolve, MaximumContentImageWaitMillis)),
   ])
+}
+
+// True when it had to wait for pictures still printing into the paper (Task 7c).
+const waitForContentPrints = async view => {
+  const docs = (view?.renderer?.getContents?.() || []).map(content => content?.doc).filter(Boolean)
+  let waited = false
+  const prints = docs.map(doc => readerDocumentPrintsSettled(doc).then(results => {
+    if (results.length > 0) waited = true
+  }))
+  await Promise.race([
+    Promise.all(prints),
+    new Promise(resolve => setTimeout(resolve, MaximumContentImageWaitMillis)),
+  ])
+  return waited
 }
 
 // #70 diagnostics: the laid-out geometry of a renderer's current section, for comparing the
@@ -503,6 +521,10 @@ export class ProductionRasterFoliateSessionCore {
           throwIfOperationAborted(signal)
         }
         await waitForContentImages(this.view)
+        await nextFrame()
+        throwIfOperationAborted(signal)
+      } else if (await waitForContentPrints(this.view)) {
+        // A settled chapter can still be printing its pictures from when it loaded.
         await nextFrame()
         throwIfOperationAborted(signal)
       }

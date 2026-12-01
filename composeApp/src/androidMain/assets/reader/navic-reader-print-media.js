@@ -69,6 +69,25 @@ export const readerPrintPixels = (data, ground, stock) => {
 const PrintSourceAttribute = 'data-navic-print-source'
 const PrintStockAttribute = 'data-navic-print-stock'
 const PrintedUrls = new WeakMap()
+// Prints still running per document, so a page raster can wait for them instead of capturing
+// the unprinted picture.
+const PendingPrints = new WeakMap()
+
+const trackPrint = doc => {
+  let finish
+  const done = new Promise(resolve => { finish = resolve })
+  let pending = PendingPrints.get(doc)
+  if (!pending) PendingPrints.set(doc, pending = new Set())
+  pending.add(done)
+  return () => {
+    pending.delete(done)
+    finish()
+  }
+}
+
+/** Resolves once every picture print started in the document has shown (or given up). */
+export const readerDocumentPrintsSettled = doc =>
+  Promise.all(Array.from(PendingPrints.get(doc) || []))
 
 // Displayed size in device pixels, never above the picture's own size or the screen.
 const printSize = image => {
@@ -81,7 +100,7 @@ const printSize = image => {
   return [Math.max(1, Math.round(image.naturalWidth * scale)), Math.max(1, Math.round(image.naturalHeight * scale))]
 }
 
-const printImage = (image, source, stock) => {
+const printImage = (image, source, stock, finish) => {
   const doc = image.ownerDocument
   const [width, height] = printSize(image)
   const canvas = doc.createElement('canvas')
@@ -96,16 +115,25 @@ const printImage = (image, source, stock) => {
     context.putImageData(pixels, 0, 0)
   } catch {
     // A picture the page may not read (another origin) stays as it is.
+    finish()
     return
   }
   canvas.toBlob(blob => {
-    if (!blob || image.getAttribute(PrintStockAttribute) !== stock) return
+    if (!blob || image.getAttribute(PrintStockAttribute) !== stock) {
+      finish()
+      return
+    }
     const url = URL.createObjectURL(blob)
     const previous = PrintedUrls.get(image)
     PrintedUrls.set(image, url)
     // The old picture stays on screen until the printed one has decoded.
+    const shown = () => {
+      if (previous) URL.revokeObjectURL(previous)
+      finish()
+    }
+    image.addEventListener('load', shown, { once: true })
+    image.addEventListener('error', finish, { once: true })
     image.src = url
-    if (previous) image.addEventListener('load', () => URL.revokeObjectURL(previous), { once: true })
   }, 'image/png')
 }
 
@@ -120,24 +148,33 @@ export const printReaderDocumentMedia = (doc, stock) => {
   for (const image of images) {
     if (image.getAttribute(PrintStockAttribute) === key) continue
     image.setAttribute(PrintStockAttribute, key)
+    const finish = trackPrint(doc)
     const original = image.getAttribute(PrintSourceAttribute)
     if (original) {
       const source = new (doc.defaultView.Image)()
       source.onload = () => {
-        if (image.getAttribute(PrintStockAttribute) === key) printImage(image, source, key)
+        if (image.getAttribute(PrintStockAttribute) === key) printImage(image, source, key, finish)
+        else finish()
       }
+      source.onerror = finish
       source.src = original
       continue
     }
     const start = () => {
-      if (image.getAttribute(PrintStockAttribute) !== key || image.hasAttribute(PrintSourceAttribute)) return
-      if (!(image.naturalWidth > 0)) return
+      if (image.getAttribute(PrintStockAttribute) !== key || image.hasAttribute(PrintSourceAttribute) ||
+        !(image.naturalWidth > 0)) {
+        finish()
+        return
+      }
       image.setAttribute(PrintSourceAttribute, image.currentSrc || image.src)
       image.removeAttribute('srcset')
-      printImage(image, image, key)
+      printImage(image, image, key, finish)
     }
-    if (image.complete && image.naturalWidth > 0) start()
-    else image.addEventListener('load', start, { once: true })
+    if (image.complete) start()
+    else {
+      image.addEventListener('load', start, { once: true })
+      image.addEventListener('error', finish, { once: true })
+    }
   }
   return images.length
 }
