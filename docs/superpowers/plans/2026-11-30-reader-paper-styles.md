@@ -116,7 +116,20 @@ These replace the matching task text below.
   - Polymer hexagons default to `hexCellPx = 2.8` (move it into `navic-reader-paper-effects.js`).
   - Illustrations are printed into the paper, one layer for every media type (static plates, living loops, #19 figures): `printed = paper x (1 - ink x (1 - media))`, with per-stock `ink` (vellum 0.9, rag 0.9, pulp 0.84, modern 0.95, polymer 0.97, austerity 0.82), then the page's effects on top. Implementation: a white veil at alpha `1 - ink` over the media, then the paper and effects layer with MULTIPLY.
     - Readability (owner QA, lab `printPlate`): first level the media's ground to the page: divide each channel by the mean of its brightest 2% of pixels, skipping media whose ground luminance is below 0.75 (dark plates). Then, under the media's detail, replace the paper's grain with its local tone (the page blurred 3 px), masked by a smoothstep of levelled luminance from 0.97 (bare paper) to 0.6 (fully covered). Stains, toning and burn stay; fibres and speckle go. For living loops, compute the ground once per clip (poster or first frame), never per frame.
-  - Owner requirement: drop the reader's Sepia/Light/Dark themes ("doesn't fit the new paper themed logic"); the paper stock is the look. Migration: map the stored theme to a stock default and drop the setting, keeping each book's typography.
+  - Owner requirement: drop every reader theme. The reader had six (light, sepia, aged-paper, dusk, dark, black). The owner (2026-12-01): "All that logic is replaced by the new paper/effect combination. If we need a night switch... it should likely touch only the screen brigtness". The stock is the only look and there is no night mode. The stored theme is ignored and dropped; typography is unchanged.
+- **Task 7, owner approval and execution (2026-12-01):** the owner approved the lab ("I think this lab is ready to be implemented"). Bindery moves to paper-plan v5 (eBook Backend):
+  - Top level: `version: 5`, `material` (paper|pulp|sized|polymer), and the book's effective `stock` and `effects` (requested). A 404 means modern with no effects. The reader renders v5 only.
+  - Liquids: `liquid {file, cut?, flipY?}` per episode, drawn full page with multiply at page.opacity. The material strength is baked into the file alpha. Re-prints draw the mark `file` at x/y/width plus dx/dy/rotation.
+  - Wear: `wear {variants:[{file,cut}], leaves:[{variant,flipY?}]}`. Burn: material-filtered variants with rim and cut, plus `board`. Leaf n = floor(p / 2) with the recto even.
+  - Every verso mirrors horizontally; flipY only when the plan sets it; no hash picks on the device.
+  - Resolution: Navic per-book override, then the plan's stock and effects, then modern.
+  - Stages, each committed and verified:
+    - 7a: the stock is the look (`paperStock` in the settings payload; the JS palette, the reverse-face colour and the Compose chrome from the stock; themes, their UI and the sepia image treatment removed; cache keys use the stock);
+    - 7b: stock paper per page (cover-fit texture, crop sliding per page, grain, foxing, edge toning, polymer hexagons at 2.8 px) in the live layers and prepared rasters;
+    - 7c: printed media (`printPlate` for plates and #19 figures in JS; living loops natively, with the ground computed once per clip);
+    - 7d: plan v5 fetch and effect layers (liquids under the text, then wear, burn and rim over it, cuts masking the page, the below-stack under it), live and raster;
+    - 7e: show-through and the Match-paper highlight;
+    - owned-emulator checks per stage.
 
 ### Task 1: Shared paper-effects module (pure JS)
 
