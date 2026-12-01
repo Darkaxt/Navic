@@ -94,7 +94,8 @@ const Themes = {
   dark: { text: '#cfc6b8', tint: [32, 30, 28] },
 }
 const StockBase = {
-  vellum: { rgb: [226, 196, 150], grain: 0.10, edge: 0.32, foxing: 0 },
+  // Vellum is prepared calfskin: a pale ivory; its parchment texture carries the mottle and veining.
+  vellum: { rgb: [246, 238, 218], grain: 0.06, edge: 0.16, foxing: 0 },
   rag: { rgb: [242, 233, 212], grain: 0.05, edge: 0.14, foxing: 0.6 },
   pulp: { rgb: [234, 214, 160], grain: 0.08, edge: 0.24, foxing: 0.15 },
   modern: { rgb: [250, 247, 240], grain: 0.03, edge: 0.06, foxing: 0 },
@@ -189,8 +190,11 @@ const localEffects = () => [...state.effects].filter(effect => PaperEffects.incl
 const planBook = query.get('plan')
 const planPages = Math.max(8, Number(query.get('pages')) || 240)
 let plan = null
-if (planBook) {
+let labPlans = {}
+if (planBook || donorsBase) {
   fetch(`${(query.get('plans') || '../../../../.paper-plans').replace(/\/$/, '')}/lab-plans.json`).then(response => response.json()).then(all => {
+    labPlans = all
+    if (!planBook) return render()
     plan = all[planBook] || null
     if (!plan) return console.warn('no plan for book', planBook)
     state.stock = plan.stock?.name || 'modern'
@@ -202,7 +206,36 @@ if (planBook) {
   }).catch(error => console.warn('paper plan unavailable', error))
 }
 const planPageOf = at => Math.min(planPages - 1, Math.floor(at * planPages))
-const planImage = sha => plan?.paths?.[sha] && donorsBase ? donorImage(`${donorsBase.replace(/\/$/, '')}/${plan.paths[sha]}`) : null
+const planPath = sha => plan?.paths?.[sha] || Object.values(labPlans).find(other => other.paths?.[sha])?.paths[sha]
+const planImage = sha => planPath(sha) && donorsBase ? donorImage(`${donorsBase.replace(/\/$/, '')}/${planPath(sha)}`) : null
+
+// Lab only: an effect toggled on that this book's plan does not define (or Ink, which has no
+// random fallback) borrows the real Bindery episodes of another lab plan, so it shows at the size
+// and placement Bindery actually produces. They are replayed one every BorrowEvery pages, cycling,
+// so every window of the strip shows some; a real plan keeps them sparse with clean pages between.
+const BorrowEvery = 4
+const BorrowedEffects = ['blood', 'ink']
+const borrowedCache = new Map()
+const borrowedEffect = name => {
+  if (!BorrowedEffects.includes(name) || plan?.effects.some(effect => effect.name === name)) return null
+  if (!plan && PaperEffects.includes(name)) return null
+  const source = Object.entries(labPlans).find(([, other]) => other.effects.some(effect => effect.name === name && effect.episodes.length))
+  if (!source) return null
+  const key = `${name}|${source[0]}`
+  if (!borrowedCache.has(key)) {
+    const episodes = source[1].effects.find(effect => effect.name === name).episodes
+    const count = Math.ceil(planPages / BorrowEvery)
+    borrowedCache.set(key, {
+      name, from: source[0],
+      episodes: Array.from({ length: count }, (_, i) => ({ ...episodes[i % episodes.length], at: (i * BorrowEvery + 1.5) / planPages })),
+    })
+  }
+  return borrowedCache.get(key)
+}
+const planEffects = () => [
+  ...(plan?.effects || []),
+  ...[...state.effects].map(borrowedEffect).filter(Boolean),
+]
 const isRecto = pageIndex => outerSide(pageIndex) === 'right'
 
 // Generated templates (Navic-paper-donors tools/templates.py -> out/templates/templates.json): burn
@@ -270,16 +303,17 @@ const localBurn = () => {
 // Plan episodes on this page: marks at their spine-relative spot, overlays whole-page.
 const drawPlan = (ctx, pageIndex) => {
   const notes = []
-  if (!plan) return notes
+  const effects = planEffects()
+  if (!effects.length) return notes
   const recto = isRecto(pageIndex), dark = state.theme === 'dark'
-  for (const effect of plan.effects) {
+  for (const effect of effects) {
     if (!state.effects.has(effect.name)) continue
     for (const episode of effect.episodes) {
       const k = pageIndex - planPageOf(episode.at)
       const page = episode.pages[k]
       if (k < 0 || !page) continue
       const image = planImage(episode.file)
-      notes.push(`${effect.name} ${episode.role}${episode.anchor === 'edge-outer' ? ':edge' : ''}${k ? ` +${k}` : ''}`)
+      notes.push(`${effect.name} ${episode.role}${episode.anchor === 'edge-outer' ? ':edge' : ''}${k ? ` +${k}` : effect.from ? ` (from ${effect.from})` : ''}`)
       if (!image) continue
       ctx.save()
       ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
@@ -355,6 +389,15 @@ const burnBehind = (burn, pageIndex) => {
   const canvas = document.createElement('canvas'); canvas.width = Math.round(PageW * Dpr); canvas.height = Math.round(PageH * Dpr)
   const ctx = canvas.getContext('2d'); ctx.scale(Dpr, Dpr)
   ctx.fillStyle = BurnBoard; ctx.fillRect(0, 0, PageW, PageH)
+  // Charred board template (opaque char, per leaf, mirrored on versos) over the flat colour once loaded.
+  const boards = templates?.board || []
+  const board = boards.length ? templateImage(boards[paperHash(`board|${Math.floor(pageIndex / 2)}`) % boards.length].file) : null
+  if (board) {
+    ctx.save()
+    if (!isRecto(pageIndex)) { ctx.translate(PageW, 0); ctx.scale(-1, 1) }
+    ctx.drawImage(board, 0, 0, PageW, PageH)
+    ctx.restore()
+  }
   const step = isRecto(pageIndex) ? 2 : -2
   for (let k = BurnDepth; k >= 1; k--) {
     const page = pageIndex + step * k
@@ -604,7 +647,7 @@ const familyOf = mark => mark.edge ? `${mark.effect === 'soot' ? 'scorch' : 'soa
 
 // With a plan, effects the plan does not define (toggled on in the lab) still get random lab marks.
 const drawMarks = (ctx, pageIndex) => {
-  const effects = plan ? localEffects().filter(effect => !plan.effects.some(planned => planned.name === effect)) : localEffects()
+  const effects = localEffects().filter(effect => !plan?.effects.some(planned => planned.name === effect) && !borrowedEffect(effect))
   if (!effects.length) return []
   const marks = paperMarksForPage({
     bookKey: 'lab', pageIndex, effects, effectParams: params.effects,
