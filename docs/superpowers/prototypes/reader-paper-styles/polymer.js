@@ -12,18 +12,26 @@ const seeded = seed => {
   }
 }
 
+// Tiles are cached by their arguments: every page and each leaf below it draws the same few tiles.
+const tiles = new Map()
 export const generatePolymerTile = ({ size = 512, cellPx = 14, contrast = 0.025, scratchDensity = 0.6, seed = 1 } = {}) => {
+  const key = `${size}|${cellPx}|${contrast}|${scratchDensity}|${seed}`
+  if (!tiles.has(key)) tiles.set(key, drawPolymerTile(size, cellPx, contrast, scratchDensity, seed))
+  return tiles.get(key)
+}
+const drawPolymerTile = (size, cellPx, contrast, scratchDensity, seed) => {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')
   const random = seeded(seed)
   ctx.fillStyle = 'rgb(244, 247, 250)'
   ctx.fillRect(0, 0, size, size)
-  // Hexagon cells: flat-top grid, each vertex jittered, outlined with a barely-there stroke.
-  const r = Math.max(4, cellPx)
+  // Hexagon cells: flat-top grid, each vertex jittered, outlined with a barely-there stroke that thins
+  // with the cell, so small cells keep the sheet's tone instead of greying it.
+  const r = Math.max(1.5, cellPx)
   const w = r * 1.5
   const h = Math.sqrt(3) * r
-  ctx.lineWidth = 1
+  ctx.lineWidth = Math.min(1, Math.max(0.35, r / 7))
   for (let col = -1; col * w < size + w; col++) {
     for (let row = -1; row * h < size + h; row++) {
       const cx = col * w

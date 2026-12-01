@@ -28,11 +28,11 @@
 <aside>
   <h1>Paper styles lab</h1>
   <div class="note">Stock by period, effects by genre. Placeholder marks are procedural; donor textures load when <code>?donors=</code> points at the processed output.</div>
-  <h2>Theme</h2>
-  <div class="chips" id="themes">
-    <button data-theme="sepia" class="on">Sepia</button>
-    <button data-theme="light">Light</button>
-    <button data-theme="dark">Dark</button>
+  <h2>Plates</h2>
+  <div class="chips" id="plates">
+    <button data-plate="off">Off</button>
+    <button data-plate="inserted">Inserted</button>
+    <button data-plate="printed" class="on">Printed</button>
   </div>
   <h2>Stock</h2>
   <div class="chips" id="stocks">
@@ -85,27 +85,26 @@ import { generatePolymerTile, drawPolymerSheen } from './polymer.js'
 const query = new URLSearchParams(location.search)
 const donorsBase = query.get('donors')
 const params = structuredClone(PaperDefaultParams)
-const state = { theme: 'sepia', stock: 'pulp', effects: new Set(['blood', 'wear']), startPage: Number(query.get('start') || 0), source: query.get('source') || 'mixed' }
+// Owner: polymer micro-hexagons at 1/5 of the old 14 px side (app default to follow in the effects asset).
+params.stocks.polymer.hexCellPx = 2.8
+const state = { plate: 'printed', stock: 'pulp', effects: new Set(['blood', 'wear']), startPage: Number(query.get('start') || 0), source: query.get('source') || 'mixed' }
 const PageW = 300, PageH = 480, Dpr = Math.min(2, devicePixelRatio || 1)
 const TextBox = { x: 34, y: 40, w: PageW - 68, h: PageH - 80 }
-// Pages render as printed (the stock's own colour and texture, effects multiplied, dark ink); the
-// theme is a grade over the finished page (gradePage), so every stock keeps its look under every theme.
+// Pages render as printed: the stock's own colour and texture, effects multiplied, dark ink. There is no
+// reader theme (owner): the paper stock is the look.
 const Ink = '#262220'
-const Grades = {
-  light: null,
-  // A warm multiply over everything, the ink lifted to brown.
-  sepia: { multiply: 'rgb(246, 230, 198)', lift: 'rgb(44, 30, 16)' },
-  // The page as if read in low light; the text alone is lifted to the paper's own tone.
-  dark: { multiply: 'rgb(58, 54, 50)', text: 0.88 },
-}
+// Base colours are chosen for the composite (base x donor texture, which is itself a slightly yellow
+// near-white): vellum lands on a warm ivory with a skin-pink cast (232,222,198), not greenish yellow;
+// pulp on aged groundwood tan (214,194,152), not mustard; austerity on war-economy warm grey-beige
+// (196,189,172), not cool dark grey.
 const StockBase = {
   // Vellum is prepared calfskin: a pale ivory; its parchment texture carries the mottle and veining.
-  vellum: { rgb: [246, 238, 218], grain: 0.06, edge: 0.16, foxing: 0 },
-  rag: { rgb: [242, 233, 212], grain: 0.05, edge: 0.14, foxing: 0.6 },
-  pulp: { rgb: [234, 214, 160], grain: 0.08, edge: 0.24, foxing: 0.15 },
-  modern: { rgb: [250, 247, 240], grain: 0.03, edge: 0.06, foxing: 0 },
-  polymer: { rgb: [244, 247, 250], grain: 0, edge: 0, foxing: 0 },
-  austerity: { rgb: [196, 196, 190], grain: 0.09, edge: 0.10, foxing: 0 },
+  vellum: { rgb: [254, 244, 246], grain: 0.06, edge: 0.16, foxing: 0, ink: 0.9 },
+  rag: { rgb: [242, 233, 212], grain: 0.05, edge: 0.14, foxing: 0.6, ink: 0.9 },
+  pulp: { rgb: [233, 219, 193], grain: 0.08, edge: 0.24, foxing: 0.15, ink: 0.84 },
+  modern: { rgb: [250, 247, 240], grain: 0.03, edge: 0.06, foxing: 0, ink: 0.95 },
+  polymer: { rgb: [244, 247, 250], grain: 0, edge: 0, foxing: 0, ink: 0.97 },
+  austerity: { rgb: [225, 217, 200], grain: 0.09, edge: 0.10, foxing: 0, ink: 0.82 },
 }
 // Recto pages (even index here) have their fore-edge on the right.
 const outerSide = pageIndex => pageIndex % 2 === 0 ? 'right' : 'left'
@@ -120,7 +119,7 @@ const ctxFor = (canvas, w, h) => {
   const ctx = canvas.getContext('2d'); ctx.setTransform(Dpr, 0, 0, Dpr, 0, 0); return ctx
 }
 
-// Lay all words into page-sized line chunks once per theme/font.
+// Lay all words into page-sized line chunks once per font.
 const paginate = () => {
   const probe = document.createElement('canvas').getContext('2d')
   probe.font = '13px Georgia, serif'
@@ -311,7 +310,7 @@ const localBurn = () => {
 }
 
 // Plan episodes on this page: marks at their spine-relative spot, overlays whole-page.
-const drawPlan = (ctx, pageIndex) => {
+const drawPlan = (ctx, pageIndex, cuts = []) => {
   const notes = []
   const effects = planEffects()
   if (!effects.length) return notes
@@ -329,9 +328,12 @@ const drawPlan = (ctx, pageIndex) => {
       const reprint = k > 0 && ('dx' in page || 'dy' in page || 'rotation' in page)
       const liquids = reprint ? null : templateSet(effect.name)
       const tplHash = liquids?.length ? paperHash(`liquid|${effect.name}|${episode.file}|${episode.at}`) : 0
-      const image = liquids?.length ? templateImage(liquids[tplHash % liquids.length].file) : planImage(episode.file)
+      const tpl = liquids?.length ? liquids[tplHash % liquids.length] : null
+      const image = tpl ? templateImage(tpl.file) : planImage(episode.file)
       notes.push(`${effect.name} ${liquids?.length ? `template-${String(tplHash % liquids.length + 1).padStart(2, '0')}` : episode.role}${episode.anchor === 'edge-outer' ? ':edge' : ''}${k ? ` +${k}` : effect.from ? ` (from ${effect.from})` : ''}`)
       if (!image) continue
+      const tplCut = tpl?.cut ? templateImage(tpl.cut) : null
+      if (tplCut) cuts.push({ image: tplCut, mirror: !recto, flipY: (tplHash >>> 8) & 1 })
       ctx.save()
       ctx.globalCompositeOperation = 'multiply'
       ctx.globalAlpha = page.opacity
@@ -397,45 +399,64 @@ const drawLeafBurn = (ctx, burn, pageIndex) => {
   ctx.restore()
   return true
 }
-// What the burned-away paper reveals: the leaves below on the same side of the spine (later
-// rectos under a recto, earlier versos under a verso), each with its own burn and a little darker
-// per step, then the board. BurnBoard is a plain charred-cloth colour until a board texture exists.
-const BurnDepth = 3
+// Drawn last on the page: the char covers text and wear, and the cut burns the sheet away (drawBelow
+// fills what was cut).
+const drawPlanBurn = (ctx, pageIndex) => {
+  const burn = planBurn()
+  return !!burn && drawLeafBurn(ctx, burn, pageIndex)
+}
+// What every cut reveals (wear, a soaked edge, burn), drawn once after all of them: the leaves below on
+// the same side of the spine (later rectos under a recto, earlier versos under a verso), each with its
+// own wear, soaked edge (the same water got to the whole block's edge: the page's template, flipped on
+// alternate leaves) and burn, a little darker per step, over the charred board when the book burned.
+// A book block is never trimmed flush: each leaf lies a little further out towards the fore-edge and
+// the tail (BelowFan of the page width per leaf), so even wear's shallow trim shows the stepped edge.
+// The frame is the block's outline: the top sheet is set back by the whole stack (its own trimmed
+// outline moved in), the deepest leaf reaches the frame.
+// The page casts a soft shadow onto them (light from the head-left), so a trimmed outline reads as a
+// sheet lying on the block. destination-over only paints the cleared pixels.
+const BelowDepth = 3
+const BelowFan = 0.006
 const BurnBoard = '#2b2019'
-const burnBehind = (burn, pageIndex) => {
-  const canvas = document.createElement('canvas'); canvas.width = Math.round(PageW * Dpr); canvas.height = Math.round(PageH * Dpr)
-  const ctx = canvas.getContext('2d'); ctx.scale(Dpr, Dpr)
-  ctx.fillStyle = BurnBoard; ctx.fillRect(0, 0, PageW, PageH)
-  // Charred board template (opaque char, per leaf, mirrored on versos) over the flat colour once loaded.
-  const boards = templates?.board || []
-  const board = boards.length ? templateImage(boards[paperHash(`board|${Math.floor(pageIndex / 2)}`) % boards.length].file) : null
-  if (board) {
-    ctx.save()
-    if (!isRecto(pageIndex)) { ctx.translate(PageW, 0); ctx.scale(-1, 1) }
-    ctx.drawImage(board, 0, 0, PageW, PageH)
-    ctx.restore()
+const drawBelow = (ctx, pageIndex, cuts) => {
+  const burn = planBurn(), wears = state.effects.has('wear') ? wearSet() : null
+  if (!burn && !wears?.length && !cuts.length) return
+  const layer = () => { const c = document.createElement('canvas'); c.width = Math.round(PageW * Dpr); c.height = Math.round(PageH * Dpr); const x = c.getContext('2d'); x.scale(Dpr, Dpr); return x }
+  const under = layer()
+  if (burn) {
+    under.fillStyle = BurnBoard; under.fillRect(0, 0, PageW, PageH)
+    // Charred board template (opaque char, per leaf, mirrored on versos) over the flat colour once loaded.
+    const boards = templates?.board || []
+    const board = boards.length ? templateImage(boards[paperHash(`board|${Math.floor(pageIndex / 2)}`) % boards.length].file) : null
+    if (board) {
+      under.save()
+      if (!isRecto(pageIndex)) { under.translate(PageW, 0); under.scale(-1, 1) }
+      under.drawImage(board, 0, 0, PageW, PageH)
+      under.restore()
+    }
   }
-  const step = isRecto(pageIndex) ? 2 : -2
-  for (let k = BurnDepth; k >= 1; k--) {
+  const step = isRecto(pageIndex) ? 2 : -2, fan = BelowFan * PageW, fore = outerSide(pageIndex) === 'right' ? 1 : -1
+  for (let k = BelowDepth; k >= 1; k--) {
     const page = pageIndex + step * k
     if (page < 0 || page >= planPages) continue
     const leaf = stockCanvas(page)
     const leafCtx = leaf.getContext('2d'); leafCtx.setTransform(Dpr, 0, 0, Dpr, 0, 0)
-    drawLeafBurn(leafCtx, burn, page)
+    if (wears?.length) drawLeafWear(leafCtx, page)
+    for (const cut of cuts) trimTemplate(leafCtx, { ...cut, flipY: cut.flipY ^ (k & 1) })
+    if (burn) drawLeafBurn(leafCtx, burn, page)
     leafCtx.globalCompositeOperation = 'source-atop'; leafCtx.fillStyle = `rgba(0,0,0,${0.14 * k})`; leafCtx.fillRect(0, 0, PageW, PageH)
-    ctx.drawImage(leaf, 0, 0, PageW, PageH)
+    const back = BelowDepth - k
+    under.drawImage(leaf, -fore * fan * back, -0.6 * fan * back, PageW, PageH)
   }
-  return canvas
-}
-// Drawn last on the page: the char covers text and wear, the cut burns the sheet away, and the
-// leaves below fill what was cut (destination-over only paints the cleared pixels).
-const drawPlanBurn = (ctx, pageIndex) => {
-  const burn = planBurn()
-  if (!burn || !drawLeafBurn(ctx, burn, pageIndex)) return false
-  ctx.save(); ctx.globalCompositeOperation = 'destination-over'
-  ctx.drawImage(burnBehind(burn, pageIndex), 0, 0, PageW, PageH)
-  ctx.restore()
-  return true
+  const top = layer()
+  top.drawImage(ctx.canvas, 0, 0, PageW, PageH)
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore()
+  ctx.drawImage(top.canvas, -fore * fan * BelowDepth, -0.6 * fan * BelowDepth, PageW, PageH)
+  const shadow = layer()
+  shadow.filter = 'blur(1.2px)'; shadow.drawImage(ctx.canvas, 0.8, 1, PageW, PageH)
+  shadow.filter = 'none'; shadow.globalCompositeOperation = 'source-in'; shadow.fillStyle = 'rgba(0,0,0,0.45)'; shadow.fillRect(0, 0, PageW, PageH)
+  under.globalCompositeOperation = 'source-atop'; under.drawImage(shadow.canvas, 0, 0, PageW, PageH)
+  ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.drawImage(under.canvas, 0, 0, PageW, PageH); ctx.restore()
 }
 
 const donorImages = new Map()
@@ -446,13 +467,21 @@ const donorImage = url => {
   const image = donorImages.get(url); return image.complete && image.naturalWidth ? image : null
 }
 
+// A texture covers the page at its own aspect (fibres keep their shape); the crop window slides per
+// page so the few donors don't repeat exactly.
+const drawCover = (ctx, image, key) => {
+  const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
+  const scale = Math.max(PageW / iw, PageH / ih), w = iw * scale, h = ih * scale
+  const h32 = paperHash(`cover|${key}`)
+  ctx.drawImage(image, -(w - PageW) * ((h32 % 1000) / 1000), -(h - PageH) * (((h32 >>> 10) % 1000) / 1000), w, h)
+}
 const drawStock = (ctx, stock, pageIndex) => {
   const base = StockBase[stock]
   ctx.fillStyle = `rgb(${base.rgb.join(',')})`; ctx.fillRect(0, 0, PageW, PageH)
   const papers = donorAssets.paper[stock] || []
   const donor = donorsBase && stock !== 'polymer' && papers.length ? donorImage(papers[paperHash(`v|${pageIndex}`) % papers.length].url) : null
-  if (donor) { ctx.save(); ctx.globalAlpha = 0.85; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(donor, 0, 0, PageW, PageH); ctx.restore() }
-  else if (stock === 'modern') { const tex = donorImage('../../../../composeApp/src/androidMain/assets/reader/paper-textures/paper-texture-05.jpg'); if (tex) { ctx.save(); ctx.globalAlpha = 0.5; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(tex, 0, 0, PageW, PageH); ctx.restore() } }
+  if (donor) { ctx.save(); ctx.globalAlpha = 0.85; ctx.globalCompositeOperation = 'multiply'; drawCover(ctx, donor, `v|${pageIndex}`); ctx.restore() }
+  else if (stock === 'modern') { const tex = donorImage('../../../../composeApp/src/androidMain/assets/reader/paper-textures/paper-texture-05.jpg'); if (tex) { ctx.save(); ctx.globalAlpha = 0.5; ctx.globalCompositeOperation = 'multiply'; drawCover(ctx, tex, `v|${pageIndex}`); ctx.restore() } }
   if (stock === 'polymer') {
     const p = params.stocks.polymer
     const tile = generatePolymerTile({ size: 512, cellPx: p.hexCellPx, contrast: p.hexContrast, seed: pageIndex % 3 })
@@ -666,7 +695,7 @@ const familyOf = mark => mark.edge ? `${mark.effect === 'soot' ? 'scorch' : 'soa
   : ({ blood: PaperBloodFamilies, water: PaperWaterFamilies, soot: PaperSootFamilies }[mark.effect][mark.variant % { blood: PaperBloodFamilies, water: PaperWaterFamilies, soot: PaperSootFamilies }[mark.effect].length])
 
 // With a plan, effects the plan does not define (toggled on in the lab) still get random lab marks.
-const drawMarks = (ctx, pageIndex) => {
+const drawMarks = (ctx, pageIndex, cuts = []) => {
   const effects = localEffects().filter(effect => !plan?.effects.some(planned => planned.name === effect) && !borrowedEffect(effect))
   if (!effects.length) return []
   const marks = paperMarksForPage({
@@ -680,7 +709,10 @@ const drawMarks = (ctx, pageIndex) => {
     const generatedArt = wantsGenerated(mark) ? generatedFor(mark, pageIndex) : null
     const liquids = mark.edge && mark.effect !== 'soot' ? templateSet(mark.effect) : null
     const liquidHash = liquids?.length ? paperHash(`liquid|${mark.seed}`) : 0
-    const liquid = liquids?.length ? templateImage(liquids[liquidHash % liquids.length].file) : null
+    const liquidTpl = liquids?.length ? liquids[liquidHash % liquids.length] : null
+    const liquid = liquidTpl ? templateImage(liquidTpl.file) : null
+    const liquidCut = liquid && liquidTpl.cut ? templateImage(liquidTpl.cut) : null
+    if (liquidCut) cuts.push({ image: liquidCut, mirror: outerSide(pageIndex) === 'left', flipY: (liquidHash >>> 8) & 1 })
     const overlay = liquid ? { image: liquid, anchor: 'template', flipY: (liquidHash >>> 8) & 1 }
       : mark.edge ? generatedArt || (state.source === 'generated' ? null : donorFor('overlay', mark)) : null
     const photoMark = mark.edge ? null : generatedArt || (state.source === 'generated' ? null : donorFor('mark', mark))
@@ -759,23 +791,24 @@ const drawLeafWear = (ctx, pageIndex) => {
   ctx.restore()
   return `wear-${String(leaf.variant + 1).padStart(2, '0')}`
 }
+// The leaves below show through the trim in drawBelow.
 const drawTemplateWear = (ctx, pageIndex) => {
   const note = drawLeafWear(ctx, pageIndex)
-  if (!note) return null
-  const under = document.createElement('canvas'); under.width = Math.round(PageW * Dpr); under.height = Math.round(PageH * Dpr)
-  const underCtx = under.getContext('2d'); underCtx.scale(Dpr, Dpr)
-  const step = isRecto(pageIndex) ? 2 : -2
-  for (let k = 2; k >= 1; k--) {
-    const page = pageIndex + step * k
-    if (page < 0) continue
-    const leaf = stockCanvas(page)
-    const leafCtx = leaf.getContext('2d'); leafCtx.setTransform(Dpr, 0, 0, Dpr, 0, 0)
-    drawLeafWear(leafCtx, page)
-    leafCtx.globalCompositeOperation = 'source-atop'; leafCtx.fillStyle = `rgba(0,0,0,${0.14 * k})`; leafCtx.fillRect(0, 0, PageW, PageH)
-    underCtx.drawImage(leaf, 0, 0, PageW, PageH)
-  }
-  ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.drawImage(under, 0, 0, PageW, PageH); ctx.restore()
-  return { note }
+  return note ? { note } : null
+}
+
+// Water that soaked in from an edge swelled and frayed it (the liquid template's cut, water2.py), so the
+// trim applies whether or not wear is on, after text and wear like wear's own cut (drawBelow fills it).
+const trimTemplate = (ctx, { image, mirror, flipY }) => {
+  const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
+  const scale = Math.max(PageW / iw, PageH / ih)
+  ctx.save(); ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.globalCompositeOperation = 'destination-out'
+  ctx.translate(PageW / 2, PageH / 2); ctx.scale(mirror ? -1 : 1, flipY ? -1 : 1)
+  ctx.drawImage(image, -iw * scale / 2, -ih * scale / 2, iw * scale, ih * scale)
+  ctx.restore()
+}
+const drawLiquidCuts = (ctx, cuts) => {
+  for (const cut of cuts) trimTemplate(ctx, cut)
 }
 
 const drawWear = (ctx, pageIndex) => {
@@ -833,34 +866,27 @@ const autoStart = () => {
   return 0
 }
 
-// The theme grades the finished page. draw(ctx, withText) paints it as printed. Sepia multiplies a
-// warm tone over everything and lifts the ink to brown. Dark dims the page as if read in low light:
-// the page is painted again without text, and the difference (the text alone, already cut by burns
-// and wear) is screened back over the dimmed page, so the words take the paper's own tone.
-const gradePage = (ctx, w, h, draw) => {
-  const grade = Grades[state.theme]
-  if (!grade?.text) {
-    const result = draw(ctx, true)
-    if (grade) {
-      ctx.save()
-      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = grade.multiply; ctx.fillRect(0, 0, w, h)
-      ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = grade.lift; ctx.fillRect(0, 0, w, h)
-      ctx.restore()
-    }
-    return result
-  }
-  const layer = () => ctxFor(document.createElement('canvas'), w, h)
-  const plain = layer(), text = layer()
-  const result = draw(ctx, true)
-  draw(plain, false)
-  text.drawImage(ctx.canvas, 0, 0, w, h)
-  text.globalCompositeOperation = 'difference'; text.drawImage(plain.canvas, 0, 0, w, h)
-  ctx.save()
-  ctx.globalCompositeOperation = 'copy'; ctx.drawImage(plain.canvas, 0, 0, w, h)
-  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = grade.multiply; ctx.fillRect(0, 0, w, h)
-  ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = grade.text; ctx.drawImage(text.canvas, 0, 0, w, h)
-  ctx.restore()
-  return result
+// Illustrations (static plates, living loops, document figures alike) are printed into the paper, not
+// pasted on: one rule for every media type, the same layer whatever the pixels are.
+//   printed = paper x (1 - ink x (1 - media))
+// White is the paper itself (its colour and grain show through), the darks take the paper's colour,
+// and ink < 1 is the stock's ink density: absorbent pulp and austerity print weaker than coated modern
+// stock or polymer. Drawn where the text would be, so every effect on the page (stains, wear, cuts,
+// burn) lands on the plate exactly as on the text. 'inserted' is the old pasted-on look, for comparison.
+// Lab plates: Navic-paper-donors out/plates (house-style plates and document figures).
+const PlateEvery = 4  // the strip's versos at offsets 1 and 5 carry a plate
+const drawPlate = (ctx, pageIndex) => {
+  const image = donorsBase ? donorImage(`${donorsBase.replace(/\/$/, '')}/plates/plate-0${1 + Math.floor(pageIndex / PlateEvery) % 3}.webp`) : null
+  if (!image) return false
+  const iw = image.naturalWidth, ih = image.naturalHeight
+  const scale = Math.min(TextBox.w / iw, TextBox.h / ih), w = iw * scale, h = ih * scale
+  const x = TextBox.x + (TextBox.w - w) / 2, y = TextBox.y + (TextBox.h - h) / 2
+  if (state.plate !== 'printed') { ctx.drawImage(image, x, y, w, h); return true }
+  const media = ctxFor(document.createElement('canvas'), w, h)
+  media.drawImage(image, 0, 0, w, h)
+  media.fillStyle = `rgba(255,255,255,${1 - StockBase[state.stock].ink})`; media.fillRect(0, 0, w, h)
+  ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(media.canvas, x, y, w, h); ctx.restore()
+  return true
 }
 
 const render = () => {
@@ -872,23 +898,28 @@ const render = () => {
     const wrap = document.createElement('div'); wrap.className = 'page'
     const canvas = document.createElement('canvas'); canvas.className = 'sheet'
     const ctx = ctxFor(canvas, PageW, PageH)
-    const { marks, planNotes, wear } = gradePage(ctx, PageW, PageH, (c, withText) => {
+    const { marks, planNotes, wear } = (c => {
       drawStock(c, state.stock, pageIndex)
       drawShowThrough(c, pageIndex)
-      const marks = drawMarks(c, pageIndex)
-      const planNotes = drawPlan(c, pageIndex)
-      if (withText) drawText(c, pageIndex, Ink)
+      const cuts = []
+      const marks = drawMarks(c, pageIndex, cuts)
+      const planNotes = drawPlan(c, pageIndex, cuts)
+      const plate = state.plate !== 'off' && offset % PlateEvery === 1 && drawPlate(c, pageIndex)
+      if (plate) planNotes.push(`plate ${state.plate}`)
+      else drawText(c, pageIndex, Ink)
       const wear = drawWear(c, pageIndex)
+      drawLiquidCuts(c, cuts)
       if (drawPlanBurn(c, pageIndex)) planNotes.push('burn')
+      drawBelow(c, pageIndex, cuts)
       return { marks, planNotes, wear }
-    })
+    })(ctx)
     events += marks.filter(mark => mark.k === 0).length + planNotes.filter(note => !note.includes(' +')).length
     const label = document.createElement('span')
     const wearNotes = wear?.note ? [wear.note] : wear ? [wear.dogEar && 'dog-ear', wear.tears.length && 'tear', wear.creases.length && 'crease'].filter(Boolean) : []
     label.textContent = `p${pageIndex}${plan ? (isRecto(pageIndex) ? 'r' : 'v') : ''}  ${[...marks.filter(m => m.part === 0 && !(m.edge && m.effect === 'soot' && templateSet('burn')?.length)).map(m => `${m.effect} ${familyOf(m)}${m.k ? ` seep${m.k}` : ''}`), ...planNotes, ...wearNotes].join(', ')}`
     wrap.append(canvas, label); strip.append(wrap)
   }
-  document.getElementById('caption').textContent = `${state.stock} · ${[...state.effects].join(' + ') || 'no effects'} · ${state.theme} · ${events} event(s) in this strip (pages ${state.startPage}–${state.startPage + 7}; add ?start=N to scroll)`
+  document.getElementById('caption').textContent = `${state.stock} · ${[...state.effects].join(' + ') || 'no effects'} · ${events} event(s) in this strip (pages ${state.startPage}–${state.startPage + 7}; add ?start=N to scroll)`
   renderHighlights()
 }
 
@@ -898,15 +929,12 @@ const renderHighlights = () => {
     const wrap = document.createElement('div'); wrap.className = 'page'
     const canvas = document.createElement('canvas'); canvas.className = 'sheet'
     const ctx = ctxFor(canvas, PageW, 120)
-    // The highlight as printed on the page (its light style); the theme grade then applies to it too.
+    // The highlight as printed on the page (its light style).
     const saved = state.stock; state.stock = stock
-    gradePage(ctx, PageW, 120, (c, withText) => {
-      drawStock(c, stock, 0)
-      if (!withText) return
-      c.save(); c.translate(0, -28)
-      drawText(c, 0, Ink, 1, 9, paperHighlightStyle(params.stocks[stock], 'light'))
-      c.restore()
-    })
+    drawStock(ctx, stock, 0)
+    ctx.save(); ctx.translate(0, -28)
+    drawText(ctx, 0, Ink, 1, 9, paperHighlightStyle(params.stocks[stock], 'light'))
+    ctx.restore()
     state.stock = saved
     const label = document.createElement('span'); label.textContent = stock
     wrap.append(canvas, label); host.append(wrap)
@@ -916,7 +944,7 @@ const renderHighlights = () => {
 const Sliders = {
   stock: [
     ['porosity', 0, 1, 0.05], ['showThrough', 0, 0.2, 0.005], ['ghost', 0, 0.2, 0.005],
-    ['hexCellPx', 6, 30, 1, 'polymer'], ['hexContrast', 0, 0.1, 0.0025, 'polymer'],
+    ['hexCellPx', 1, 30, 0.2, 'polymer'], ['hexContrast', 0, 0.1, 0.0025, 'polymer'],
   ],
   effect: [
     ['eventRate', 0, 0.5, 0.01], ['strength', 0, 1, 0.05], ['strengthJitter', 0, 1, 0.05],
@@ -944,7 +972,7 @@ const buildSliders = () => {
     slider(stockHost, key, () => p[key] ?? 0, v => { p[key] = v }, min, max, step)
   }
   const p = params.stocks[state.stock].highlight
-  slider(stockHost, "highlight α (as printed; the theme grades it)", () => p.alpha.light, v => { p.alpha.light = v }, 0, 1, 0.02)
+  slider(stockHost, "highlight α (as printed)", () => p.alpha.light, v => { p.alpha.light = v }, 0, 1, 0.02)
   const effectHost = document.getElementById('effect-sliders'); effectHost.replaceChildren()
   for (const effect of localEffects()) {
     if (effect === 'wear') {
@@ -970,7 +998,7 @@ const chips = (id, attr, onPick, multi = false) => {
     }
   }
 }
-chips('themes', 'theme', value => { state.theme = value })
+chips('plates', 'plate', value => { state.plate = value })
 chips('stocks', 'stock', value => { state.stock = value })
 chips('sources', 'source', value => { state.source = value })
 chips('effects', 'effect', (value, on) => { on ? state.effects.add(value) : state.effects.delete(value) }, true)

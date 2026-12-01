@@ -109,6 +109,13 @@ These replace the matching task text below.
   - Soot (plan v3): `burn = {variants:[{file, cut}], leaves:[{variant, flipY?, intensity}], intensity:[{at, value}]}`. Leaf n (recto 2n and its verso) uses `leaves[n % length]`, flipped vertically on `flipY`; the verso mirrors its own recto. Burn opacity = leaf intensity x the book-position curve (linear between points); multiply the burn, then `destination-out` the cut at full strength, drawn last. The cleared pixels show the leaves below on the same side of the spine (later rectos under a recto, earlier versos under a verso), each with its own burn and darker per step, three deep, then the board (`destination-over`).
   - New effect `ink` (letters, diaries, poetry, academia) comes only through plans. The Task 6 effect toggles gain Ink.
   - The lab renders plans with `?plan=<book id>`, from `lab-plans.json` (`.paper-plans` junction, fetched plans plus local paths). Checked for books 4075 (blood + wear), 3932 (soot burn) and 3745 (ink).
+- **Task 7/8, lab state 2026-12-01 (owner requests relayed by eBook Backend; the lab is the reference):**
+  - Generated templates (`templates.json`: burn with rim and cut, wear with cut, water with cut, blood, ink, charred board; material sets by stock: pulp, sized, polymer) replace the burn files, procedural wear and photo overlays. Bindery still serves the old (inverted water/blood) overlays until it is reopened.
+  - Every cut (burn, wear, water) shows one shared below-stack: three leaves, each with its own wear, cuts and burn, darker by 0.14 per step, stepped out by 0.006 x page width per leaf, with the top page's soft shadow, then the charred board.
+  - Stock textures are drawn cover-fit at their own aspect (never stretched), the crop sliding per page. Base colours: vellum [254,244,246], pulp [233,219,193], austerity [225,217,200].
+  - Polymer hexagons default to `hexCellPx = 2.8` (move it into `navic-reader-paper-effects.js`).
+  - Illustrations are printed into the paper, one layer for every media type (static plates, living loops, #19 figures): `printed = paper x (1 - ink x (1 - media))`, with per-stock `ink` (vellum 0.9, rag 0.9, pulp 0.84, modern 0.95, polymer 0.97, austerity 0.82), then the page's effects on top. Implementation: a white veil at alpha `1 - ink` over the media, then the paper and effects layer with MULTIPLY.
+  - The lab dropped the Sepia/Light/Dark themes: the paper stock is the look. Removing the reader's themes is confirmed with the owner at the lab review before Task 7 changes them.
 
 ### Task 1: Shared paper-effects module (pure JS)
 
