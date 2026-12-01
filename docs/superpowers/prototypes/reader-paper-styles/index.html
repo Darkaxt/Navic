@@ -239,9 +239,9 @@ const planEffects = () => [
 const isRecto = pageIndex => outerSide(pageIndex) === 'right'
 
 // Generated templates (Navic-paper-donors tools/templates.py -> out/templates/templates.json): burn
-// variants with their char rim and cut, wear layers with their cut, water/blood liquid layers, charred
-// boards. When present they replace the plan's burn files, the procedural wear and the water/blood
-// photo overlays; ?templates=0 turns them off.
+// variants with their char rim and cut, wear layers with their cut, water/blood/ink liquid layers,
+// charred boards. When present they replace the plan's burn files, the procedural wear and the
+// water/blood/ink photo overlays and marks; ?templates=0 turns them off.
 let templates = null
 const templateBase = donorsBase ? `${donorsBase.replace(/\/$/, '')}/templates` : null
 if (templateBase && query.get('templates') !== '0') {
@@ -314,8 +314,11 @@ const drawPlan = (ctx, pageIndex) => {
       const page = episode.pages[k]
       if (k < 0 || !page) continue
       // Liquid templates (water2.py: the liquid side is always the dense side) stand in for the photo
-      // overlays, one per episode, flipped vertically on a hash bit.
-      const liquids = episode.role === 'overlay' ? templates?.[effect.name] : null
+      // overlays and marks, one per episode, flipped vertically on a hash bit; the pages it soaks
+      // through to get the same template (blurred below). Fingertip re-prints on later pages (per-page
+      // jitter) stay small marks.
+      const reprint = k > 0 && ('dx' in page || 'dy' in page || 'rotation' in page)
+      const liquids = reprint ? null : templates?.[effect.name]
       const tplHash = liquids?.length ? paperHash(`liquid|${effect.name}|${episode.file}|${episode.at}`) : 0
       const image = liquids?.length ? templateImage(liquids[tplHash % liquids.length].file) : planImage(episode.file)
       notes.push(`${effect.name} ${liquids?.length ? `template-${String(tplHash % liquids.length + 1).padStart(2, '0')}` : episode.role}${episode.anchor === 'edge-outer' ? ':edge' : ''}${k ? ` +${k}` : effect.from ? ` (from ${effect.from})` : ''}`)
@@ -326,7 +329,7 @@ const drawPlan = (ctx, pageIndex) => {
       // Soak-through (no per-page jitter) softens through the leaf; fingertip re-prints stay sharp.
       if (k > 0 && !('dx' in page || 'dy' in page || 'rotation' in page)) ctx.filter = `blur(${Math.min(3, 0.8 * k)}px)`
       const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
-      if (episode.role === 'overlay') {
+      if (episode.role === 'overlay' || liquids?.length) {
         const scale = Math.max(PageW / iw, PageH / ih)
         ctx.translate(PageW / 2, PageH / 2)
         ctx.scale(recto ? 1 : -1, liquids?.length && (tplHash >>> 8) & 1 ? -1 : 1)
