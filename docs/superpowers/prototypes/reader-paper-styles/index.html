@@ -875,6 +875,55 @@ const autoStart = () => {
 // burn) lands on the plate exactly as on the text. 'inserted' is the old pasted-on look, for comparison.
 // Lab plates: Navic-paper-donors out/plates (house-style plates and document figures).
 const PlateEvery = 4  // the strip's versos at offsets 1 and 5 carry a plate
+//
+// Two things keep the picture readable once printed:
+// - Its own ground is the page. Scans and renders rarely have a pure-white ground (off-white, cream,
+//   jpeg grey), which would print as a visible rectangle. The picture is levelled per channel to its
+//   ground (the mean of its brightest PlateGroundShare of pixels) so the ground prints as bare paper.
+//   Pictures with no light ground (ground luminance below PlateGroundMin, a dark plate) are left as is.
+// - Ink covers the paper's grain where it prints. Under the picture's detail the page keeps only its
+//   local tone (the page blurred by PlateGrainBlur: stains, toning and burn stay, fibres and speckle go);
+//   the grain shows through the ground only, ramping from the levelled luminance PlateWhiteLum (bare
+//   paper) to PlateInkLum (fully covered). Otherwise the grain multiplies into the picture's own fine
+//   detail (handwriting, hatching) and it can't be read.
+const PlateGrainBlur = 3, PlateInkLum = 0.6, PlateWhiteLum = 0.97, PlateGroundShare = 0.02, PlateGroundMin = 0.75
+const printPlate = (ctx, image, x, y, w, h, ink) => {
+  const d = Dpr, sx = Math.round(x * d), sy = Math.round(y * d), sw = Math.round(w * d), sh = Math.round(h * d)
+  const media = document.createElement('canvas'); media.width = sw; media.height = sh
+  const mc = media.getContext('2d'); mc.drawImage(image, 0, 0, sw, sh)
+  const px = mc.getImageData(0, 0, sw, sh), a = px.data, n = a.length / 4
+  const lumOf = i => (0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2]) / 255
+  // The ground: the brightest PlateGroundShare of pixels, by a luminance histogram.
+  const hist = new Uint32Array(256)
+  for (let i = 0; i < a.length; i += 4) hist[Math.round(lumOf(i) * 255)]++
+  let cut = 255, seen = 0
+  while (cut > 0 && seen + hist[cut] < n * PlateGroundShare) seen += hist[cut--]
+  const ground = [0, 0, 0]; let count = 0
+  for (let i = 0; i < a.length; i += 4) if (lumOf(i) * 255 >= cut - 0.5) { ground[0] += a[i]; ground[1] += a[i + 1]; ground[2] += a[i + 2]; count++ }
+  const g = ground.map(v => v / count / 255)
+  const level = 0.299 * g[0] + 0.587 * g[1] + 0.114 * g[2] >= PlateGroundMin ? g : [1, 1, 1]
+  const mask = document.createElement('canvas'); mask.width = sw; mask.height = sh
+  const mk = mask.getContext('2d'), mp = mk.createImageData(sw, sh), m = mp.data
+  for (let i = 0; i < a.length; i += 4) {
+    for (let c = 0; c < 3; c++) a[i + c] = Math.min(255, a[i + c] / level[c])
+    const k = Math.min(1, Math.max(0, (PlateWhiteLum - lumOf(i)) / (PlateWhiteLum - PlateInkLum)))
+    m[i + 3] = Math.round(255 * k * k * (3 - 2 * k))
+  }
+  mc.putImageData(px, 0, 0); mk.putImageData(mp, 0, 0)
+  // The page's local tone where the picture prints.
+  const pad = Math.ceil(PlateGrainBlur * 3 * d)
+  const tone = document.createElement('canvas'); tone.width = sw; tone.height = sh
+  const t = tone.getContext('2d')
+  t.filter = `blur(${PlateGrainBlur * d}px)`
+  t.drawImage(ctx.canvas, sx - pad, sy - pad, sw + 2 * pad, sh + 2 * pad, -pad, -pad, sw + 2 * pad, sh + 2 * pad)
+  t.filter = 'none'; t.globalCompositeOperation = 'destination-in'; t.drawImage(mask, 0, 0)
+  // The stock's ink density, then the print.
+  mc.fillStyle = `rgba(255,255,255,${1 - ink})`; mc.fillRect(0, 0, sw, sh)
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(tone, sx, sy)
+  ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(media, sx, sy)
+  ctx.restore()
+}
 const drawPlate = (ctx, pageIndex) => {
   const image = donorsBase ? donorImage(`${donorsBase.replace(/\/$/, '')}/plates/plate-0${1 + Math.floor(pageIndex / PlateEvery) % 3}.webp`) : null
   if (!image) return false
@@ -882,10 +931,7 @@ const drawPlate = (ctx, pageIndex) => {
   const scale = Math.min(TextBox.w / iw, TextBox.h / ih), w = iw * scale, h = ih * scale
   const x = TextBox.x + (TextBox.w - w) / 2, y = TextBox.y + (TextBox.h - h) / 2
   if (state.plate !== 'printed') { ctx.drawImage(image, x, y, w, h); return true }
-  const media = ctxFor(document.createElement('canvas'), w, h)
-  media.drawImage(image, 0, 0, w, h)
-  media.fillStyle = `rgba(255,255,255,${1 - StockBase[state.stock].ink})`; media.fillRect(0, 0, w, h)
-  ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(media.canvas, x, y, w, h); ctx.restore()
+  printPlate(ctx, image, x, y, w, h, StockBase[state.stock].ink)
   return true
 }
 
