@@ -205,6 +205,48 @@ const planPageOf = at => Math.min(planPages - 1, Math.floor(at * planPages))
 const planImage = sha => plan?.paths?.[sha] && donorsBase ? donorImage(`${donorsBase.replace(/\/$/, '')}/${plan.paths[sha]}`) : null
 const isRecto = pageIndex => outerSide(pageIndex) === 'right'
 
+// Generated templates (Navic-paper-donors tools/templates.py -> out/templates/templates.json): burn
+// variants with their char rim and cut, wear layers with their cut. When present they replace the
+// plan's burn files and the procedural wear; ?templates=0 turns them off.
+let templates = null
+const templateBase = donorsBase ? `${donorsBase.replace(/\/$/, '')}/templates` : null
+if (templateBase && query.get('templates') !== '0') {
+  fetch(`${templateBase}/templates.json`).then(response => response.ok ? response.json() : null).then(json => { templates = json; render() }).catch(() => {})
+}
+const templateImage = path => path && templateBase ? donorImage(`${templateBase}/${path}`) : null
+const seededRandom = seed => () => {
+  seed = (seed + 0x6D2B79F5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+// Without a plan, a soot book gets the per-leaf logic of Bindery's plan: three shuffled passes over
+// every (variant, flip) pair, never the same variant on two consecutive leaves, leaf intensity
+// 0.8-1, and a book curve where the leaves by the covers (0.65-0.8) burned less than the middle (0.92-1).
+let localBurnCache = null
+const localBurn = () => {
+  const n = templates?.burn?.length || 0
+  if (!n) return null
+  if (localBurnCache?.n === n) return localBurnCache.burn
+  const rand = seededRandom(paperHash('lab-book|burn'))
+  const leaves = []
+  for (let pass = 0; pass < 3; pass++) {
+    const pairs = Array.from({ length: n * 2 }, (_, i) => ({ variant: i >> 1, flipY: i % 2 === 1 }))
+    for (let i = pairs.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pairs[i], pairs[j]] = [pairs[j], pairs[i]] }
+    for (let i = 0; i < pairs.length; i++) {
+      const last = leaves.length ? leaves[leaves.length - 1].variant : -1
+      if (pairs[i].variant === last) {
+        const j = pairs.findIndex((p, k) => k > i && p.variant !== last)
+        if (j > 0) [pairs[i], pairs[j]] = [pairs[j], pairs[i]]
+      }
+      leaves.push({ ...pairs[i], intensity: 0.8 + 0.2 * rand() })
+    }
+  }
+  const burn = { variants: [], leaves, intensity: [{ at: 0, value: 0.65 + 0.15 * rand() }, { at: 0.5, value: 0.92 + 0.08 * rand() }, { at: 1, value: 0.65 + 0.15 * rand() }] }
+  localBurnCache = { n, burn }
+  return burn
+}
+
 // Plan episodes on this page: marks at their spine-relative spot, overlays whole-page.
 const drawPlan = (ctx, pageIndex) => {
   const notes = []
@@ -248,7 +290,11 @@ const drawPlan = (ctx, pageIndex) => {
 // burn.variants, picked by burn.leaves[n % length], optionally flipped vertically. The verso is
 // the horizontal mirror of its own recto. Burn opacity = leaf.intensity x the book-position curve
 // (covers shield the outer leaves); the cut always applies in full.
-const planBurn = () => plan?.effects.find(effect => effect.name === 'soot' && effect.burn && state.effects.has('soot'))?.burn
+const planBurn = () => {
+  if (!state.effects.has('soot')) return null
+  if (plan) return plan.effects.find(effect => effect.name === 'soot' && effect.burn)?.burn || null
+  return localBurn()
+}
 const burnCurve = (points, at) => {
   const sorted = [...points].sort((a, b) => a.at - b.at)
   if (at <= sorted[0].at) return sorted[0].value
@@ -258,11 +304,16 @@ const burnCurve = (points, at) => {
   }
   return sorted[sorted.length - 1].value
 }
-// Draws this page's burn (multiply) and cut (destination-out) into ctx; false while images load.
+// Draws this page's burn (multiply, faded by intensity), its char rim (full strength, so lost paper
+// always ends in black) and cut (destination-out) into ctx; false while images load. Templates, when
+// loaded, stand in for the plan's variant files (leaf.variant modulo the template count).
 const drawLeafBurn = (ctx, burn, pageIndex) => {
   const leaf = burn.leaves[Math.floor(pageIndex / 2) % burn.leaves.length]
-  const variant = burn.variants[leaf.variant]
-  const image = planImage(variant.file), cut = planImage(variant.cut)
+  const template = templates?.burn?.length ? templates.burn[leaf.variant % templates.burn.length] : null
+  const variant = template ? null : burn.variants[leaf.variant]
+  const image = template ? templateImage(template.file) : planImage(variant.file)
+  const cut = template ? templateImage(template.cut) : planImage(variant.cut)
+  const rim = template ? templateImage(template.rim) : variant.rim ? planImage(variant.rim) : null
   if (!image) return false
   ctx.save()
   if (!isRecto(pageIndex)) { ctx.translate(PageW, 0); ctx.scale(-1, 1) }
@@ -270,6 +321,7 @@ const drawLeafBurn = (ctx, burn, pageIndex) => {
   ctx.globalCompositeOperation = state.theme === 'dark' ? 'source-over' : 'multiply'
   ctx.globalAlpha = Math.min(1, leaf.intensity * burnCurve(burn.intensity, pageIndex / planPages))
   ctx.drawImage(image, 0, 0, PageW, PageH)
+  if (rim) { ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(rim, 0, 0, PageW, PageH) }
   if (cut) { ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(cut, 0, 0, PageW, PageH) }
   ctx.restore()
   return true
@@ -537,6 +589,8 @@ const drawMarks = (ctx, pageIndex) => {
   })
   const dark = state.theme === 'dark'
   for (const mark of marks) {
+    // Template burns already burn the whole block (drawPlanBurn); skip the per-event edge scorch.
+    if (mark.edge && mark.effect === 'soot' && templates?.burn?.length) continue
     ctx.save()
     const generatedArt = wantsGenerated(mark) ? generatedFor(mark, pageIndex) : null
     const overlay = mark.edge ? generatedArt || (state.source === 'generated' ? null : donorFor('overlay', mark)) : null
@@ -596,8 +650,48 @@ const meanRgb = canvas => {
 }
 
 // Wear goes last: it cuts the sheet's outline (fray, chips, dog-ear) through stock, marks and text.
+// Template wear: one layer per leaf (the verso mirrors its recto), drawn source-over so crease ridges
+// and the fibre rim stay light; its cut trims the sheet and the leaves below (each with its own wear,
+// a little darker per step) show in what was trimmed.
+const wearLeaf = pageIndex => {
+  const h = paperHash(`wear-leaf|${Math.floor(pageIndex / 2)}`)
+  return { variant: h % templates.wear.length, flipY: ((h >>> 8) & 1) === 1 }
+}
+const drawLeafWear = (ctx, pageIndex) => {
+  const leaf = wearLeaf(pageIndex), template = templates.wear[leaf.variant]
+  const image = templateImage(template.file), cut = templateImage(template.cut)
+  if (!image) return null
+  ctx.save()
+  if (!isRecto(pageIndex)) { ctx.translate(PageW, 0); ctx.scale(-1, 1) }
+  if (leaf.flipY) { ctx.translate(0, PageH); ctx.scale(1, -1) }
+  ctx.globalAlpha = state.theme === 'dark' ? 0.55 : 1
+  ctx.drawImage(image, 0, 0, PageW, PageH)
+  if (cut) { ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(cut, 0, 0, PageW, PageH) }
+  ctx.restore()
+  return `wear-${String(leaf.variant + 1).padStart(2, '0')}`
+}
+const drawTemplateWear = (ctx, pageIndex) => {
+  const note = drawLeafWear(ctx, pageIndex)
+  if (!note) return null
+  const under = document.createElement('canvas'); under.width = Math.round(PageW * Dpr); under.height = Math.round(PageH * Dpr)
+  const underCtx = under.getContext('2d'); underCtx.scale(Dpr, Dpr)
+  const step = isRecto(pageIndex) ? 2 : -2
+  for (let k = 2; k >= 1; k--) {
+    const page = pageIndex + step * k
+    if (page < 0) continue
+    const leaf = stockCanvas(page)
+    const leafCtx = leaf.getContext('2d'); leafCtx.setTransform(Dpr, 0, 0, Dpr, 0, 0)
+    drawLeafWear(leafCtx, page)
+    leafCtx.globalCompositeOperation = 'source-atop'; leafCtx.fillStyle = `rgba(0,0,0,${0.14 * k})`; leafCtx.fillRect(0, 0, PageW, PageH)
+    underCtx.drawImage(leaf, 0, 0, PageW, PageH)
+  }
+  ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.drawImage(under, 0, 0, PageW, PageH); ctx.restore()
+  return { note }
+}
+
 const drawWear = (ctx, pageIndex) => {
   if (!state.effects.has('wear') || state.stock === 'polymer') return
+  if (templates?.wear?.length) return drawTemplateWear(ctx, pageIndex)
   const wear = paperWearForPage({ bookKey: 'lab', pageIndex, params: params.effects.wear })
   // Real paper for what wear reveals: the flap is the reverse of this leaf (the stock as drawn
   // for page + 1) and the leaves below carry their own stock (pages + 2, + 4). The flat
@@ -667,8 +761,8 @@ const render = () => {
     const wear = drawWear(ctx, pageIndex)
     if (drawPlanBurn(ctx, pageIndex)) planNotes.push('burn')
     const label = document.createElement('span')
-    const wearNotes = wear ? [wear.dogEar && 'dog-ear', wear.tears.length && 'tear', wear.creases.length && 'crease'].filter(Boolean) : []
-    label.textContent = `p${pageIndex}${plan ? (isRecto(pageIndex) ? 'r' : 'v') : ''}  ${[...marks.filter(m => m.part === 0).map(m => `${m.effect} ${familyOf(m)}${m.k ? ` seep${m.k}` : ''}`), ...planNotes, ...wearNotes].join(', ')}`
+    const wearNotes = wear?.note ? [wear.note] : wear ? [wear.dogEar && 'dog-ear', wear.tears.length && 'tear', wear.creases.length && 'crease'].filter(Boolean) : []
+    label.textContent = `p${pageIndex}${plan ? (isRecto(pageIndex) ? 'r' : 'v') : ''}  ${[...marks.filter(m => m.part === 0 && !(m.edge && m.effect === 'soot' && templates?.burn?.length)).map(m => `${m.effect} ${familyOf(m)}${m.k ? ` seep${m.k}` : ''}`), ...planNotes, ...wearNotes].join(', ')}`
     wrap.append(canvas, label); strip.append(wrap)
   }
   document.getElementById('caption').textContent = `${state.stock} · ${[...state.effects].join(' + ') || 'no effects'} · ${state.theme} · ${events} event(s) in this strip (pages ${state.startPage}–${state.startPage + 7}; add ?start=N to scroll)`
