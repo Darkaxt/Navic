@@ -2177,7 +2177,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 				plate.optString("sceneId"), bounds, image, loop, reveal,
 				advanced = advancedLoop != null,
 				paperRgb = paperRgb,
-				paperInk = plate.optDouble("paperInk", 1.0).toFloat().coerceIn(0f, 1f)
+				paperInk = plate.optDouble("paperInk", 1.0).toFloat().coerceIn(0f, 1f),
+				paperImage = plate.optString("paper").substringAfter("base64,", "").takeIf { it.isNotEmpty() }
 			)
 		}
 	}.getOrElse { error ->

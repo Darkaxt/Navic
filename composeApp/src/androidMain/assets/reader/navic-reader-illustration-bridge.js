@@ -1,5 +1,6 @@
 import { closeReaderDocumentFigures, toggleReaderDocumentFigure } from './navic-reader-render-profile.js'
 import { PaperStockBase, normalizePaperStock } from './navic-reader-paper-effects.js'
+import { readerPlatePaperCrop } from './navic-reader-paper-stock.js'
 
 // Native bridge for illustrations in the loaded section documents: living plates (#77) and
 // document figures (#82). Coordinates are CSS px of the WebView viewport.
@@ -55,6 +56,7 @@ export const readerLivingPlateRectsJson = runtime => {
           advancedLoopSha256,
           paperRgb: [...paper.rgb],
           paperInk: paper.ink,
+          paper: readerPlatePaperCrop({ left, top, width, height }, paper.rgb) || '',
           left,
           top,
           width,

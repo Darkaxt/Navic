@@ -70,8 +70,22 @@ internal data class ReaderLivingPlateTarget(
 	val advanced: Boolean = false,
 	/** The page's paper stock colour and ink density, for printing the plate into it (Task 7c). */
 	val paperRgb: Int = Color.WHITE,
-	val paperInk: Float = 1f
+	val paperInk: Float = 1f,
+	/**
+	 * The real paper under the plate (stock colour, grain, texture), base64 JPEG from the bridge.
+	 * With it the frames print white-based and are multiplied into this paper, as the still plate
+	 * shows through it; without it they take the flat stock colour.
+	 */
+	val paperImage: String? = null
 )
+
+/** Decodes [ReaderLivingPlateTarget.paperImage]; null when absent or unreadable. */
+internal fun livingPlatePaperBitmap(paperImage: String?): Bitmap? = paperImage?.let { encoded ->
+	runCatching {
+		val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+		android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+	}.getOrNull()
+}
 
 /** The picture's ground share and darkest printable ground, as navic-reader-print-media.js. */
 internal const val LivingPlateGroundShare = 0.02f
@@ -130,8 +144,8 @@ internal fun livingPlatePrintMatrix(ground: FloatArray, paperRgb: IntArray, ink:
 }
 
 /** The plate's print, measured once on its static image and used for every loop frame (no flicker). */
-private fun livingPlatePrintPaint(image: Bitmap?, target: ReaderLivingPlateTarget): Paint? {
-	if (image == null || target.paperInk >= 1f && target.paperRgb == Color.WHITE) return null
+private fun livingPlatePrintPaint(image: Bitmap?, target: ReaderLivingPlateTarget, paperRgb: Int): Paint? {
+	if (image == null || target.paperInk >= 1f && paperRgb == Color.WHITE) return null
 	val ground = runCatching {
 		val scale = minOf(1f, 256f / maxOf(image.width, image.height))
 		val sample = Bitmap.createScaledBitmap(
@@ -145,7 +159,7 @@ private fun livingPlatePrintPaint(image: Bitmap?, target: ReaderLivingPlateTarge
 		if (sample !== image) sample.recycle()
 		livingPlateGround(pixels)
 	}.getOrElse { floatArrayOf(1f, 1f, 1f) }
-	val rgb = intArrayOf(Color.red(target.paperRgb), Color.green(target.paperRgb), Color.blue(target.paperRgb))
+	val rgb = intArrayOf(Color.red(paperRgb), Color.green(paperRgb), Color.blue(paperRgb))
 	return Paint().apply { colorFilter = ColorMatrixColorFilter(livingPlatePrintMatrix(ground, rgb, target.paperInk)) }
 }
 
@@ -178,7 +192,7 @@ internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context)
 
 	/** Shows exactly these plates; the same set already showing keeps playing. */
 	fun show(targets: List<ReaderLivingPlateTarget>) {
-		val key = targets.joinToString("|") { "${it.sceneId}@${it.bounds.flattenToString()}:${it.loopPath}:${it.paperRgb}/${it.paperInk}" }
+		val key = targets.joinToString("|") { "${it.sceneId}@${it.bounds.flattenToString()}:${it.loopPath}:${it.paperRgb}/${it.paperInk}/${it.paperImage?.hashCode()}" }
 		if (targets.isEmpty()) {
 			clear()
 			return
@@ -320,6 +334,9 @@ private class LivingPlateView(
 	private var edgeShaders: Pair<Shader, Shader>? = null
 	/** Prints the whole plate (grey, ink, loop frames) into the page's paper: its layer's colour filter. */
 	private val printPaint: Paint?
+	/** The real paper under the plate; the printed plate is multiplied into it (alpha untouched). */
+	private val paper: Bitmap? = livingPlatePaperBitmap(target.paperImage)
+	private val paperPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY) }
 
 	init {
 		setWillNotDraw(false)
@@ -328,8 +345,9 @@ private class LivingPlateView(
 		addView(textureView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 		addView(revealView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 		revealView.load(target)
-		printPaint = livingPlatePrintPaint(revealView.colourImage, target)
-		setLayerType(LAYER_TYPE_HARDWARE, printPaint)
+		// On the real paper the print is white-based and the paper is multiplied in after it.
+		printPaint = livingPlatePrintPaint(revealView.colourImage, target, if (paper != null) Color.WHITE else target.paperRgb)
+		setLayerType(LAYER_TYPE_HARDWARE, if (paper != null) null else printPaint)
 		// The ink is generated off the main thread; the plate stays grey until it is ready.
 		val mw = (target.bounds.width() / LivingPlateInkMaskScale).coerceAtLeast(1)
 		val mh = (target.bounds.height() / LivingPlateInkMaskScale).coerceAtLeast(1)
@@ -520,7 +538,14 @@ private class LivingPlateView(
 		val h = height.toFloat()
 		if (w <= 0f || h <= 0f) return
 		val save = canvas.saveLayer(0f, 0f, w, h, null)
-		super.dispatchDraw(canvas)
+		if (paper != null) {
+			val print = canvas.saveLayer(0f, 0f, w, h, printPaint)
+			super.dispatchDraw(canvas)
+			canvas.restoreToCount(print)
+			drawPaper(canvas, w, h)
+		} else {
+			super.dispatchDraw(canvas)
+		}
 		val shaders = edgeShaders ?: Pair(
 			edgeGradient(0f, 0f, w, 0f),
 			edgeGradient(0f, 0f, 0f, h)
@@ -542,7 +567,8 @@ private class LivingPlateView(
 		val h = target.bounds.height().toFloat()
 		if (w <= 0f || h <= 0f) return false
 		// Recorded as shown: printed into the paper like the plate's own layer.
-		val save = canvas.saveLayer(0f, 0f, w, h, printPaint)
+		val save = canvas.saveLayer(0f, 0f, w, h, if (paper != null) null else printPaint)
+		val print = if (paper != null) canvas.saveLayer(0f, 0f, w, h, printPaint) else -1
 		val frameAlpha = textureView.alpha
 		if (frameAlpha > 0f && textureView.isAvailable) {
 			// Half resolution: the curl samples it at half the page raster's resolution anyway.
@@ -566,6 +592,10 @@ private class LivingPlateView(
 				colour.recycle()
 			}
 		}
+		if (print >= 0) {
+			canvas.restoreToCount(print)
+			drawPaper(canvas, w, h)
+		}
 		val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
 		mask.shader = edgeGradient(0f, 0f, w, 0f)
 		canvas.drawRect(0f, 0f, w, h, mask)
@@ -573,6 +603,12 @@ private class LivingPlateView(
 		canvas.drawRect(0f, 0f, w, h, mask)
 		canvas.restoreToCount(save)
 		return true
+	}
+
+	/** Multiplies the drawn plate by its paper: colour x paper, alpha kept, so nothing shows where nothing is drawn. */
+	private fun drawPaper(canvas: Canvas, w: Float, h: Float) {
+		val image = paper?.takeUnless(Bitmap::isRecycled) ?: return
+		canvas.drawBitmap(image, null, RectF(0f, 0f, w, h), paperPaint)
 	}
 
 	private fun edgeGradient(x0: Float, y0: Float, x1: Float, y1: Float): Shader =
@@ -604,6 +640,7 @@ private class LivingPlateView(
 		revealView.animate().cancel()
 		releasePlayer()
 		revealView.recycle()
+		paper?.recycle()
 	}
 }
 

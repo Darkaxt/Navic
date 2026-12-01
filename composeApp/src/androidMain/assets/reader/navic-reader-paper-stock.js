@@ -189,6 +189,61 @@ const rememberStockCanvas = (signature, canvas) => {
 
 const ReaderPaperStockCanvasAttribute = 'data-navic-paper-stock-canvas'
 
+// The page's real paper (stock colour x its stock canvas: grain, texture, foxing, edge toning) under
+// a viewport rect, as a JPEG data URL, so the native living-plate overlay can multiply its printed
+// frames into the same paper the still plate shows through (Task 7c). Null without a stock canvas.
+const PlatePaperCrops = new WeakMap()
+export const readerPlatePaperCrop = (rect, stockRgb, doc = document) => {
+  const cx = rect.left + rect.width / 2
+  const cy = rect.top + rect.height / 2
+  for (const canvas of doc.querySelectorAll(`canvas[${ReaderPaperStockCanvasAttribute}]`)) {
+    if (canvas.dataset.navicPaperStockState !== 'ready' || !(canvas.width > 0) || !(canvas.height > 0)) continue
+    // The canvas fills its page artwork; a mirrored or turned artwork keeps the same box.
+    const box = canvas.getBoundingClientRect()
+    if (!(box.width > 0) || cx < box.left || cx > box.right || cy < box.top || cy > box.bottom) continue
+    const transform = String(canvas.parentElement?.style?.transform || '')
+    const turned = transform.includes('rotate(180deg)')
+    const flipX = transform.includes('scaleX(-1)') !== turned
+    const flipY = turned
+    const kx = canvas.width / box.width
+    const ky = canvas.height / box.height
+    const u = (rect.left - box.left) / box.width
+    const v = (rect.top - box.top) / box.height
+    const sw = rect.width * kx
+    const sh = rect.height * ky
+    const sx = (flipX ? 1 - u - rect.width / box.width : u) * canvas.width
+    const sy = (flipY ? 1 - v - rect.height / box.height : v) * canvas.height
+    const cw = Math.max(1, Math.round(sw))
+    const ch = Math.max(1, Math.round(sh))
+    const key = `${canvas.dataset.navicPaperStockKey}|${stockRgb.join(',')}|${Math.round(sx)},${Math.round(sy)},${cw}x${ch}|${flipX}${flipY}`
+    let crops = PlatePaperCrops.get(canvas)
+    if (!crops) PlatePaperCrops.set(canvas, crops = new Map())
+    const cached = crops.get(key)
+    if (cached) return cached
+    try {
+      const crop = doc.createElement('canvas')
+      crop.width = cw
+      crop.height = ch
+      const ctx = crop.getContext('2d')
+      ctx.save()
+      ctx.translate(flipX ? cw : 0, flipY ? ch : 0)
+      ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
+      ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, cw, ch)
+      ctx.restore()
+      ctx.globalCompositeOperation = 'multiply'
+      ctx.fillStyle = `rgb(${stockRgb.join(',')})`
+      ctx.fillRect(0, 0, cw, ch)
+      const url = crop.toDataURL('image/jpeg', 0.9)
+      if (crops.size >= 4) crops.delete(crops.keys().next().value)
+      crops.set(key, url)
+      return url
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
 const placeStockCanvas = (artwork, canvas) => {
   canvas.setAttribute(ReaderPaperStockCanvasAttribute, 'true')
   canvas.setAttribute('aria-hidden', 'true')

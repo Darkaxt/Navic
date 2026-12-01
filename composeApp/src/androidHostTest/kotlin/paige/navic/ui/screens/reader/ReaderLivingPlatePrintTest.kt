@@ -35,4 +35,15 @@ class ReaderLivingPlatePrintTest {
 		}
 		assertTrue(matrix[18] == 1f, "alpha is kept")
 	}
+
+	@Test
+	fun onTheRealPaperThePrintIsWhiteBasedSoThePaperMultipliesIn() {
+		val ground = floatArrayOf(240 / 255f, 228 / 255f, 200 / 255f)
+		val matrix = livingPlatePrintMatrix(ground, intArrayOf(255, 255, 255), 0.84f)
+		for (c in 0 until 3) {
+			val groundPrinted = matrix[c * 5 + c] * ground[c] * 255f + matrix[c * 5 + 4]
+			assertTrue(abs(groundPrinted - 255f) < 0.01f, "channel $c ground prints white, so it shows the bare paper")
+			assertTrue(abs(matrix[c * 5 + 4] - (1f - 0.84f) * 255f) < 0.01f, "channel $c black is only the ink veil")
+		}
+	}
 }
