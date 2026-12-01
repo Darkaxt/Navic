@@ -11,9 +11,8 @@ import {
   readerFlowMode,
   readerFontFormat,
   readerFontSource,
-  readerThemeKey,
-  readerThemePalette,
-  readerThemeUsesSepiaImageTreatment,
+  readerPaperStockKey,
+  readerPaperPalette,
 } from './navic-reader-settings-core.js'
 import {
   overlayClass,
@@ -1019,14 +1018,14 @@ export const isThemeBackgroundMediaElement = element =>
   element?.getAttribute?.('role') === 'img'
 
 export const readerDocumentThemeCss = settings => {
-  const palette = readerThemePalette(settings?.theme)
+  const palette = readerPaperPalette(settings?.paperStock)
   return `
   html {
     --reader-background: ${palette.background};
     --reader-foreground: ${palette.foreground};
     --reader-accent: ${palette.accent};
     --theme-bg-color: ${palette.background};
-    color-scheme: ${palette.background === '#fbfaf8' || palette.background === '#f3ead7' ? 'light' : 'dark'};
+    color-scheme: light;
     color: var(--reader-foreground) !important;
     background: var(--reader-background) !important;
     background-color: var(--reader-background) !important;
@@ -1046,17 +1045,7 @@ export const readerDocumentThemeCss = settings => {
     background-color: transparent !important;
     background-image: none !important;
   }
-  ${readerThemeUsesSepiaImageTreatment(settings?.theme) ? `
-  img:not([data-navic-sepia-overlay="off"]) {
-    mix-blend-mode: multiply;
-  }
-  ` : `
   img {
-    mix-blend-mode: normal !important;
-  }
-  `}
-  img[data-navic-sepia-overlay="off"] {
-    background-color: transparent !important;
     mix-blend-mode: normal !important;
   }
   canvas, svg {

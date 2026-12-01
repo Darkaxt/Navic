@@ -54,14 +54,10 @@ import navic.composeapp.generated.resources.option_ebook_reader_theme_dusk
 import navic.composeapp.generated.resources.option_ebook_reader_theme_light
 import navic.composeapp.generated.resources.option_ebook_reader_theme_sepia
 import org.jetbrains.compose.resources.StringResource
-import paige.navic.reader.ReaderAgedPaperTheme
-import paige.navic.reader.ReaderBlackTheme
 import paige.navic.reader.ReaderBookFontFamily
-import paige.navic.reader.ReaderDarkTheme
 import paige.navic.reader.ReaderDirectionDefault
 import paige.navic.reader.ReaderDirectionLtr
 import paige.navic.reader.ReaderDirectionRtl
-import paige.navic.reader.ReaderDuskTheme
 import paige.navic.reader.ReaderDyslexicFontFamily
 import paige.navic.reader.ReaderFlowPaged
 import paige.navic.reader.ReaderFlowPagedVertical
@@ -72,7 +68,6 @@ import paige.navic.reader.ReaderFontSourceNavic
 import paige.navic.reader.ReaderFontSourcePublisher
 import paige.navic.reader.ReaderFontSourceSystem
 import paige.navic.reader.ReaderHumanistFontFamily
-import paige.navic.reader.ReaderLightTheme
 import paige.navic.reader.ReaderMonoFontFamily
 import paige.navic.reader.ReaderNavBarTypeBottom
 import paige.navic.reader.ReaderNavBarTypeVerticalLeft
@@ -91,7 +86,6 @@ import paige.navic.reader.ReaderPdfFitWidth
 import paige.navic.reader.ReaderPublisherFontFamily
 import paige.navic.reader.ReaderSansFontFamily
 import paige.navic.reader.ReaderSerifFontFamily
-import paige.navic.reader.ReaderSepiaTheme
 import paige.navic.reader.ReaderTapZoneDefault
 import paige.navic.reader.ReaderTapZoneDisabled
 import paige.navic.reader.ReaderTapZoneEdge
@@ -135,23 +129,6 @@ internal enum class ReaderFontSourceOption(
 	companion object {
 		fun forFontSource(fontSource: String?): ReaderFontSourceOption =
 			entries.firstOrNull { option -> option.fontSource == fontSource } ?: Navic
-	}
-}
-
-internal enum class ReaderThemeOption(
-	val theme: String,
-	val title: StringResource
-) {
-	Light(ReaderLightTheme, Res.string.option_ebook_reader_theme_light),
-	Sepia(ReaderSepiaTheme, Res.string.option_ebook_reader_theme_sepia),
-	AgedPaper(ReaderAgedPaperTheme, Res.string.option_ebook_reader_theme_aged_paper),
-	Dusk(ReaderDuskTheme, Res.string.option_ebook_reader_theme_dusk),
-	Dark(ReaderDarkTheme, Res.string.option_ebook_reader_theme_dark),
-	Black(ReaderBlackTheme, Res.string.option_ebook_reader_theme_black);
-
-	companion object {
-		fun forTheme(theme: String?): ReaderThemeOption =
-			entries.firstOrNull { option -> option.theme == theme } ?: Light
 	}
 }
 

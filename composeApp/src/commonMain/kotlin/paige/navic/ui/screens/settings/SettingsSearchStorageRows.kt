@@ -28,7 +28,6 @@ import paige.navic.reader.ReaderFlowPaged
 import paige.navic.reader.ReaderFlowScrolled
 import paige.navic.reader.ReaderFlowScrolledGaps
 import paige.navic.reader.ReaderFontSourceNavic
-import paige.navic.reader.ReaderLightTheme
 import paige.navic.reader.ReaderOrientationDefault
 import paige.navic.reader.ReaderNavBarTypeVerticalRight
 import paige.navic.reader.ReaderPdfFitWidth

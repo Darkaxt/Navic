@@ -169,13 +169,7 @@ internal fun KomikkuGeneralSettingsPage(
 			)
 		}
 		}
-		SettingsSection(title = "Theme and device") {
-			SettingsSelectableChipRow(
-				title = "Theme",
-				options = ReaderSupportedThemes.map { theme -> theme to readerThemeShortLabel(theme) },
-				selectedValue = normalizedReaderTheme(settings.theme),
-				onSelect = { theme -> onSettingsChange(settings.copy(theme = theme)) }
-			)
+		SettingsSection(title = "Device") {
 			SettingsSelectableChipRow(
 				title = "Rotation",
 				options = ReaderSupportedOrientations.map { orientation ->

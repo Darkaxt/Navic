@@ -39,7 +39,7 @@ class ReaderSettingsImpactTest {
 		val current = defaultReaderSettings()
 		val updates = listOf(
 			current.copy(fontSizePercent = 160),
-			current.copy(theme = ReaderDarkTheme),
+			current.copy(paperStock = "pulp"),
 			current.copy(paperTextureEnabled = !checkNotNull(current.paperTextureEnabled)),
 			current.copy(tapZone = ReaderTapZoneKindle),
 			current.copy(whispersyncHighlightColorArgb = 0x66112233)

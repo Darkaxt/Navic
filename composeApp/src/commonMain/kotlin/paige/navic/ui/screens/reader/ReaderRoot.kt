@@ -666,7 +666,6 @@ private fun KomikkuComposeOverlay(
 							userPaused = controllerState.whispersync.userPaused,
 							transportPhase = controllerState.whispersync.transportPhase
 						),
-						readerTheme = controllerState.chrome.settings.theme,
 						onCommand = onWhispersyncPlaybackCommand,
 						onTurnPageWithAudio = onTurnPageWithAudio
 					)
@@ -678,7 +677,6 @@ private fun KomikkuComposeOverlay(
 					KomikkuWhispersyncCueMapControl(
 						enabled = controllerState.whispersync.cueMap.enabled,
 						diagnosticLabel = cueMapDiagnosticSurface.label,
-						readerTheme = controllerState.chrome.settings.theme,
 						onToggle = onToggleWhispersyncCueMap
 					)
 				}

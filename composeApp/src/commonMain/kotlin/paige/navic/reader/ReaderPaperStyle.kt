@@ -15,7 +15,7 @@ import paige.navic.domain.repositories.BinderyPropertyValue
 // Spec: docs/superpowers/specs/2026-11-30-reader-paper-styles-design.md
 // Keep these lists in step with assets/reader/navic-reader-paper-effects.js.
 val ReaderPaperStocks: List<String> = listOf("vellum", "rag", "pulp", "modern", "polymer", "austerity")
-val ReaderPaperEffects: List<String> = listOf("blood", "water", "soot", "wear")
+val ReaderPaperEffects: List<String> = listOf("blood", "water", "soot", "wear", "ink")
 const val ReaderPaperDefaultStock: String = "modern"
 
 data class ReaderPaperChoice(

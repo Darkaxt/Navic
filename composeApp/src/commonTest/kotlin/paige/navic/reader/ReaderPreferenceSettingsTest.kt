@@ -2,19 +2,21 @@ package paige.navic.reader
 
 import com.russhwolf.settings.MapSettings
 import paige.navic.domain.manager.PreferenceManager
+import kotlin.test.assertFalse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ReaderPreferenceSettingsTest {
 	@Test
-	fun readerPreferencesRoundTripAgedPaperWithoutMigratingSepia() {
+	fun readerPreferencesIgnoreAStoredReaderTheme() {
 		val preferences = PreferenceManager(MapSettings())
+		preferences.readerBookSettingsJson = """{"book-1":{"theme":"sepia","fontSizePercent":128}}"""
 
-		preferences.setReaderDefaultSettings(ReaderSettings(theme = "aged-paper"))
-
-		assertEquals("aged-paper", preferences.readerDefaultSettings().theme)
-		assertEquals(ReaderSepiaTheme, normalizedReaderTheme(ReaderSepiaTheme))
+		val settings = preferences.readerSettingsForBook("book-1")
+		assertEquals(128, settings.fontSizePercent)
+		assertNull(settings.paperStock)
+		assertFalse(preferences.readerBookSettingsJson.contains("paperStock"))
 	}
 
 	@Test
@@ -587,7 +589,6 @@ class ReaderPreferenceSettingsTest {
 	@Test
 	fun readerBookSettingsOverrideMergesOverGlobalDefaultsWithoutMutatingThem() {
 		val preferences = PreferenceManager(MapSettings())
-		preferences.readerTheme = ReaderDarkTheme
 		preferences.readerFontSizePercent = 100
 		preferences.readerDirection = ReaderDirectionDefault
 		preferences.readerNavBarType = ReaderNavBarTypeVerticalRight
@@ -595,7 +596,6 @@ class ReaderPreferenceSettingsTest {
 		preferences.setReaderBookSettings(
 			bookId = "book-1",
 			settings = ReaderSettings(
-				theme = ReaderSepiaTheme,
 				fontSizePercent = 128,
 				direction = ReaderDirectionRtl,
 				navBarType = ReaderNavBarTypeBottom,
@@ -620,7 +620,6 @@ class ReaderPreferenceSettingsTest {
 		)
 
 		val bookSettings = preferences.readerSettingsForBook("book-1")
-		assertEquals(ReaderSepiaTheme, bookSettings.theme)
 		assertEquals(128, bookSettings.fontSizePercent)
 		assertEquals(ReaderDirectionRtl, bookSettings.direction)
 		assertEquals(ReaderNavBarTypeBottom, bookSettings.navBarType)
@@ -641,7 +640,6 @@ class ReaderPreferenceSettingsTest {
 		assertEquals(true, bookSettings.grayscaleEnabled)
 		assertEquals(true, bookSettings.invertedColors)
 		assertEquals(1_500, bookSettings.whispersyncHighlightLeadMs)
-		assertEquals(ReaderDarkTheme, preferences.readerDefaultSettings().theme)
 		assertEquals(100, preferences.readerDefaultSettings().fontSizePercent)
 		assertEquals(ReaderNavBarTypeVerticalRight, preferences.readerDefaultSettings().navBarType)
 	}
@@ -649,20 +647,16 @@ class ReaderPreferenceSettingsTest {
 	@Test
 	fun readerBookSettingsOverrideIsScopedToTheRequestedBook() {
 		val preferences = PreferenceManager(MapSettings())
-		preferences.readerTheme = ReaderDarkTheme
 		preferences.readerPageBitmapQualityNativeDefaultMigrated = true
 		preferences.readerPageBitmapQuality = ReaderPageBitmapQuality.Balanced.persistedValue
 
 		preferences.setReaderBookSettings(
 			bookId = "book-1",
 			settings = ReaderSettings(
-				theme = ReaderSepiaTheme,
 				pageBitmapQuality = ReaderPageBitmapQuality.High.persistedValue
 			)
 		)
 
-		assertEquals(ReaderSepiaTheme, preferences.readerSettingsForBook("book-1").theme)
-		assertEquals(ReaderDarkTheme, preferences.readerSettingsForBook("book-2").theme)
 		assertEquals(
 			ReaderPageBitmapQuality.High.persistedValue,
 			preferences.readerSettingsForBook("book-1").pageBitmapQuality
@@ -678,15 +672,13 @@ class ReaderPreferenceSettingsTest {
 	@Test
 	fun readerBookSettingsOverrideCanBeCleared() {
 		val preferences = PreferenceManager(MapSettings())
-		preferences.readerTheme = ReaderDarkTheme
 		preferences.setReaderBookSettings(
 			bookId = "book-1",
-			settings = ReaderSettings(theme = ReaderSepiaTheme)
+			settings = ReaderSettings(fontSizePercent = 128)
 		)
 
 		preferences.clearReaderBookSettings("book-1")
 
-		assertEquals(ReaderDarkTheme, preferences.readerSettingsForBook("book-1").theme)
 		assertNull(preferences.readerBookSettings("book-1"))
 	}
 }

@@ -1,3 +1,4 @@
+import { PaperInk, PaperStockBase, normalizePaperStock } from './navic-reader-paper-effects.js'
 export const ReaderDocumentThemeStyleId = 'navic-reader-document-theme'
 export const ReaderSurfacePaperTextureLayerSelector = '[data-navic-surface-paper-texture-layer="true"]'
 export const ReaderSurfacePageBorderOverlayLayerSelector = '[data-navic-surface-page-border-overlay-layer="true"]'
@@ -10,9 +11,6 @@ export const ReaderMovingPageSpreadGutterOverlayLayerSelector = '[data-navic-mov
 export const ReaderTapZoneOverlayLayerSelector = '[data-navic-tap-zone-overlay-layer="true"]'
 export const ReaderPageNumberLayerSelector = '[data-navic-page-number-layer="true"]'
 export const ReaderShellCoverLayerSelector = '[data-navic-shell-cover-layer="true"]'
-export const ReaderThemeLight = 'light'
-export const ReaderThemeSepia = 'sepia'
-export const ReaderThemeAgedPaper = 'aged-paper'
 export const ScrollEdgeTurnSwipeThreshold = 60
 export const ScrollEdgeTurnSlop = 2
 export const FixedLayoutSurfaceSwipeThreshold = 56
@@ -118,55 +116,18 @@ export const ReaderSpreadGutterHighlightOverlayAssets = [
   'paper-textures/spread-gutter-highlight-overlay-03.png',
   'paper-textures/spread-gutter-highlight-overlay-04.png',
 ]
-export const ReaderThemePalettes = {
-  light: {
-    background: '#fbfaf8',
-    foreground: '#1d1b18',
-    accent: '#5b6fed',
-  },
-  sepia: {
-    background: '#f3ead7',
-    foreground: '#2b2118',
-    accent: '#8a5a2b',
-  },
-  'aged-paper': {
-    background: '#ead9ae',
-    foreground: '#261b10',
-    accent: '#8a5526',
-  },
-  dusk: {
-    background: '#252236',
-    foreground: '#ece7f6',
-    accent: '#d08cff',
-  },
-  dark: {
-    background: '#111315',
-    foreground: '#f2f0ea',
-    accent: '#91a7ff',
-  },
-  black: {
-    background: '#000000',
-    foreground: '#f3f3f3',
-    accent: '#7dd3fc',
-  },
-}
-
 export const optionalNumber = value =>
   Number.isFinite(value) ? value : undefined
 
-export const readerThemeKey = theme =>
-  ReaderThemePalettes[theme] ? theme : ReaderThemeLight
+const readerHexColor = rgb => `#${rgb.map(value => value.toString(16).padStart(2, '0')).join('')}`
 
-export const readerThemePalette = theme =>
-  ReaderThemePalettes[readerThemeKey(theme)]
+// The paper stock is the reader's look: page colour from the stock, ink for the text.
+export const readerPaperStockKey = stock => normalizePaperStock(stock)
 
-export const readerThemeUsesSepiaImageTreatment = theme => {
-  const key = readerThemeKey(theme)
-  return key === ReaderThemeSepia || key === ReaderThemeAgedPaper
+export const readerPaperPalette = stock => {
+  const base = PaperStockBase[readerPaperStockKey(stock)]
+  return { background: readerHexColor(base.rgb), foreground: PaperInk, accent: base.accent }
 }
-
-export const readerThemeUsesWarmPaperTreatment = theme =>
-  readerThemeKey(theme) === ReaderThemeAgedPaper
 
 export const readerFlowMode = settings => {
   if (settings?.flowMode === ReaderFlowPagedVertical) return ReaderFlowPagedVertical

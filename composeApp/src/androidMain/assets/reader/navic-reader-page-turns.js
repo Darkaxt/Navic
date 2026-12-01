@@ -38,8 +38,6 @@ import {
   ReaderSurfacePaperTextureLayerSelector,
   ReaderTapZoneDefault,
   ReaderTapZoneDisabled,
-  ReaderThemeLight,
-  ReaderThemeSepia,
   ScrollEdgeTurnSlop,
   ScrollEdgeTurnSwipeThreshold,
   optionalNumber,
@@ -48,13 +46,12 @@ import {
   readerFlowMode,
   readerFoliateFlow,
   readerFontSource,
-  readerThemeKey,
-  readerThemePalette
+  readerPaperStockKey,
+  readerPaperPalette
 } from './navic-reader-settings.js'
 import {
   readerRoot,
   overlayClass,
-  ReaderThemePalettes,
   log,
   logError,
   readerTraceValue,
@@ -2507,7 +2504,7 @@ function ensurePageDragPreviewTarget({ direction, viewWidth = null, viewHeight =
   if (targetIndex == null) return null
   const { width, height } = this.pageDragPreviewDimensions(viewWidth, viewHeight)
   const side = direction === 'previous' ? 'left' : 'right'
-  const palette = readerThemePalette(this.readerSettings?.theme)
+  const palette = readerPaperPalette(this.readerSettings?.paperStock)
   const curlEnabled = readerDragAnimationModeAllowsCurl(this.readerDragAnimationModeValue)
   const { layer, frame } = this.ensurePageDragPreviewLayer({ curlEnabled })
   const targetKey = this.buildPageDragPreviewTargetKey(targetIndex, direction, width, height)
@@ -2762,7 +2759,7 @@ function ensureInteriorPageDragPreviewTarget({ direction, renderer, viewWidth = 
   const { width, height } = this.pageDragPreviewDimensions(viewWidth, viewHeight)
   const side = direction === 'previous' ? 'left' : 'right'
   const vertical = this.readerFlowModeValue === ReaderFlowPagedVertical
-  const palette = readerThemePalette(this.readerSettings?.theme)
+  const palette = readerPaperPalette(this.readerSettings?.paperStock)
   const curlEnabled = readerDragAnimationModeAllowsCurl(this.readerDragAnimationModeValue)
   const { layer, frame } = this.ensurePageDragPreviewLayer({ curlEnabled })
   const ready = this.syncPageDragInteriorPreviewFrame(frame, renderer, {

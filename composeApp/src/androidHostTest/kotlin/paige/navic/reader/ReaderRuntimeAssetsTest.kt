@@ -1782,7 +1782,7 @@ class ReaderRuntimeAssetsTest {
 
 		requiredInputs.forEach { input -> assertContains(settingsMetadata, input) }
 		listOf(
-			"theme",
+			"paperStock",
 			"paperTextureEnabled",
 			"tapZone",
 			"whispersyncHighlightColorArgb"

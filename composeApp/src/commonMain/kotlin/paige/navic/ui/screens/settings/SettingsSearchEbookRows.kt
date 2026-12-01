@@ -23,7 +23,6 @@ import paige.navic.reader.ReaderFlowPaged
 import paige.navic.reader.ReaderFlowScrolled
 import paige.navic.reader.ReaderFlowScrolledGaps
 import paige.navic.reader.ReaderFontSourceNavic
-import paige.navic.reader.ReaderLightTheme
 import paige.navic.reader.ReaderOrientationDefault
 import paige.navic.reader.ReaderNavBarTypeVerticalRight
 import paige.navic.reader.ReaderPdfFitWidth
@@ -118,17 +117,6 @@ internal fun settingsSearchEbookRows(context: SettingsSearchContext): List<Searc
 			keywords = listOf("reader", "ebook", "EPUB", "PDF", "invert", "negative", "Komikku"),
 			value = preferenceManager.readerInvertedColors,
 			onSetValue = { enabled -> preferenceManager.readerInvertedColors = enabled }
-		))
-		add(selectionRow(
-			id = "ebooks.theme",
-			path = path(ebooks),
-			title = stringResource(Res.string.option_ebook_reader_theme),
-			subtitle = stringResource(Res.string.subtitle_ebook_reader_theme),
-			keywords = listOf("reader", "ebook", "EPUB", "dark", "light"),
-			items = readerThemeSearchOptions,
-			label = { theme -> readerThemeSearchLabel(theme) },
-			selection = readerSettings.theme ?: ReaderLightTheme,
-			onSelect = { theme -> preferenceManager.readerTheme = theme }
 		))
 		add(switchRow(
 			id = "ebooks.paper-texture",

@@ -49,9 +49,6 @@ export {
   ReaderTapZoneLShaped,
   ReaderTapZoneOverlayLayerSelector,
   ReaderTapZoneRightLeft,
-  ReaderThemeAgedPaper,
-  ReaderThemeLight,
-  ReaderThemeSepia,
   ScrollEdgeTurnSlop,
   ScrollEdgeTurnSwipeThreshold,
   optionalNumber,
@@ -61,8 +58,6 @@ export {
   readerFlowMode,
   readerFoliateFlow,
   readerFontSource,
-  readerThemeKey,
-  readerThemePalette,
-  readerThemeUsesSepiaImageTreatment,
-  readerThemeUsesWarmPaperTreatment
+  readerPaperStockKey,
+  readerPaperPalette,
 } from './navic-reader-settings-core.js'

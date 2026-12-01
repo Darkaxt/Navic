@@ -471,9 +471,17 @@ private class LivingPlateView(
 		}
 		val colourAlpha = if (revealView.visibility == VISIBLE) revealView.alpha else 0f
 		if (colourAlpha > 0f) {
-			val layer = canvas.saveLayerAlpha(0f, 0f, w, h, (colourAlpha * 255f).toInt())
-			revealView.draw(canvas)
-			canvas.restoreToCount(layer)
+			// The caller's canvas is scaled to the curl raster: draw the view at its own scale first.
+			val colour = runCatching {
+				Bitmap.createBitmap(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+			}.getOrNull()
+			if (colour != null) {
+				if (drawViewAtNativeScale(revealView, Rect(0, 0, colour.width, colour.height), colour, null)) {
+					val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (colourAlpha * 255f).toInt() }
+					canvas.drawBitmap(colour, null, RectF(0f, 0f, w, h), paint)
+				}
+				colour.recycle()
+			}
 		}
 		val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
 		mask.shader = edgeGradient(0f, 0f, w, 0f)

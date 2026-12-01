@@ -762,7 +762,7 @@ class FoliateEpubEngineAdapterTest {
 				pageCount = 411
 			),
 			settings = defaultReaderSettings().copy(
-				theme = ReaderSepiaTheme,
+				paperStock = "rag",
 				fontSizePercent = 117,
 				tapZone = ReaderTapZoneLShaped
 			),

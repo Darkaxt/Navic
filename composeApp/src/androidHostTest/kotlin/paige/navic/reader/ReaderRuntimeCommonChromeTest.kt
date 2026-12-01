@@ -244,7 +244,6 @@ class ReaderRuntimeCommonChromeTest {
 			"readerGrayscaleEnabled",
 			"readerInvertedColors",
 			"readerOrientation",
-			"readerTheme",
 			"readerDirection",
 			"readerNavBarType",
 			"readerFlowMode",
@@ -1787,12 +1786,12 @@ class ReaderRuntimeCommonChromeTest {
 		val typographyIndex = indexOfRequired("title = \"Typography\"")
 		val spacingIndex = indexOfRequired("title = \"Spacing\"")
 		val pageLayoutIndex = indexOfRequired("title = \"Page layout\"")
-		val themeDeviceIndex = indexOfRequired("title = \"Theme and device\"")
+		val deviceIndex = indexOfRequired("title = \"Device\"")
 
 		assertTrue(
 			typographyIndex < spacingIndex &&
 				spacingIndex < pageLayoutIndex &&
-				pageLayoutIndex < themeDeviceIndex,
+				pageLayoutIndex < deviceIndex,
 			"General controls must be grouped into stable Komikku-style sections instead of one flat Anx control stream."
 		)
 		assertTrue(indexOfRequired("title = \"Font\"") > typographyIndex)
@@ -1802,8 +1801,7 @@ class ReaderRuntimeCommonChromeTest {
 		assertTrue(indexOfRequired("label = \"Paragraph spacing\"") > spacingIndex)
 		assertTrue(indexOfRequired("label = \"Side margin\"") > pageLayoutIndex)
 		assertTrue(indexOfRequired("label = \"Column threshold\"") > pageLayoutIndex)
-		assertTrue(indexOfRequired("title = \"Theme\"") > themeDeviceIndex)
-		assertTrue(indexOfRequired("title = \"Rotation\"") > themeDeviceIndex)
+		assertTrue(indexOfRequired("title = \"Rotation\"") > deviceIndex)
 	}
 
 	@Test
@@ -1824,7 +1822,7 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(generalPageText, "SettingsSection(title = \"Typography\")")
 		assertContains(generalPageText, "SettingsSection(title = \"Spacing\")")
 		assertContains(generalPageText, "SettingsSection(title = \"Page layout\")")
-		assertContains(generalPageText, "SettingsSection(title = \"Theme and device\")")
+		assertContains(generalPageText, "SettingsSection(title = \"Device\")")
 		assertContains(settingsDialogText, "val SectionVertical = 6.dp")
 		assertContains(settingsDialogText, "val SliderVertical = 6.dp")
 		assertContains(settingsDialogText, "import androidx.compose.ui.semantics.contentDescription")
@@ -1961,7 +1959,6 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(generalPageText, "internal fun KomikkuGeneralSettingsPage(")
 		assertContains(generalPageText, "ReaderSupportedFontFamilies")
 		assertContains(generalPageText, "ReaderSupportedFontSources")
-		assertContains(generalPageText, "ReaderSupportedThemes")
 		assertContains(generalPageText, "ReaderSupportedOrientations")
 		assertContains(visualPagesText, "internal fun KomikkuCustomFilterSettingsPage(")
 		assertFalse(
@@ -2094,9 +2091,7 @@ class ReaderRuntimeCommonChromeTest {
 		assertFalse(readerRootText.contains("KomikkuWhispersyncPlaybackControl("))
 		assertContains(readerRootText, ".align(Alignment.TopCenter)")
 		assertContains(readerRootText, "!controllerState.selectionActions.visible &&")
-		assertContains(readerRootText, "readerTheme = controllerState.chrome.settings.theme")
-		assertContains(transportBody, "readerTheme: String?")
-		assertContains(transportBody, "readerThemeForegroundColor(readerTheme).copy(alpha = 0.86f)")
+		assertContains(transportBody, "ReaderInkColor.copy(alpha = 0.86f)")
 		// Only the explicit no-current-page-cue state selects the error tint.
 		assertContains(transportBody, "if (transport.noAudioCueOnPage) ReaderTransportNoAudioRed else tint")
 		assertFalse(transportBody.contains("MaterialTheme.colorScheme.onSurface"))

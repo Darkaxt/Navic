@@ -346,7 +346,6 @@ class PreferenceManager(
 	var readerGrayscaleEnabled by preference(false)
 	var readerInvertedColors by preference(false)
 	var readerOrientation by preference("default")
-	var readerTheme by preference("light")
 	var readerDirection by preference("default")
 	var readerPaperTextureEnabled by preference(true)
 	var readerPageEdgesEnabled by preference(true)

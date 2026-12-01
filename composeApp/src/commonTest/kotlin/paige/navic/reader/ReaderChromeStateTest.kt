@@ -73,43 +73,17 @@ class ReaderChromeStateTest {
 	@Test
 	fun typographyControlsUpdateReaderSettings() {
 		val larger = ReaderChromeState().adjustFontSize(12)
-		val sepia = larger.toggleTheme()
+		val sepia = larger
 		val scrolled = sepia.togglePagedMode()
 		val serif = scrolled.toggleFontFamily()
 		val taller = serif.adjustLineHeight(0.1)
 		val wider = taller.adjustMargin(8)
 
 		assertEquals(DefaultReaderFontSizePercent + 12, larger.settings.fontSizePercent)
-		assertEquals(ReaderSepiaTheme, sepia.settings.theme)
 		assertFalse(scrolled.settings.paged ?: true)
 		assertEquals("Georgia, serif", serif.settings.fontFamily)
 		assertEquals(1.9, taller.settings.lineHeight)
 		assertEquals(8, wider.settings.marginPercent)
-	}
-
-	@Test
-	fun themeControlsCycleThroughReaderPalettes() {
-		var state = ReaderChromeState()
-		val visited = mutableListOf<String>()
-
-		repeat(ReaderSupportedThemes.size) {
-			state = state.toggleTheme()
-			visited += state.settings.theme ?: error("theme must be normalized")
-		}
-
-		assertEquals(
-			ReaderSupportedThemes.drop(1) + ReaderSupportedThemes.take(1),
-			visited
-		)
-		assertEquals("Sepia", readerThemeShortLabel(ReaderSepiaTheme))
-		assertEquals("Black", readerThemeShortLabel(ReaderBlackTheme))
-	}
-
-	@Test
-	fun agedPaperIsAStableReaderTheme() {
-		assertEquals("aged-paper", normalizedReaderTheme("aged-paper"))
-		assertTrue("aged-paper" in ReaderSupportedThemes)
-		assertEquals("Aged", readerThemeShortLabel("aged-paper"))
 	}
 
 	@Test

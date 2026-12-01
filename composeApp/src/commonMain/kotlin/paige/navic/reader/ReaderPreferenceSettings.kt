@@ -84,7 +84,6 @@ fun PreferenceManager.readerDefaultSettings(): ReaderSettings {
 		grayscaleEnabled = readerGrayscaleEnabled,
 		invertedColors = readerInvertedColors,
 		orientation = readerOrientation,
-		theme = readerTheme,
 		direction = readerDirection,
 		paperTextureEnabled = readerPaperTextureEnabled,
 		pageEdgesEnabled = readerPageEdgesEnabled,
@@ -145,7 +144,6 @@ fun PreferenceManager.setReaderDefaultSettings(settings: ReaderSettings) {
 	readerGrayscaleEnabled = normalized.grayscaleEnabled ?: false
 	readerInvertedColors = normalized.invertedColors ?: false
 	readerOrientation = normalized.orientation ?: ReaderOrientationDefault
-	readerTheme = normalized.theme ?: ReaderLightTheme
 	readerDirection = normalized.direction ?: ReaderDirectionDefault
 	readerPaperTextureEnabled = normalized.paperTextureEnabled ?: true
 	readerPageEdgesEnabled = normalized.pageEdgesEnabled ?: true
@@ -244,7 +242,6 @@ private fun ReaderSettings.withReaderSettingsOverride(override: ReaderSettings):
 		grayscaleEnabled = override.grayscaleEnabled ?: grayscaleEnabled,
 		invertedColors = override.invertedColors ?: invertedColors,
 		orientation = override.orientation ?: orientation,
-		theme = override.theme ?: theme,
 		direction = override.direction ?: direction,
 		paperTextureEnabled = override.paperTextureEnabled ?: paperTextureEnabled,
 		pageEdgesEnabled = override.pageEdgesEnabled ?: pageEdgesEnabled,
@@ -305,7 +302,6 @@ private fun ReaderSettings.normalizedReaderOverrideSettings(): ReaderSettings {
 		grayscaleEnabled = if (grayscaleEnabled != null) normalized.grayscaleEnabled else null,
 		invertedColors = if (invertedColors != null) normalized.invertedColors else null,
 		orientation = if (orientation != null) normalized.orientation else null,
-		theme = if (theme != null) normalized.theme else null,
 		direction = if (direction != null) normalized.direction else null,
 		paperTextureEnabled = if (paperTextureEnabled != null) normalized.paperTextureEnabled else null,
 		pageEdgesEnabled = if (pageEdgesEnabled != null) normalized.pageEdgesEnabled else null,
@@ -405,7 +401,6 @@ private fun JsonObject.toReaderSettings(): ReaderSettings =
 		grayscaleEnabled = booleanValue("grayscaleEnabled"),
 		invertedColors = booleanValue("invertedColors"),
 		orientation = stringValue("orientation"),
-		theme = stringValue("theme"),
 		direction = stringValue("direction"),
 		paperTextureEnabled = booleanValue("paperTextureEnabled"),
 		pageEdgesEnabled = booleanValue("pageEdgesEnabled"),
@@ -463,7 +458,6 @@ private fun ReaderSettings.toJsonObject(): JsonObject =
 		grayscaleEnabled?.let { put("grayscaleEnabled", it) }
 		invertedColors?.let { put("invertedColors", it) }
 		orientation?.let { put("orientation", it) }
-		theme?.let { put("theme", it) }
 		direction?.let { put("direction", it) }
 		paperTextureEnabled?.let { put("paperTextureEnabled", it) }
 		pageEdgesEnabled?.let { put("pageEdgesEnabled", it) }

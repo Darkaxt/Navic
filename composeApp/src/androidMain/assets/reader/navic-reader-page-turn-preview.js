@@ -18,7 +18,7 @@ import {
   readerViewportSize,
   setStylesImportant,
 } from './navic-reader-helpers.js'
-import { readerThemePalette } from './navic-reader-settings.js'
+import { readerPaperPalette } from './navic-reader-settings.js'
 import { stableHash } from './navic-reader-identity.js'
 import {
   readerCommitRenderedDestination,
@@ -461,7 +461,7 @@ function pageTurnCaptureGeometry() {
   const pages = spreadMode === 'spread'
     ? [pageRect('left', geometry.pages.left), pageRect('right', geometry.pages.right)]
     : [pageRect('full', geometry.pages.full)]
-  const background = readerThemePalette(this.readerSettings?.theme).background
+  const background = readerPaperPalette(this.readerSettings?.paperStock).background
   const reverseFaceColorArgb = readerCssColorToArgb(background)
   return {
     viewportWidth: viewport.width,
@@ -505,7 +505,7 @@ function pageTurnRasterDescriptor(pageIndex) {
     viewportHeight: geometry.viewportHeight,
   }
   const decorationState = {
-    theme: settings.theme || '',
+    paperStock: settings.paperStock || '',
     paperTextureEnabled: settings.paperTextureEnabled !== false,
     pageEdgesEnabled: settings.pageEdgesEnabled !== false,
     paperStainsEnabled: settings.paperStainsEnabled !== false,

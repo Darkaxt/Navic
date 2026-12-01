@@ -4,8 +4,20 @@
 // Spec: docs/superpowers/specs/2026-11-30-reader-paper-styles-design.md
 
 export const PaperStocks = Object.freeze(['vellum', 'rag', 'pulp', 'modern', 'polymer', 'austerity'])
-export const PaperEffects = Object.freeze(['blood', 'water', 'soot', 'wear'])
+export const PaperEffects = Object.freeze(['blood', 'water', 'soot', 'wear', 'ink'])
 export const PaperDefaultStock = 'modern'
+// The stock is the reader's whole look (the reader themes were dropped, owner 2026-12-01): the page
+// colour under the donor texture, grain, edge toning, foxing, and `ink`, the density at which media
+// prints into the paper. Values agreed on the tuning lab (reader-paper-styles/index.html).
+export const PaperInk = '#262220'
+export const PaperStockBase = Object.freeze({
+  vellum: Object.freeze({ rgb: [254, 244, 246], grain: 0.06, edge: 0.16, foxing: 0, ink: 0.9, accent: '#8a5a2b' }),
+  rag: Object.freeze({ rgb: [242, 233, 212], grain: 0.05, edge: 0.14, foxing: 0.6, ink: 0.9, accent: '#8a5a2b' }),
+  pulp: Object.freeze({ rgb: [233, 219, 193], grain: 0.08, edge: 0.24, foxing: 0.15, ink: 0.84, accent: '#8a5526' }),
+  modern: Object.freeze({ rgb: [250, 247, 240], grain: 0.03, edge: 0.06, foxing: 0, ink: 0.95, accent: '#5b6fed' }),
+  polymer: Object.freeze({ rgb: [244, 247, 250], grain: 0, edge: 0, foxing: 0, ink: 0.97, accent: '#8b5cf6' }),
+  austerity: Object.freeze({ rgb: [225, 217, 200], grain: 0.09, edge: 0.10, foxing: 0, ink: 0.82, accent: '#6e6e6e' }),
+})
 // Every effect is drawn procedurally (navic-reader-paper-draw.js); `variant` picks the family.
 // Edge-soaked water and scorched soot are not families: the event's `edge` decides those.
 export const PaperBloodFamilies = Object.freeze(['drop', 'spatter', 'drip', 'smear', 'mist', 'pool'])
@@ -20,7 +32,7 @@ export const PaperDefaultParams = Object.freeze({
     rag: { porosity: 0.5, showThrough: 0.04, ghost: 0, highlight: { rgb: [92, 74, 58], alpha: { light: 0.5, sepia: 0.55, dark: 0.6 }, blend: 'multiply', shape: 'underline' } },
     pulp: { porosity: 0.8, showThrough: 0.04, ghost: 0, highlight: { rgb: [236, 196, 52], alpha: { light: 0.38, sepia: 0.42, dark: 0.36 }, blend: 'multiply', shape: 'wash' } },
     modern: { porosity: 0.5, showThrough: 0, ghost: 0, highlight: { rgb: [246, 195, 67], alpha: { light: 0.4, sepia: 0.4, dark: 0.4 }, blend: 'normal', shape: 'wash' } },
-    polymer: { porosity: 0, showThrough: 0, ghost: 0.05, hexCellPx: 14, hexContrast: 0.025, // Owner: "some clean purple shadow under the words, like background light".
+    polymer: { porosity: 0, showThrough: 0, ghost: 0.05, hexCellPx: 2.8, hexContrast: 0.025, // Owner: "some clean purple shadow under the words, like background light".
       highlight: { rgb: [139, 92, 246], alpha: { light: 0.5, sepia: 0.5, dark: 0.6 }, blend: 'normal', shape: 'backlight' } },
     austerity: { porosity: 0.8, showThrough: 0, ghost: 0, highlight: { rgb: [110, 110, 110], alpha: { light: 0.3, sepia: 0.32, dark: 0.45 }, blend: 'multiply', shape: 'bar' } },
   },
@@ -395,14 +407,14 @@ export const paperWearForPage = ({ bookKey = '', pageIndex = 0, params = null } 
   }
 }
 
-export const paperHighlightStyle = (stockParams, themeKey = 'light') => {
+export const paperHighlightStyle = stockParams => {
   const highlight = stockParams?.highlight || PaperDefaultParams.stocks.modern.highlight
   const rgb = Array.isArray(highlight.rgb) && highlight.rgb.length === 3 ? highlight.rgb : [246, 195, 67]
-  const alpha = Number(highlight.alpha?.[themeKey] ?? highlight.alpha?.light ?? 0.4)
+  const alpha = Number(highlight.alpha?.light ?? highlight.alpha ?? 0.4)
   return {
     color: `rgba(${rgb.map(v => Math.round(v)).join(', ')}, ${Math.round(alpha * 1000) / 1000})`,
-    // A blend may be per theme: screen only lightens, so it vanishes on a light sheet.
-    blend: (typeof highlight.blend === 'object' ? highlight.blend?.[themeKey] ?? highlight.blend?.light : highlight.blend) || 'normal',
+    // Every stock is a light sheet (the themes are gone): take the light-paper blend.
+    blend: (typeof highlight.blend === 'object' ? highlight.blend?.light : highlight.blend) || 'normal',
     shape: highlight.shape || 'wash',
   }
 }

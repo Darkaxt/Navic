@@ -3,9 +3,8 @@ import {
   ReaderFlowPagedVertical,
   ReaderFlowScrolled,
   ReaderFlowScrolledGaps,
-  readerThemeKey,
-  readerThemePalette,
-  readerThemeUsesWarmPaperTreatment,
+  readerPaperStockKey,
+  readerPaperPalette,
 } from './navic-reader-settings-core.js'
 export const readerSurfaceSpreadMode = ({
   flowMode = '',
@@ -113,7 +112,7 @@ export const readerSurfacePageDecorationGeometry = ({
         width: boundedSpread ? readerPercentValue(pageWidthPercent) : '50%',
       },
     },
-    theme: readerThemeKey(settings?.theme),
+    paperStock: readerPaperStockKey(settings?.paperStock),
     coverTint,
     layoutProfile,
   }
@@ -198,8 +197,8 @@ const readerRgba = (channels, alpha) =>
   `rgba(${channels.red}, ${channels.green}, ${channels.blue}, ${alpha})`
 
 export const readerSurfaceBackCoverPalette = (settings, coverTint) => {
-  const theme = readerThemePalette(settings?.theme)
-  const warm = readerThemeUsesWarmPaperTreatment(settings?.theme)
+  const theme = readerPaperPalette(settings?.paperStock)
+  const warm = false
   const base = readerReadableCoverTintChannels(coverTint) || theme.background
   return {
     base,
@@ -235,14 +234,7 @@ export const readerSurfaceBackCoverBackground = (settings, geometry) => {
   return `linear-gradient(90deg, transparent 0%, transparent ${readerPercentValue(coverStart)}, ${readerRgba(coverPalette.outer, 0.92)} ${readerPercentValue(coverStart)}, ${readerRgba(coverPalette.base, 0.86)} ${readerPercentValue(fade)}, ${readerRgba(coverPalette.middle, 0.82)} ${readerPercentValue(Math.min(inset, fade + 0.16))}, ${readerRgba(coverPalette.edge, 0.90)} ${readerPercentValue(inset)}, transparent ${readerPercentValue(inset)}, transparent ${readerPercentValue(reverseInset)}, ${readerRgba(coverPalette.edge, 0.90)} ${readerPercentValue(reverseInset)}, ${readerRgba(coverPalette.middle, 0.82)} ${readerPercentValue(Math.max(reverseInset, reverseFade - 0.16))}, ${readerRgba(coverPalette.base, 0.86)} ${readerPercentValue(reverseFade)}, ${readerRgba(coverPalette.outer, 0.92)} ${readerPercentValue(reverseCoverStart)}, transparent ${readerPercentValue(reverseCoverStart)}, transparent 100%)`
 }
 
-export const readerSurfacePaperBaseBackground = (settings, spreadMode = '') => {
-  const palette = readerThemePalette(settings?.theme)
-  if (!readerThemeUsesWarmPaperTreatment(settings?.theme)) {
-    return { image: 'none', color: palette.background }
-  }
-  const edgeStrength = spreadMode === 'spread' ? '.10' : '.08'
-  return {
-    image: `linear-gradient(90deg, rgba(118,76,31,${edgeStrength}) 0%, rgba(255,244,212,.09) 7%, rgba(255,244,212,0) 19%, rgba(255,244,212,0) 81%, rgba(103,65,26,${edgeStrength}) 100%)`,
-    color: palette.background,
-  }
-}
+export const readerSurfacePaperBaseBackground = settings => ({
+  image: 'none',
+  color: readerPaperPalette(settings?.paperStock).background,
+})

@@ -167,12 +167,9 @@ import paige.navic.reader.DefaultReaderFontSizePercent
 import paige.navic.reader.DefaultReaderLineHeight
 import paige.navic.reader.DefaultReaderParagraphSpacingPercent
 import paige.navic.reader.ReaderBookFontFamily
-import paige.navic.reader.ReaderBlackTheme
-import paige.navic.reader.ReaderDarkTheme
 import paige.navic.reader.ReaderDirectionDefault
 import paige.navic.reader.ReaderDirectionLtr
 import paige.navic.reader.ReaderDirectionRtl
-import paige.navic.reader.ReaderDuskTheme
 import paige.navic.reader.ReaderDyslexicFontFamily
 import paige.navic.reader.ReaderFlowPaged
 import paige.navic.reader.ReaderFlowPagedVertical
@@ -183,7 +180,6 @@ import paige.navic.reader.ReaderFontSourceNavic
 import paige.navic.reader.ReaderFontSourcePublisher
 import paige.navic.reader.ReaderFontSourceSystem
 import paige.navic.reader.ReaderHumanistFontFamily
-import paige.navic.reader.ReaderLightTheme
 import paige.navic.reader.ReaderMonoFontFamily
 import paige.navic.reader.ReaderNavBarTypeBottom
 import paige.navic.reader.ReaderNavBarTypeVerticalLeft
@@ -205,7 +201,6 @@ import paige.navic.reader.ReaderRemoteFontDownloadStatusDownloading
 import paige.navic.reader.ReaderRemoteFontDownloadStatusFailed
 import paige.navic.reader.ReaderRemoteFontDownloadStatusPaused
 import paige.navic.reader.ReaderSansFontFamily
-import paige.navic.reader.ReaderSepiaTheme
 import paige.navic.reader.ReaderSerifFontFamily
 import paige.navic.reader.ReaderTapZoneDefault
 import paige.navic.reader.ReaderTapZoneDisabled
@@ -237,7 +232,6 @@ fun SettingsEbooksScreen() {
 	val settings = preferenceManager.readerDefaultSettings()
 	val fontFamily = ReaderFontFamilyOption.forFontFamily(settings.fontFamily)
 	val fontSource = ReaderFontSourceOption.forFontSource(settings.fontSource)
-	val theme = ReaderThemeOption.forTheme(settings.theme)
 	val direction = ReaderDirectionOption.forDirection(settings.direction)
 	val navBarType = ReaderNavBarTypeOption.forNavBarType(settings.navBarType)
 	val flow = ReaderFlowOption.forFlowMode(settings.flowMode, settings.paged)
@@ -451,14 +445,6 @@ fun SettingsEbooksScreen() {
 						subtitle = { Text(stringResource(Res.string.subtitle_ebook_reader_inverted_colors)) },
 						value = preferenceManager.readerInvertedColors,
 						onSetValue = { enabled -> preferenceManager.readerInvertedColors = enabled }
-					)
-					SettingSelectionRow(
-						title = { Text(stringResource(Res.string.option_ebook_reader_theme)) },
-						items = ReaderThemeOption.entries.toImmutableList(),
-						label = { option -> stringResource(option.title) },
-						description = stringResource(Res.string.subtitle_ebook_reader_theme),
-						selection = theme,
-						onSelect = { option -> preferenceManager.readerTheme = option.theme }
 					)
 					SettingSwitchRow(
 						title = { Text(stringResource(Res.string.option_ebook_reader_paper_texture)) },

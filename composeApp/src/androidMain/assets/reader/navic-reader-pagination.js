@@ -33,8 +33,6 @@ import {
   ReaderSurfacePaperTextureLayerSelector,
   ReaderTapZoneDefault,
   ReaderTapZoneDisabled,
-  ReaderThemeLight,
-  ReaderThemeSepia,
   ScrollEdgeTurnSlop,
   ScrollEdgeTurnSwipeThreshold,
   optionalNumber,
@@ -43,8 +41,8 @@ import {
   readerFlowMode,
   readerFoliateFlow,
   readerFontSource,
-  readerThemeKey,
-  readerThemePalette
+  readerPaperStockKey,
+  readerPaperPalette
 } from './navic-reader-settings.js'
 import {
   normalizedReaderPdfFitMode,
@@ -53,7 +51,6 @@ import {
 import {
   readerRoot,
   overlayClass,
-  ReaderThemePalettes,
   log,
   logError,
   readerTraceValue,
@@ -1419,7 +1416,7 @@ function readerPageNumberRasterPresentation(visualPageOrdinal, pageCount) {
   if (!label) return null
   const rootStyle = getComputedStyle(document.documentElement)
   const foreground = rootStyle.getPropertyValue('--reader-foreground').trim() ||
-    readerThemePalette(this.readerSettings?.theme).foreground
+    readerPaperPalette(this.readerSettings?.paperStock).foreground
   const liveLayer = this.pageNumberLayer && readerRoot.contains(this.pageNumberLayer) ? this.pageNumberLayer : null
   const liveBottom = liveLayer ? parseFloat(getComputedStyle(liveLayer).bottom) : NaN
   return {

@@ -4,8 +4,8 @@ import {
   ReaderDirectionRtl,
   ReaderDocumentThemeStyleId,
   readerDirectionMode,
-  readerThemeKey,
-  readerThemePalette,
+  readerPaperStockKey,
+  readerPaperPalette,
 } from './navic-reader-settings.js'
 import {
   applyReaderParagraphSpacing,
@@ -623,7 +623,7 @@ export const readerIllustrationCss = () => `
 
 export const applyReaderContentDocumentRenderProfile = (doc, settings = {}, sectionIndex = undefined, book = undefined) => {
   if (!doc?.documentElement) return false
-  const palette = readerThemePalette(settings.theme)
+  const palette = readerPaperPalette(settings?.paperStock)
   const root = doc.documentElement
   const body = doc.body
   const styleHost = doc.head || root
@@ -631,7 +631,7 @@ export const applyReaderContentDocumentRenderProfile = (doc, settings = {}, sect
   applyReaderIllustrationPlate(doc, settings, sectionIndex, book)
   normalizeReaderLineFragmentParagraphs(doc, settings)
   applyReaderParagraphSpacing(doc, settings)
-  root.dataset.navicReaderTheme = readerThemeKey(settings.theme)
+  root.dataset.navicReaderPaperStock = readerPaperStockKey(settings.paperStock)
   delete root.dataset.navicPaperTextureKey
   delete root.dataset.navicPaperTextureAsset
   let themeStyle = doc.getElementById(ReaderDocumentThemeStyleId)
@@ -784,7 +784,7 @@ const transformedDocumentProof = doc => {
   return Object.freeze({
     rootDirection: root.getAttribute('dir') || '',
     bodyDirection: body.getAttribute('dir') || '',
-    theme: root.dataset.navicReaderTheme || '',
+    paperStock: root.dataset.navicReaderPaperStock || '',
     lineFragmentsNormalized: root.dataset.navicLineFragmentsNormalized === 'true',
     looseParagraphCount: doc.querySelectorAll('[data-navic-loose-text-paragraph="true"]').length,
     paragraphBlockCount: doc.querySelectorAll('[data-navic-paragraph-block="true"]').length,
@@ -842,7 +842,7 @@ export const readerLiveIssuedRasterPlan = target => {
     viewportHeight,
   }))
   const decorationFingerprint = stableHash(JSON.stringify({
-    theme: settings.theme || '',
+    paperStock: settings.paperStock || '',
     paperTextureEnabled: settings.paperTextureEnabled !== false,
     pageEdgesEnabled: settings.pageEdgesEnabled !== false,
     paperStainsEnabled: settings.paperStainsEnabled !== false,

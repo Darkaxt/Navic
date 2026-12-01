@@ -39,7 +39,6 @@ import {
   ReaderSurfacePaperTextureLayerSelector,
   ReaderTapZoneDefault,
   ReaderTapZoneDisabled,
-  ReaderThemeLight,
   ScrollEdgeTurnSlop,
   ScrollEdgeTurnSwipeThreshold,
   optionalNumber,
@@ -48,14 +47,12 @@ import {
   readerFlowMode,
   readerFoliateFlow,
   readerFontSource,
-  readerThemeKey,
-  readerThemePalette,
-  readerThemeUsesSepiaImageTreatment
+  readerPaperStockKey,
+  readerPaperPalette,
 } from './navic-reader-settings.js'
 import {
   readerRoot,
   overlayClass,
-  ReaderThemePalettes,
   log,
   logError,
   readerTraceValue,
@@ -1171,41 +1168,10 @@ function classifyReaderLinks(doc) {
   }
 }
 
-function toggleSepiaImageOverlayFromEvent(doc, event, mediaTapTarget = null) {
-  if (event.defaultPrevented || event.button > 0) return false
-  if (!readerThemeUsesSepiaImageTreatment(this.readerSettings?.theme)) return false
-  if (!mediaTapTarget) {
-    const anchor = closestElement(event.target, 'a[href]')
-    mediaTapTarget = readerMediaTapTargetForEvent(doc, event, anchor)
-  }
-  const image = readerImageFromMediaTarget(mediaTapTarget)
-  if (!image) return false
-  this.rememberReaderContentActionTouch(doc, event, {
-    kind: 'media',
-    source: 'image',
-  })
-  post(this.readerContentActionClaimPayload(doc, event, {
-    kind: 'image',
-    source: 'image',
-    image,
-    mediaTapTarget,
-  }))
-  event.preventDefault?.()
-  event.stopPropagation?.()
-  event.stopImmediatePropagation?.()
-  const disabled = image.dataset.navicSepiaOverlay === 'off'
-  if (disabled) {
-    delete image.dataset.navicSepiaOverlay
-  } else {
-    image.dataset.navicSepiaOverlay = 'off'
-  }
-  markReaderMediaTapHandled(doc, event, image || mediaTapTarget)
-  log('image:sepia-overlay', disabled ? 'on' : 'off')
-  readerTrace('image:sepia-overlay', {
-    state: disabled ? 'on' : 'off',
-    tagName: image.tagName || 'img',
-  })
-  return true
+// Images print into the paper (one fixed treatment), so a tap has no overlay to toggle; callers
+// treat false as "not handled".
+function toggleSepiaImageOverlayFromEvent() {
+  return false
 }
 
 function attachSepiaImageOverlayToggle(doc) {

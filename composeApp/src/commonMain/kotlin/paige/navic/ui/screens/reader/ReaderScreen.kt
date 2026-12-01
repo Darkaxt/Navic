@@ -37,6 +37,7 @@ import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.manager.recordReaderBookPrepared
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
+import paige.navic.reader.resolveReaderPaperChoice
 import paige.navic.reader.ReaderIllustrationResolver
 import paige.navic.reader.ReaderIllustrationSet
 import paige.navic.reader.readerPaperOverride
@@ -172,7 +173,6 @@ fun ReaderScreen(reader: Screen.Reader) {
 		preferenceManager.readerGrayscaleEnabled,
 		preferenceManager.readerInvertedColors,
 		preferenceManager.readerOrientation,
-		preferenceManager.readerTheme,
 		preferenceManager.readerDirection,
 		preferenceManager.readerNavBarType,
 		preferenceManager.readerFlowMode,
@@ -272,7 +272,10 @@ fun ReaderScreen(reader: Screen.Reader) {
 	}
 	val runtimeSettings = settings.withReaderListeningSettings(listeningSettings)
 		// Turning plates off drops them in the same settings change, not after the re-resolve.
-		.copy(illustrations = illustrationSet?.takeIf { illustrationsEnabled } ?: ReaderIllustrationSet.None)
+		.copy(
+			illustrations = illustrationSet?.takeIf { illustrationsEnabled } ?: ReaderIllustrationSet.None,
+			paperStock = resolveReaderPaperChoice(paperOverride.stock, paperOverride.effects, null).stock
+		)
 	val readaloudSyncEnabled = runtimeSettings.readaloudSyncEnabled != false
 	val whispersyncReadaloudPlaybackState = audiobookMiniPlayerState.toWhispersyncReadaloudPlaybackUiState(
 		playbackPlan = whispersyncPlaybackPlan,

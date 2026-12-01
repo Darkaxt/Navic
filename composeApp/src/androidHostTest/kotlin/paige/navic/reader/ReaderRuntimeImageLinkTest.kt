@@ -482,7 +482,7 @@ class ReaderRuntimeImageLinkTest {
 	fun androidReaderInjectsThemeColorsIntoPublicationDocuments() {
 		val bridgeText = readerBridgeText()
 
-		assertContains(bridgeText, "const palette = readerThemePalette(settings.theme)")
+		assertContains(bridgeText, "const palette = readerPaperPalette(settings?.paperStock)")
 		assertContains(bridgeText, "this.readerSettings = settings")
 		assertContains(bridgeText, "this.applyDocumentTheme(content.doc, settings, content.index)")
 		assertContains(bridgeText, "applyThemeToLoadedContent")
@@ -500,28 +500,6 @@ class ReaderRuntimeImageLinkTest {
 		assertContains(bridgeText, "html, body")
 		assertContains(bridgeText, "background-color: var(--reader-background) !important")
 		assertContains(bridgeText, "color: var(--reader-foreground) !important")
-	}
-
-	@Test
-	fun androidReaderAppliesToggleableSepiaOverlayToWhiteBackedImages() {
-		val bridgeText = readerBridgeText()
-
-		assertContains(bridgeText, "ReaderThemeSepia")
-		assertContains(bridgeText, "readerThemeKey(settings?.theme)")
-		assertContains(bridgeText, "attachSepiaImageOverlayToggle")
-		assertContains(bridgeText, "readerImageFromMediaTarget")
-		assertContains(bridgeText, "data-navic-sepia-overlay")
-		assertContains(bridgeText, "img:not([data-navic-sepia-overlay=\"off\"])")
-		assertContains(bridgeText, "mix-blend-mode: multiply")
-		assertContains(bridgeText, "mix-blend-mode: normal !important")
-		assertContains(bridgeText, "event.stopImmediatePropagation()")
-		assertContains(bridgeText, "image:sepia-overlay")
-		val sepiaImageRule = bridgeText.substringAfter("img:not([data-navic-sepia-overlay=\"off\"]) {")
-			.substringBefore("}")
-		assertFalse(
-			sepiaImageRule.contains("background-color"),
-			"Sepia image overlay must not fill transparent image pixels with a second sepia background."
-		)
 	}
 
 	@Test
@@ -553,7 +531,6 @@ class ReaderRuntimeImageLinkTest {
 			"Reader link navigation must ignore media/image anchors before resolving hrefs."
 		)
 		assertContains(bridgeText, "toggleSepiaImageOverlayFromEvent(doc, event)")
-		assertContains(bridgeText, "const image = readerImageFromMediaTarget(mediaTapTarget)")
 	}
 
 	@Test
@@ -1294,7 +1271,6 @@ class ReaderRuntimeImageLinkTest {
 		assertContains(bridgeText, "toggleSepiaImageOverlayFromEvent(doc, event)")
 		assertContains(sepiaToggle, "touchstart")
 		assertContains(sepiaToggle, "touchend")
-		assertContains(bridgeText, "markReaderMediaTapHandled(doc, event, image || mediaTapTarget)")
 		assertContains(bridgeText, "readerShouldSuppressMediaSyntheticClick(doc, event, anchor)")
 		assertContains(bridgeText, "__navicSuppressNextMediaClickUntil")
 		assertContains(bridgeText, "performance.now() <= suppressUntil")
@@ -1304,7 +1280,6 @@ class ReaderRuntimeImageLinkTest {
 		assertContains(sepiaToggle, "__navicLastMediaTapHandledAt")
 		assertContains(bridgeText, "readerLastMediaTapRectContainsPoint")
 		assertContains(bridgeText, "__navicLastMediaTapRect")
-		assertContains(bridgeText, "markReaderMediaTapHandled(doc, event, image || mediaTapTarget)")
 		assertTrue(
 			linkNavigation.indexOf("readerShouldSuppressMediaSyntheticClick(doc, event, anchor)") <
 				linkNavigation.indexOf("const rawHref"),
@@ -1338,7 +1313,6 @@ class ReaderRuntimeImageLinkTest {
 			"Reader link navigation must let media/image hit testing consume the tap before href resolution."
 		)
 		assertContains(bridgeText, "toggleSepiaImageOverlayFromEvent(doc, event)")
-		assertContains(bridgeText, "const image = readerImageFromMediaTarget(mediaTapTarget)")
 	}
 
 	@Test

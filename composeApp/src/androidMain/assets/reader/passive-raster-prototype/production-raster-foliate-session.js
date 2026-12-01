@@ -39,7 +39,7 @@ import {
   readerDirectionMode,
   readerFlowMode,
   readerFoliateFlow,
-  readerThemePalette,
+  readerPaperPalette,
 } from '../navic-reader-settings.js'
 import { throwIfOperationAborted } from './bounded-operation-runtime.js'
 import { requiredString } from './synthetic-raster-foliate-session.js'
@@ -323,7 +323,7 @@ const applyPassiveLayout = (view, target, settings, render, pageBox) => {
   for (const content of renderer.getContents?.() || []) {
     applyReaderContentDocumentRenderProfile(content.doc, settings, content.index, view.book)
   }
-  const palette = readerThemePalette(settings.theme)
+  const palette = readerPaperPalette(settings?.paperStock)
   for (const element of [view, renderer]) {
     setStylesImportant(element, {
       background: palette.background,

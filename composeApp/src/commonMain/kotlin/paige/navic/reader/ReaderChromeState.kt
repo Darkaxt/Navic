@@ -70,12 +70,6 @@ const val ReaderFontSourceNavic = "navic"
 const val ReaderFontSourceSystem = "system"
 const val ReaderFontSourcePublisher = "publisher"
 const val ReaderFontSourceCustom = "custom"
-const val ReaderLightTheme = "light"
-const val ReaderSepiaTheme = "sepia"
-const val ReaderAgedPaperTheme = "aged-paper"
-const val ReaderDuskTheme = "dusk"
-const val ReaderDarkTheme = "dark"
-const val ReaderBlackTheme = "black"
 const val ReaderDirectionDefault = "default"
 const val ReaderDirectionLtr = "ltr"
 const val ReaderDirectionRtl = "rtl"
@@ -163,15 +157,6 @@ val ReaderSupportedTapZoneInvertModes: List<String> = listOf(
 	ReaderTapZoneInvertBoth
 )
 
-val ReaderSupportedThemes: List<String> = listOf(
-	ReaderLightTheme,
-	ReaderSepiaTheme,
-	ReaderAgedPaperTheme,
-	ReaderDuskTheme,
-	ReaderDarkTheme,
-	ReaderBlackTheme
-)
-
 val ReaderSupportedFlowModes: List<String> = listOf(
 	ReaderFlowPaged,
 	ReaderFlowPagedVertical,
@@ -250,9 +235,6 @@ fun normalizedReaderCustomFontUrl(customFontUrl: String?): String? =
 	customFontUrl
 		?.trim()
 		?.takeIf { it.isNotEmpty() }
-
-fun normalizedReaderTheme(theme: String?): String =
-	ReaderSupportedThemes.firstOrNull { supported -> supported == theme } ?: ReaderLightTheme
 
 fun normalizedReaderColorFilterMode(colorFilterMode: String?): String =
 	ReaderSupportedColorFilterModes.firstOrNull { supported -> supported == colorFilterMode }
@@ -575,12 +557,6 @@ fun readerOptionsTabLabel(tab: ReaderOptionsTab): String =
 		ReaderOptionsTab.PdfImage -> "PDF/Image"
 	}
 
-fun nextReaderTheme(theme: String?): String {
-	val normalized = normalizedReaderTheme(theme)
-	val index = ReaderSupportedThemes.indexOf(normalized).takeIf { it >= 0 } ?: 0
-	return ReaderSupportedThemes[(index + 1) % ReaderSupportedThemes.size]
-}
-
 fun nextReaderFontFamily(fontFamily: String?): String {
 	val normalized = normalizedReaderFontFamily(fontFamily)
 	val index = ReaderSupportedFontFamilies.indexOf(normalized).takeIf { it >= 0 } ?: 0
@@ -647,16 +623,6 @@ fun readerFontSourceShortLabel(fontSource: String?): String =
 		ReaderFontSourcePublisher -> "Book"
 		ReaderFontSourceCustom -> "Imported"
 		else -> "Navic"
-	}
-
-fun readerThemeShortLabel(theme: String?): String =
-	when (normalizedReaderTheme(theme)) {
-		ReaderSepiaTheme -> "Sepia"
-		ReaderAgedPaperTheme -> "Aged"
-		ReaderDuskTheme -> "Dusk"
-		ReaderDarkTheme -> "Dark"
-		ReaderBlackTheme -> "Black"
-		else -> "Light"
 	}
 
 fun readerFlowShortLabel(flowMode: String?, paged: Boolean?): String =
@@ -755,7 +721,6 @@ fun defaultReaderSettings(): ReaderSettings =
 		grayscaleEnabled = false,
 		invertedColors = false,
 		orientation = ReaderOrientationDefault,
-		theme = ReaderLightTheme,
 		direction = ReaderDirectionDefault,
 		paperTextureEnabled = true,
 		pageEdgesEnabled = true,
@@ -811,7 +776,6 @@ fun normalizedReaderSettings(
 	grayscaleEnabled: Boolean = false,
 	invertedColors: Boolean = false,
 	orientation: String? = ReaderOrientationDefault,
-	theme: String?,
 	direction: String? = ReaderDirectionDefault,
 	paperTextureEnabled: Boolean = true,
 	pageEdgesEnabled: Boolean = true,
@@ -909,7 +873,6 @@ fun normalizedReaderSettings(
 		grayscaleEnabled = grayscaleEnabled,
 		invertedColors = invertedColors,
 		orientation = normalizedReaderOrientation(orientation),
-		theme = normalizedReaderTheme(theme),
 		direction = normalizedReaderDirection(direction),
 		paperTextureEnabled = paperTextureEnabled,
 		pageEdgesEnabled = pageEdgesEnabled,
@@ -976,7 +939,6 @@ fun ReaderSettings.normalizedReaderSettings(): ReaderSettings =
 		grayscaleEnabled = grayscaleEnabled ?: false,
 		invertedColors = invertedColors ?: false,
 		orientation = orientation,
-		theme = theme,
 		direction = direction,
 		paperTextureEnabled = paperTextureEnabled ?: true,
 		pageEdgesEnabled = pageEdgesEnabled ?: true,
@@ -1009,7 +971,7 @@ fun ReaderSettings.normalizedReaderSettings(): ReaderSettings =
 		pdfFitMode = pdfFitMode,
 		pdfCropBorders = pdfCropBorders ?: false,
 		pdfPageGapPercent = pdfPageGapPercent ?: DefaultReaderPdfPageGapPercent
-	).copy(illustrations = illustrations)
+	).copy(illustrations = illustrations, paperStock = paperStock?.let(::normalizeReaderPaperStock))
 
 fun normalizedReaderWhispersyncHighlightLeadMs(value: Int?): Int =
 	(value ?: DefaultReaderWhispersyncHighlightLeadMs).coerceIn(
@@ -1103,13 +1065,6 @@ data class ReaderChromeState(
 			settings = settings.copy(
 				dimOverlayPercent = ((settings.dimOverlayPercent ?: DefaultReaderDimOverlayPercent) + deltaPercent)
 					.coerceIn(MinReaderDimOverlayPercent, MaxReaderDimOverlayPercent)
-			)
-		)
-
-	fun toggleTheme(): ReaderChromeState =
-		copy(
-			settings = settings.copy(
-				theme = nextReaderTheme(settings.theme)
 			)
 		)
 

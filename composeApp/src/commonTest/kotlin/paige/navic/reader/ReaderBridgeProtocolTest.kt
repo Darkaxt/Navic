@@ -159,7 +159,7 @@ class ReaderBridgeProtocolTest {
 				grayscaleEnabled = true,
 				invertedColors = true,
 				orientation = ReaderOrientationLockedLandscape,
-				theme = ReaderDuskTheme,
+				paperStock = "pulp",
 				direction = ReaderDirectionRtl,
 				navBarType = ReaderNavBarTypeBottom,
 				dragAnimationMode = ReaderDragAnimationNone,
@@ -229,7 +229,7 @@ class ReaderBridgeProtocolTest {
 		assertContains(script, "\"grayscaleEnabled\":true")
 		assertContains(script, "\"invertedColors\":true")
 		assertContains(script, "\"orientation\":\"locked-landscape\"")
-		assertContains(script, "\"theme\":\"dusk\"")
+		assertContains(script, "\"paperStock\":\"pulp\"")
 		assertContains(script, "\"direction\":\"rtl\"")
 		assertContains(script, "\"navBarType\":\"bottom\"")
 		assertContains(script, "\"dragAnimationMode\":\"none\"")

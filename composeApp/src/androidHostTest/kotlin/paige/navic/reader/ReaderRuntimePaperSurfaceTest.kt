@@ -37,11 +37,9 @@ class ReaderRuntimePaperSurfaceTest {
 			"data-stock=\"polymer\"",
 			"id=\"page-strip\"",
 			"id=\"export-params\"",
-			"data-theme=\"sepia\"",
-			"data-theme=\"light\"",
-			"data-theme=\"dark\"",
 			"id=\"highlight-preview\""
 		).forEach { assertContains(html, it) }
+		assertFalse(html.contains("data-theme="), "The paper stock is the whole look; the lab has no reader themes.")
 	}
 
 	@Test
@@ -165,17 +163,6 @@ class ReaderRuntimePaperSurfaceTest {
 		assertFalse(
 			bridgeText.contains("ReaderPaperTextureLayerSelector = '[data-navic-paper-texture-layer=\"true\"]'"),
 			"Document-scoped texture layers cause opacity stacking across rendered elements."
-		)
-	}
-
-	@Test
-	fun agedPaperIntensityUsesTheSharedWarmPaperSemantic() {
-		val helperText = readerAssetRoot().resolve("navic-reader-helpers.js").readText()
-
-		assertContains(helperText, "readerThemeUsesWarmPaperTreatment")
-		assertFalse(
-			helperText.contains("ReaderThemeSepia ||") || helperText.contains("ReaderThemeAgedPaper ||"),
-			"Paper composition must not duplicate warm-theme pair checks."
 		)
 	}
 
@@ -541,7 +528,7 @@ class ReaderRuntimePaperSurfaceTest {
 	}
 
 	@Test
-	fun androidReaderKeepsPaperTextureVisibleEnoughForSepiaTheme() {
+	fun androidReaderKeepsPaperTextureVisibleEnough() {
 		val helperText = readerAssetRoot().resolve("navic-reader-helpers.js").readText()
 		val settingsText = readerAssetRoot().resolve("navic-reader-settings-core.js").readText()
 		val textureOpacity = helperText
@@ -557,11 +544,9 @@ class ReaderRuntimePaperSurfaceTest {
 			.substringAfter("export const updateReaderSurfaceBorderOverlayLayer = (layer, borderOverlaySlots, settings, scrollOffset = null, flowMode = '', readerDirection = '') =>")
 			.substringBefore("\n\nexport const readerPageNumberLayerStyle")
 
-		assertContains(textureOpacity, "case ReaderThemeSepia:")
-		assertContains(textureOpacity, "return '0.46'")
 		assertContains(
 			textureOpacity,
-			"return '0.28'",
+			"'0.28'",
 			message = "The root surface texture is the single full-window paper owner, but it must remain visible enough to show page movement."
 		)
 		assertFalse(
@@ -573,7 +558,7 @@ class ReaderRuntimePaperSurfaceTest {
 		assertContains(helperText, "readerSurfacePageBorderOverlayBackgroundImage")
 		assertContains(
 			borderOpacity,
-			"return '0.64'",
+			"'0.58'",
 			message = "Border overlay PNGs need to stay visible while avoiding the full-opacity framed page look."
 		)
 		assertFalse(
@@ -593,8 +578,8 @@ class ReaderRuntimePaperSurfaceTest {
 			"Page edges must be decomposed into edge wear + rim light. Stamping one broad PNG four times reads as a border instead of worn paper."
 		)
 		assertContains(borderUpdater, "filter: readerSurfacePageBorderOverlayFilter(settings)")
-		assertContains(helperText, "export const readerSurfacePageBorderOverlayFilter = settings =>")
-		assertContains(helperText, "contrast(1.32) saturate(1.08) brightness(0.98)")
+		assertContains(helperText, "export const readerSurfacePageBorderOverlayFilter = () =>")
+		assertContains(helperText, "'contrast(1.3) saturate(1.06)'")
 		assertFalse(
 			helperText.contains("contrast(1.9) saturate(1.16) brightness(0.94)"),
 			"Sepia edge overlays must stay softened; high-contrast borders read as framed holes/windows."

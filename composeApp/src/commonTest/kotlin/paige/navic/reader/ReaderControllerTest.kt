@@ -20,7 +20,6 @@ class ReaderControllerTest {
 			format = ReaderPublicationFormat.Epub
 		)
 		val settings = defaultReaderSettings().copy(
-			theme = ReaderSepiaTheme,
 			fontSizePercent = 117,
 			tapZone = ReaderTapZoneLShaped
 		).normalizedReaderSettings()
@@ -1517,7 +1516,6 @@ class ReaderControllerTest {
 		val unnormalized = ReaderSettings(
 			fontSizePercent = 500,
 			lineHeight = 0.4,
-			theme = "unknown-theme",
 			flowMode = ReaderFlowScrolled,
 			paged = true,
 			tapZone = ReaderTapZoneKindle,
@@ -1594,7 +1592,7 @@ class ReaderControllerTest {
 			)
 		)
 		val updates = listOf(
-			current.copy(theme = ReaderDarkTheme),
+			current.copy(paperStock = "pulp"),
 			current.copy(paperTextureEnabled = !checkNotNull(current.paperTextureEnabled)),
 			current.copy(tapZone = ReaderTapZoneKindle),
 			current.copy(whispersyncHighlightColorArgb = 0x66112233)
@@ -1620,7 +1618,7 @@ class ReaderControllerTest {
 				readerSettingsPresentationSnapshotKey = current.readerPageRasterSnapshotKey()
 			)
 		)
-		val updated = current.copy(theme = ReaderDarkTheme)
+		val updated = current.copy(paperStock = "pulp")
 
 		val pending = controller.applySettings(updated)
 

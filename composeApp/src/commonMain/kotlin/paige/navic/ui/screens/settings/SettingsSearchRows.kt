@@ -31,13 +31,9 @@ import navic.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import paige.navic.domain.models.BinderyMaxBookGridColumns
 import paige.navic.domain.models.BinderyMinBookGridColumns
-import paige.navic.reader.ReaderBlackTheme
-import paige.navic.reader.ReaderAgedPaperTheme
 import paige.navic.reader.ReaderBookFontFamily
-import paige.navic.reader.ReaderDarkTheme
 import paige.navic.reader.ReaderDirectionLtr
 import paige.navic.reader.ReaderDirectionRtl
-import paige.navic.reader.ReaderDuskTheme
 import paige.navic.reader.ReaderDyslexicFontFamily
 import paige.navic.reader.ReaderFlowPagedVertical
 import paige.navic.reader.ReaderFlowScrolled
@@ -59,7 +55,6 @@ import paige.navic.reader.ReaderPdfFitHeight
 import paige.navic.reader.ReaderPdfFitOriginal
 import paige.navic.reader.ReaderPdfFitPage
 import paige.navic.reader.ReaderPublisherFontFamily
-import paige.navic.reader.ReaderSepiaTheme
 import paige.navic.reader.ReaderSerifFontFamily
 import paige.navic.reader.ReaderSupportedDirections
 import paige.navic.reader.ReaderSupportedNavBarTypes
@@ -70,7 +65,6 @@ import paige.navic.reader.ReaderSupportedFontSources
 import paige.navic.reader.ReaderSupportedOrientations
 import paige.navic.reader.ReaderSupportedTapZoneInvertModes
 import paige.navic.reader.ReaderSupportedTapZones
-import paige.navic.reader.ReaderSupportedThemes
 import paige.navic.reader.ReaderTapZoneInvertBoth
 import paige.navic.reader.ReaderTapZoneInvertHorizontal
 import paige.navic.reader.ReaderTapZoneInvertVertical
@@ -291,7 +285,6 @@ internal val readerFontSizeSearchOptions = listOf(90, 100, 112, 125, 140, 160, 1
 internal val readerLineHeightSearchOptions = listOf(120, 135, 155, 170, 180, 190, 220)
 internal val readerParagraphSpacingSearchOptions = listOf(0, 25, 50, 75, 100, 150, 200)
 internal val readerDimOverlaySearchOptions = listOf(0, 10, 20, 30, 40, 50, 60, 70, 80)
-internal val readerThemeSearchOptions = ReaderSupportedThemes
 internal val readerOrientationSearchOptions = ReaderSupportedOrientations
 internal val readerDirectionSearchOptions = ReaderSupportedDirections
 internal val readerNavBarTypeSearchOptions = ReaderSupportedNavBarTypes
@@ -321,17 +314,6 @@ internal fun readerFontSourceSearchLabel(fontSource: String): String =
 		ReaderFontSourcePublisher -> stringResource(Res.string.option_ebook_reader_font_source_publisher)
 		ReaderFontSourceCustom -> stringResource(Res.string.option_ebook_reader_font_source_custom)
 		else -> stringResource(Res.string.option_ebook_reader_font_source_navic)
-	}
-
-@Composable
-internal fun readerThemeSearchLabel(theme: String): String =
-	when (theme) {
-		ReaderSepiaTheme -> stringResource(Res.string.option_ebook_reader_theme_sepia)
-		ReaderAgedPaperTheme -> stringResource(Res.string.option_ebook_reader_theme_aged_paper)
-		ReaderDuskTheme -> stringResource(Res.string.option_ebook_reader_theme_dusk)
-		ReaderDarkTheme -> stringResource(Res.string.option_ebook_reader_theme_dark)
-		ReaderBlackTheme -> stringResource(Res.string.option_ebook_reader_theme_black)
-		else -> stringResource(Res.string.option_ebook_reader_theme_light)
 	}
 
 @Composable

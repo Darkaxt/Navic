@@ -79,7 +79,6 @@ internal fun readerWhispersyncCueMapReportSurface(
 internal fun KomikkuWhispersyncCueMapControl(
 	enabled: Boolean,
 	diagnosticLabel: String,
-	readerTheme: String?,
 	onToggle: () -> Unit,
 	modifier: Modifier = Modifier
 ) {
@@ -98,7 +97,7 @@ internal fun KomikkuWhispersyncCueMapControl(
 			Icon(
 				imageVector = if (enabled) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
 				contentDescription = if (enabled) "Hide cue map" else "Show cue map",
-				tint = readerThemeForegroundColor(readerTheme).copy(alpha = if (enabled) 1f else 0.72f),
+				tint = ReaderInkColor.copy(alpha = if (enabled) 1f else 0.72f),
 				modifier = Modifier.size(22.dp)
 			)
 		}
@@ -106,7 +105,7 @@ internal fun KomikkuWhispersyncCueMapControl(
 			Text(
 				text = reportSurface.label,
 				style = MaterialTheme.typography.labelSmall,
-				color = readerThemeForegroundColor(readerTheme).copy(alpha = 0.86f),
+				color = ReaderInkColor.copy(alpha = 0.86f),
 				maxLines = reportSurface.maxLines,
 				softWrap = reportSurface.softWrap,
 				overflow = TextOverflow.Ellipsis,
@@ -171,12 +170,11 @@ private val ReaderTransportNoAudioRed = Color(0xFFD32F2F)
 @Composable
 internal fun KomikkuWhispersyncTransportControls(
 	transport: ReaderWhispersyncTransportControls,
-	readerTheme: String?,
 	onCommand: (ReaderReadaloudPlaybackCommand) -> Unit,
 	onTurnPageWithAudio: (ReaderPageTurnDirection) -> Unit,
 	modifier: Modifier = Modifier
 ) {
-	val tint = readerThemeForegroundColor(readerTheme).copy(alpha = 0.86f)
+	val tint = ReaderInkColor.copy(alpha = 0.86f)
 	Row(modifier = modifier) {
 		ReaderTransportGlyph(Icons.Filled.SkipPrevious, stringResource(Res.string.action_reader_previous_page), true, tint) {
 			onTurnPageWithAudio(ReaderPageTurnDirection.Previous)

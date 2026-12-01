@@ -32,8 +32,6 @@ import {
   ReaderSurfacePaperTextureLayerSelector,
   ReaderSurfaceSpreadGutterOverlayLayerSelector,
   ReaderTapZoneOverlayLayerSelector,
-  ReaderThemeLight,
-  ReaderThemeSepia,
   readerCssQuotedString,
   readerCustomFontFamily,
   readerCustomFontUrl,
@@ -41,9 +39,8 @@ import {
   readerFlowMode,
   readerFontFormat,
   readerFontSource,
-  readerThemeKey,
-  readerThemePalette,
-  readerThemeUsesWarmPaperTreatment,
+  readerPaperStockKey,
+  readerPaperPalette,
 } from './navic-reader-settings-core.js'
 import {
   readerCoverBackdropEnabled,
@@ -640,103 +637,21 @@ export {
   readerSurfacePaperTextureScrollOffset,
 } from './navic-reader-motion.js'
 
-export const readerSurfacePaperTextureOpacity = settings => {
-  if (settings?.paperTextureEnabled === false) return '0'
-  if (readerThemeUsesWarmPaperTreatment(settings?.theme)) return '0.58'
-  switch (readerThemeKey(settings?.theme)) {
-    case 'black':
-      return '0'
-    case ReaderThemeSepia:
-      return '0.46'
-    case 'dark':
-    case 'dusk':
-      return '0.08'
-    default:
-      return '0.28'
-  }
-}
+export const readerSurfacePaperTextureOpacity = settings =>
+  settings?.paperTextureEnabled === false ? '0' : '0.28'
 
-export const readerSurfacePageBorderOverlayOpacity = settings => {
-  if (settings?.pageEdgesEnabled === false) return '0'
-  if (readerThemeUsesWarmPaperTreatment(settings?.theme)) return '0.72'
-  switch (readerThemeKey(settings?.theme)) {
-    case 'black':
-      return '0'
-    case ReaderThemeSepia:
-      return '0.64'
-    case 'dark':
-    case 'dusk':
-      return '0.42'
-    default:
-      return '0.58'
-  }
-}
+export const readerSurfacePageBorderOverlayOpacity = settings =>
+  settings?.pageEdgesEnabled === false ? '0' : '0.58'
 
-export const readerSurfacePageStainOverlayOpacity = settings => {
-  if (settings?.paperStainsEnabled === false) return '0'
-  if (readerThemeUsesWarmPaperTreatment(settings?.theme)) return '0.62'
-  switch (readerThemeKey(settings?.theme)) {
-    case 'black':
-      return '0'
-    case ReaderThemeSepia:
-      return '0.72'
-    case 'dark':
-    case 'dusk':
-      return '0.24'
-    default:
-      return '0.38'
-  }
-}
+export const readerSurfacePageStainOverlayOpacity = settings =>
+  settings?.paperStainsEnabled === false ? '0' : '0.38'
 
-export const readerSurfaceSpreadGutterOverlayOpacity = settings => {
-  if (settings?.pageEdgesEnabled === false) return '0'
-  if (readerThemeUsesWarmPaperTreatment(settings?.theme)) return '0.92'
-  switch (readerThemeKey(settings?.theme)) {
-    case 'black':
-      return '0'
-    case ReaderThemeSepia:
-      return '0.88'
-    case 'dark':
-    case 'dusk':
-      return '0.38'
-    default:
-      return '0.5'
-  }
-}
+export const readerSurfaceSpreadGutterOverlayOpacity = settings =>
+  settings?.pageEdgesEnabled === false ? '0' : '0.5'
 
-export const readerSurfacePageBorderOverlayFilter = settings => {
-  if (readerThemeUsesWarmPaperTreatment(settings?.theme)) {
-    return 'contrast(1.42) saturate(1.12) brightness(0.96)'
-  }
-  switch (readerThemeKey(settings?.theme)) {
-    case 'black':
-      return 'none'
-    case ReaderThemeSepia:
-      return 'contrast(1.32) saturate(1.08) brightness(0.98)'
-    case 'dark':
-    case 'dusk':
-      return 'contrast(1.35) saturate(1.08)'
-    default:
-      return 'contrast(1.3) saturate(1.06)'
-  }
-}
+export const readerSurfacePageBorderOverlayFilter = () => 'contrast(1.3) saturate(1.06)'
 
-export const readerSurfacePageStainOverlayFilter = settings => {
-  if (readerThemeUsesWarmPaperTreatment(settings?.theme)) {
-    return 'contrast(1.35) saturate(1.05) brightness(0.98)'
-  }
-  switch (readerThemeKey(settings?.theme)) {
-    case 'black':
-      return 'none'
-    case ReaderThemeSepia:
-      return 'contrast(1.55) saturate(1.08) brightness(0.98)'
-    case 'dark':
-    case 'dusk':
-      return 'contrast(1.2) saturate(1.04)'
-    default:
-      return 'contrast(1.16) saturate(1.03)'
-  }
-}
+export const readerSurfacePageStainOverlayFilter = () => 'contrast(1.16) saturate(1.03)'
 
 const readerOverlaySiblingAsset = (variant, siblingAssets) => {
   const textureIndex = Number(variant?.textureIndex)
@@ -880,16 +795,8 @@ export const applyReaderPageNumberLayer = (layer, presentation) => {
   })
 }
 
-export const readerPageNumberBlendMode = settings => {
-  if (readerThemeUsesWarmPaperTreatment(settings?.theme)) return 'multiply'
-  switch (readerThemeKey(settings?.theme)) {
-    case ReaderThemeSepia:
-    case ReaderThemeLight:
-      return 'multiply'
-    default:
-      return 'normal'
-  }
-}
+// Every stock is a light paper: page numbers print into it.
+export const readerPageNumberBlendMode = () => 'multiply'
 
 export const ensureReaderSurfaceTextureLayer = () => {
   let layer = readerRoot.querySelector?.(ReaderSurfacePaperTextureLayerSelector)
@@ -1149,7 +1056,7 @@ export const updateReaderStaticPaperBackingLayer = (layer, textureSlots, setting
   const { width, height } = readerViewportSize()
   const widthPx = `${width}px`
   const heightPx = `${height}px`
-  const palette = readerThemePalette(settings?.theme)
+  const palette = readerPaperPalette(settings?.paperStock)
   const backCoverVisible = decorationGeometry?.backCoverVisible === true
   const backCoverBackground = readerSurfaceBackCoverBackground(settings, decorationGeometry)
   setStylesImportant(layer, {

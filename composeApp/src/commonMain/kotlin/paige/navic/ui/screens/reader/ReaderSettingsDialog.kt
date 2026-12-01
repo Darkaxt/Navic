@@ -83,7 +83,6 @@ import paige.navic.reader.ReaderSupportedOrientations
 import paige.navic.reader.ReaderSupportedPdfFitModes
 import paige.navic.reader.ReaderSupportedSettingsScopes
 import paige.navic.reader.ReaderSupportedTapZoneInvertModes
-import paige.navic.reader.ReaderSupportedThemes
 import paige.navic.reader.ReaderWhispersyncHighlightLoading
 import paige.navic.reader.ReaderWhispersyncHighlightStyle
 import paige.navic.reader.ReaderTapZoneDefault
@@ -105,7 +104,6 @@ import paige.navic.reader.normalizedReaderOrientation
 import paige.navic.reader.normalizedReaderPdfFitMode
 import paige.navic.reader.normalizedReaderTapZone
 import paige.navic.reader.normalizedReaderTapZoneInvertMode
-import paige.navic.reader.normalizedReaderTheme
 import paige.navic.reader.normalizedReaderWhispersyncHighlightLeadMs
 import paige.navic.reader.defaultReaderListeningSettings
 import paige.navic.reader.readerColorFilterModeShortLabel
@@ -116,7 +114,6 @@ import paige.navic.reader.readerNavBarTypeShortLabel
 import paige.navic.reader.readerOrientationShortLabel
 import paige.navic.reader.readerPdfFitShortLabel
 import paige.navic.reader.readerSettingsScopeLabel
-import paige.navic.reader.readerThemeShortLabel
 import paige.navic.reader.readerReadaloudPlaybackSpeedLabel
 
 internal val TabbedDialogPaddingsVertical = 8.dp

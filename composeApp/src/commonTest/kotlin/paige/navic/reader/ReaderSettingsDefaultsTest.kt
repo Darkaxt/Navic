@@ -56,7 +56,6 @@ class ReaderSettingsDefaultsTest {
 				grayscaleEnabled = false,
 				invertedColors = false,
 				orientation = ReaderOrientationDefault,
-				theme = "light",
 				direction = ReaderDirectionDefault,
 				paperTextureEnabled = true,
 				pageEdgesEnabled = true,
@@ -107,7 +106,6 @@ class ReaderSettingsDefaultsTest {
 				columnThreshold = 2000.0,
 				dimOverlayPercent = 120,
 				orientation = "sideways",
-				theme = "neon",
 				direction = "sideways",
 				dragAnimationMode = "fold",
 				pageBitmapQuality = "invalid",
@@ -153,7 +151,6 @@ class ReaderSettingsDefaultsTest {
 				grayscaleEnabled = true,
 				invertedColors = true,
 				orientation = ReaderOrientationLockedLandscape,
-				theme = ReaderSepiaTheme,
 				direction = ReaderDirectionRtl,
 				paperTextureEnabled = true,
 				pageEdgesEnabled = true,
@@ -206,7 +203,6 @@ class ReaderSettingsDefaultsTest {
 				grayscaleEnabled = true,
 				invertedColors = true,
 				orientation = ReaderOrientationLockedLandscape,
-				theme = ReaderSepiaTheme,
 				direction = ReaderDirectionRtl,
 				navBarType = ReaderNavBarTypeBottom,
 				dragAnimationMode = ReaderDragAnimationNone,
@@ -273,7 +269,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true
 			).fontFamily
 		)
@@ -285,7 +280,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true
 			).fontSource
 		)
@@ -296,7 +290,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true
 			).fontFamily
 		)
@@ -307,7 +300,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true
 			).fontFamily
 		)
@@ -319,7 +311,6 @@ class ReaderSettingsDefaultsTest {
 			fontSizePercent = 100,
 			lineHeightPercent = 155,
 			marginPercent = 0,
-			theme = "light",
 			paged = true
 		)
 		assertEquals(ReaderFontSourceCustom, custom.fontSource)
@@ -327,32 +318,6 @@ class ReaderSettingsDefaultsTest {
 		assertEquals(
 			"https://appassets.androidplatform.net/reader-cache/fonts/storyteller-serif.ttf",
 			custom.customFontUrl
-		)
-	}
-
-	@Test
-	fun readerSettingsDefaultsKeepExpandedThemePalettes() {
-		assertEquals(
-			ReaderDuskTheme,
-			normalizedReaderSettings(
-				fontFamily = ReaderSansFontFamily,
-				fontSizePercent = 100,
-				lineHeightPercent = 155,
-				marginPercent = 0,
-				theme = ReaderDuskTheme,
-				paged = true
-			).theme
-		)
-		assertEquals(
-			ReaderBlackTheme,
-			normalizedReaderSettings(
-				fontFamily = ReaderSansFontFamily,
-				fontSizePercent = 100,
-				lineHeightPercent = 155,
-				marginPercent = 0,
-				theme = ReaderBlackTheme,
-				paged = true
-			).theme
 		)
 	}
 
@@ -369,7 +334,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				flowMode = ReaderFlowPagedVertical
 			).flowMode
@@ -381,7 +345,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				flowMode = ReaderFlowScrolledGaps
 			).flowMode
@@ -393,7 +356,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				flowMode = "unknown-flow"
 			).flowMode
@@ -439,7 +401,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				dragAnimationMode = ReaderDragAnimationCanvas
 			).dragAnimationMode
@@ -459,7 +420,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				direction = ReaderDirectionLtr
 			).direction
@@ -471,7 +431,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				direction = ReaderDirectionRtl
 			).direction
@@ -483,7 +442,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				direction = "zigzag"
 			).direction
@@ -510,7 +468,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				navBarType = ReaderNavBarTypeVerticalLeft
 			).navBarType
@@ -527,7 +484,6 @@ class ReaderSettingsDefaultsTest {
 				lineHeightPercent = 155,
 				paragraphSpacingPercent = -40,
 				marginPercent = 0,
-				theme = "light",
 				paged = true
 			).paragraphSpacingPercent
 		)
@@ -539,7 +495,6 @@ class ReaderSettingsDefaultsTest {
 				lineHeightPercent = 155,
 				paragraphSpacingPercent = 360,
 				marginPercent = 0,
-				theme = "light",
 				paged = true
 			).paragraphSpacingPercent
 		)
@@ -555,7 +510,6 @@ class ReaderSettingsDefaultsTest {
 				lineHeightPercent = 155,
 				marginPercent = 0,
 				dimOverlayPercent = -20,
-				theme = "light",
 				paged = true
 			).dimOverlayPercent
 		)
@@ -567,7 +521,6 @@ class ReaderSettingsDefaultsTest {
 				lineHeightPercent = 155,
 				marginPercent = 0,
 				dimOverlayPercent = 120,
-				theme = "light",
 				paged = true
 			).dimOverlayPercent
 		)
@@ -597,7 +550,6 @@ class ReaderSettingsDefaultsTest {
 			fontSizePercent = 100,
 			lineHeightPercent = 155,
 			marginPercent = 0,
-			theme = "light",
 			paged = true,
 			colorFilterEnabled = true,
 			colorFilterArgb = 0x66336699,
@@ -624,7 +576,6 @@ class ReaderSettingsDefaultsTest {
 				lineHeightPercent = 155,
 				marginPercent = 0,
 				orientation = ReaderOrientationFree,
-				theme = "light",
 				paged = true
 			).orientation
 		)
@@ -636,7 +587,6 @@ class ReaderSettingsDefaultsTest {
 				lineHeightPercent = 155,
 				marginPercent = 0,
 				orientation = ReaderOrientationReversePortrait,
-				theme = "light",
 				paged = true
 			).orientation
 		)
@@ -648,7 +598,6 @@ class ReaderSettingsDefaultsTest {
 				lineHeightPercent = 155,
 				marginPercent = 0,
 				orientation = "diagonal",
-				theme = "light",
 				paged = true
 			).orientation
 		)
@@ -678,7 +627,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				tapZone = ReaderTapZoneEdge
 			).tapZone
@@ -690,7 +638,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				tapZoneInvertMode = ReaderTapZoneInvertHorizontal
 			).tapZoneInvertMode
@@ -702,7 +649,6 @@ class ReaderSettingsDefaultsTest {
 				fontSizePercent = 100,
 				lineHeightPercent = 155,
 				marginPercent = 0,
-				theme = "light",
 				paged = true,
 				tapZone = ReaderTapZoneDisabled
 			).tapZone

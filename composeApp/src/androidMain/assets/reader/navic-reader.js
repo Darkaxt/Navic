@@ -42,8 +42,6 @@ import {
   ReaderSurfacePaperTextureLayerSelector,
   ReaderTapZoneDefault,
   ReaderTapZoneDisabled,
-  ReaderThemeLight,
-  ReaderThemeSepia,
   ScrollEdgeTurnSlop,
   ScrollEdgeTurnSwipeThreshold,
   optionalNumber,
@@ -52,12 +50,11 @@ import {
   readerFlowMode,
   readerFoliateFlow,
   readerFontSource,
-  readerThemeKey
+  readerPaperStockKey
 } from './navic-reader-settings.js'
 import {
   readerRoot,
   overlayClass,
-  ReaderThemePalettes,
   log,
   logError,
   readerTraceValue,

@@ -236,7 +236,8 @@ data class ReaderSettings(
 	val grayscaleEnabled: Boolean? = null,
 	val invertedColors: Boolean? = null,
 	val orientation: String? = null,
-	val theme: String? = null,
+	// The book's resolved paper stock (runtime only, never persisted): the reader's whole look.
+	val paperStock: String? = null,
 	val direction: String? = null,
 	val paperTextureEnabled: Boolean? = null,
 	val pageEdgesEnabled: Boolean? = null,
@@ -1608,7 +1609,7 @@ private fun ReaderSettings.toJsonObject(): JsonObject =
 		grayscaleEnabled?.let { put("grayscaleEnabled", it) }
 		invertedColors?.let { put("invertedColors", it) }
 		orientation?.let { put("orientation", it) }
-		theme?.let { put("theme", it) }
+		paperStock?.let { put("paperStock", it) }
 		direction?.let { put("direction", it) }
 		paperTextureEnabled?.let { put("paperTextureEnabled", it) }
 		pageEdgesEnabled?.let { put("pageEdgesEnabled", it) }

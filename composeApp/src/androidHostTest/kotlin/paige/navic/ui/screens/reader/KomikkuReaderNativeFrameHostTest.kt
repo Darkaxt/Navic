@@ -258,7 +258,7 @@ class KomikkuReaderNativeFrameHostTest {
 		val base = paige.navic.reader.defaultReaderSettings()
 		val layout = base.readerPageLayoutKey()
 		for (visual in listOf(
-			base.copy(theme = "dark"),
+			base.copy(paperStock = "pulp"),
 			base.copy(paperTextureEnabled = false),
 			base.copy(whispersyncHighlightStyle = "marker"),
 			base.copy(whispersyncHighlightColorArgb = 0x112233),

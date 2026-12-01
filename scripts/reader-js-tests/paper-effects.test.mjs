@@ -150,12 +150,11 @@ test('wearIsNotAnEvent', () => {
 
 test('highlightStyleFollowsStock', () => {
   const styles = Object.fromEntries(Object.entries(PaperDefaultParams.stocks).map(([stock, params]) =>
-    [stock, paperHighlightStyle(params, 'sepia')]))
+    [stock, paperHighlightStyle(params)]))
   assert.equal(styles.polymer.shape, 'backlight')
   assert.ok(styles.vellum.color !== styles.polymer.color)
   assert.ok(['wash', 'underline', 'bar', 'glow', 'backlight'].includes(styles.rag.shape))
-  // Dark theme returns a usable colour too.
-  assert.match(paperHighlightStyle(PaperDefaultParams.stocks.vellum, 'dark').color, /^rgba\(/)
+  assert.match(paperHighlightStyle(PaperDefaultParams.stocks.vellum).color, /^rgba\(/)
 })
 
 const bloodMarks = (bookKey, pages, box = pageBox, text = textBox) => {

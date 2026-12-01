@@ -32,8 +32,6 @@ import {
   ReaderSurfacePaperTextureLayerSelector,
   ReaderTapZoneDefault,
   ReaderTapZoneDisabled,
-  ReaderThemeLight,
-  ReaderThemeSepia,
   ScrollEdgeTurnSlop,
   ScrollEdgeTurnSwipeThreshold,
   optionalNumber,
@@ -43,12 +41,11 @@ import {
   readerFlowMode,
   readerFoliateFlow,
   readerFontSource,
-  readerThemePalette
+  readerPaperPalette
 } from './navic-reader-settings.js'
 import {
   readerRoot,
   overlayClass,
-  ReaderThemePalettes,
   log,
   logError,
   readerTraceValue,
@@ -212,7 +209,7 @@ function applySettings(settings, forcePaginationReplacement = false) {
     currentSettings,
     settings
   )
-  const themeChanged = currentSettings.theme !== settings.theme
+  const themeChanged = currentSettings.paperStock !== settings.paperStock
   if (requiresPaginationReplacement || themeChanged) this.whispersyncCueMap?.clear()
   if (requiresPaginationReplacement) {
     this.clearPaginationProfileOwnership('settings-change')
@@ -251,7 +248,7 @@ function applySettings(settings, forcePaginationReplacement = false) {
     if (themeChanged) this.applyThemeToLoadedContent(settings)
   }
   if (requiresPaginationReplacement || themeChanged) {
-    const palette = readerThemePalette(settings.theme)
+    const palette = readerPaperPalette(settings?.paperStock)
     rootStyle.setProperty('--reader-background', palette.background)
     rootStyle.setProperty('--reader-foreground', palette.foreground)
     rootStyle.setProperty('--reader-accent', palette.accent)
@@ -281,7 +278,7 @@ function applyThemeToLoadedContent(settings = this.readerSettings) {
 }
 
 function applyRendererTheme(settings = this.readerSettings) {
-  const palette = readerThemePalette(settings?.theme)
+  const palette = readerPaperPalette(settings?.paperStock)
   setStylesImportant(this.view, {
     background: palette.background,
     'background-color': palette.background,
