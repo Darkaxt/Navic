@@ -239,12 +239,13 @@ const planEffects = () => [
 const isRecto = pageIndex => outerSide(pageIndex) === 'right'
 
 // Generated templates (Navic-paper-donors tools/templates.py -> out/templates/templates.json): burn
-// variants with their char rim and cut, wear layers with their cut. When present they replace the
-// plan's burn files and the procedural wear; ?templates=0 turns them off.
+// variants with their char rim and cut, wear layers with their cut, water/blood liquid layers, charred
+// boards. When present they replace the plan's burn files, the procedural wear and the water/blood
+// photo overlays; ?templates=0 turns them off.
 let templates = null
 const templateBase = donorsBase ? `${donorsBase.replace(/\/$/, '')}/templates` : null
 if (templateBase && query.get('templates') !== '0') {
-  fetch(`${templateBase}/templates.json`).then(response => response.ok ? response.json() : null).then(json => { templates = json; render() }).catch(() => {})
+  fetch(`${templateBase}/templates.json`, { cache: 'no-cache' }).then(response => response.ok ? response.json() : null).then(json => { templates = json; render() }).catch(() => {})
 }
 // Templates are 1600x2400: each is scaled once to a page-sized canvas, and the loads of a batch
 // share one re-render, so the strip is not redrawn at full resolution for every image.
@@ -252,7 +253,7 @@ const templateCanvases = new Map()
 let templateRenderQueued = false
 const templateImage = path => {
   if (!path || !templateBase) return null
-  const url = `${templateBase}/${path}`
+  const url = `${templateBase}/${path}${templates?.version ? `?v=${templates.version}` : ''}`
   let entry = templateCanvases.get(url)
   if (!entry) {
     entry = { canvas: null }; templateCanvases.set(url, entry)
@@ -312,19 +313,23 @@ const drawPlan = (ctx, pageIndex) => {
       const k = pageIndex - planPageOf(episode.at)
       const page = episode.pages[k]
       if (k < 0 || !page) continue
-      const image = planImage(episode.file)
-      notes.push(`${effect.name} ${episode.role}${episode.anchor === 'edge-outer' ? ':edge' : ''}${k ? ` +${k}` : effect.from ? ` (from ${effect.from})` : ''}`)
+      // Liquid templates (water2.py: the liquid side is always the dense side) stand in for the photo
+      // overlays, one per episode, flipped vertically on a hash bit.
+      const liquids = episode.role === 'overlay' ? templates?.[effect.name] : null
+      const tplHash = liquids?.length ? paperHash(`liquid|${effect.name}|${episode.file}|${episode.at}`) : 0
+      const image = liquids?.length ? templateImage(liquids[tplHash % liquids.length].file) : planImage(episode.file)
+      notes.push(`${effect.name} ${liquids?.length ? `template-${String(tplHash % liquids.length + 1).padStart(2, '0')}` : episode.role}${episode.anchor === 'edge-outer' ? ':edge' : ''}${k ? ` +${k}` : effect.from ? ` (from ${effect.from})` : ''}`)
       if (!image) continue
       ctx.save()
       ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
       ctx.globalAlpha = page.opacity * (dark ? 0.7 : 1)
       // Soak-through (no per-page jitter) softens through the leaf; fingertip re-prints stay sharp.
       if (k > 0 && !('dx' in page || 'dy' in page || 'rotation' in page)) ctx.filter = `blur(${Math.min(3, 0.8 * k)}px)`
-      const iw = image.naturalWidth, ih = image.naturalHeight
+      const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
       if (episode.role === 'overlay') {
         const scale = Math.max(PageW / iw, PageH / ih)
         ctx.translate(PageW / 2, PageH / 2)
-        if (!recto) ctx.scale(-1, 1)
+        ctx.scale(recto ? 1 : -1, liquids?.length && (tplHash >>> 8) & 1 ? -1 : 1)
         ctx.drawImage(image, -iw * scale / 2, -ih * scale / 2, iw * scale, ih * scale)
       } else {
         const x = episode.x + (page.dx || 0), y = episode.y + (page.dy || 0)
@@ -591,12 +596,18 @@ const generatedFor = (mark, pageIndex) => {
 // Full-page overlay, cover-fit. Border art is flipped so its stain lands on the event's border
 // (outer = fore-edge; top/bottom lean toward the fore-edge corner); free art keeps the event's
 // half-turn and mirror.
-const drawOverlay = (ctx, { image, anchor, cut }, mark, outer) => {
+const drawOverlay = (ctx, { image, anchor, cut, flipY }, mark, outer) => {
   // Images report naturalWidth; generated canvases only width.
   const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height
   const scale = Math.max(PageW / iw, PageH / ih)
   const w = iw * scale, h = ih * scale
   ctx.translate(PageW / 2, PageH / 2)
+  if (anchor === 'template') {
+    // A liquid template is authored as a recto (spine left): mirror it for a verso.
+    ctx.scale(outer === 'left' ? -1 : 1, flipY ? -1 : 1)
+    ctx.drawImage(image, -w / 2, -h / 2, w, h)
+    return
+  }
   const side = mark.edge?.side
   if (anchor === 'scorch') {
     // Already placed for this page (verso mirrors it); the rim mask burns the sheet itself away.
@@ -659,7 +670,11 @@ const drawMarks = (ctx, pageIndex) => {
     if (mark.edge && mark.effect === 'soot' && templates?.burn?.length) continue
     ctx.save()
     const generatedArt = wantsGenerated(mark) ? generatedFor(mark, pageIndex) : null
-    const overlay = mark.edge ? generatedArt || (state.source === 'generated' ? null : donorFor('overlay', mark)) : null
+    const liquids = mark.edge && mark.effect !== 'soot' ? templates?.[mark.effect] : null
+    const liquidHash = liquids?.length ? paperHash(`liquid|${mark.seed}`) : 0
+    const liquid = liquids?.length ? templateImage(liquids[liquidHash % liquids.length].file) : null
+    const overlay = liquid ? { image: liquid, anchor: 'template', flipY: (liquidHash >>> 8) & 1 }
+      : mark.edge ? generatedArt || (state.source === 'generated' ? null : donorFor('overlay', mark)) : null
     const photoMark = mark.edge ? null : generatedArt || (state.source === 'generated' ? null : donorFor('mark', mark))
     ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply'
     if (overlay || photoMark) {
