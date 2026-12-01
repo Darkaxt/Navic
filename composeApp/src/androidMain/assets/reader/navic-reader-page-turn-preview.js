@@ -20,6 +20,7 @@ import {
 } from './navic-reader-helpers.js'
 import { readerPaperPalette } from './navic-reader-settings.js'
 import { stableHash } from './navic-reader-identity.js'
+import { waitForReaderViewPrints } from './navic-reader-print-media.js'
 import {
   readerCommitRenderedDestination,
   readerForgetRenderedDestinationCommit,
@@ -139,6 +140,10 @@ async function resolvePageTurnPreviewLocator(
       receiptIsValid &&
       readerRenderedDestinationCommitMatches(result, expectedPosition)
     ) {
+      // The preview page is captured as the turn's raster: its pictures must be printed (Task 7c).
+      // A print swaps a picture's source at its displayed size, so the committed layout holds.
+      await waitForReaderViewPrints(view)
+      if (!isCurrent()) return null
       return Object.freeze({
         status: 'committed',
         locator,
@@ -516,7 +521,7 @@ function pageTurnRasterDescriptor(pageIndex) {
       .map(placement => placement.sceneId)
       .join(','),  // Mirrors readerLivingPlateGreyKey (navic-reader-render-profile.js).
     // Mirrors ReaderContentRenderRevision (navic-reader-render-profile.js).
-    contentRenderRevision: 12,
+    contentRenderRevision: 13,
   }
   return Object.freeze({
     publicationUrl: String(this.publicationUrl || ''),

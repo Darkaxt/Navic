@@ -89,6 +89,24 @@ const trackPrint = doc => {
 export const readerDocumentPrintsSettled = doc =>
   Promise.all(Array.from(PendingPrints.get(doc) || []))
 
+export const ReaderPrintWaitMillis = 4000
+
+/**
+ * Waits (at most ReaderPrintWaitMillis) for the prints of every document a foliate view shows,
+ * so a page captured from it holds printed pictures. True when there were prints to wait for.
+ */
+export const waitForReaderViewPrints = async view => {
+  const docs = (view?.renderer?.getContents?.() || []).map(content => content?.doc).filter(Boolean)
+  if (!docs.some(doc => PendingPrints.get(doc)?.size > 0)) return false
+  let timer
+  await Promise.race([
+    Promise.all(docs.map(readerDocumentPrintsSettled)),
+    new Promise(resolve => { timer = setTimeout(resolve, ReaderPrintWaitMillis) }),
+  ])
+  clearTimeout(timer)
+  return true
+}
+
 // Displayed size in device pixels, never above the picture's own size or the screen.
 const printSize = image => {
   const view = image.ownerDocument.defaultView

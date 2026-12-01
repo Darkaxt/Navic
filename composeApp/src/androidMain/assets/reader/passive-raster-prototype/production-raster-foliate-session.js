@@ -43,7 +43,7 @@ import {
 } from '../navic-reader-settings.js'
 import { throwIfOperationAborted } from './bounded-operation-runtime.js'
 import { requiredString } from './synthetic-raster-foliate-session.js'
-import { readerDocumentPrintsSettled } from '../navic-reader-print-media.js'
+import { readerDocumentPrintsSettled, waitForReaderViewPrints } from '../navic-reader-print-media.js'
 
 const MaximumExactCommitAttempts = 12
 const MaximumStableObservationFrames = 90
@@ -80,20 +80,6 @@ const waitForContentImages = async view => {
     Promise.all(pending),
     new Promise(resolve => setTimeout(resolve, MaximumContentImageWaitMillis)),
   ])
-}
-
-// True when it had to wait for pictures still printing into the paper (Task 7c).
-const waitForContentPrints = async view => {
-  const docs = (view?.renderer?.getContents?.() || []).map(content => content?.doc).filter(Boolean)
-  let waited = false
-  const prints = docs.map(doc => readerDocumentPrintsSettled(doc).then(results => {
-    if (results.length > 0) waited = true
-  }))
-  await Promise.race([
-    Promise.all(prints),
-    new Promise(resolve => setTimeout(resolve, MaximumContentImageWaitMillis)),
-  ])
-  return waited
 }
 
 // #70 diagnostics: the laid-out geometry of a renderer's current section, for comparing the
@@ -523,7 +509,7 @@ export class ProductionRasterFoliateSessionCore {
         await waitForContentImages(this.view)
         await nextFrame()
         throwIfOperationAborted(signal)
-      } else if (await waitForContentPrints(this.view)) {
+      } else if (await waitForReaderViewPrints(this.view)) {
         // A settled chapter can still be printing its pictures from when it loaded.
         await nextFrame()
         throwIfOperationAborted(signal)

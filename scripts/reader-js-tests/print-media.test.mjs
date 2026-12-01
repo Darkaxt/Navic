@@ -5,6 +5,7 @@ import {
   readerPrintPixels,
   printReaderDocumentMedia,
   readerDocumentPrintsSettled,
+  waitForReaderViewPrints,
 } from '../../composeApp/src/androidMain/assets/reader/navic-reader-print-media.js'
 import { PaperStockBase } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
 
@@ -67,8 +68,7 @@ test('halfTransparentPixelsKeepTheirCoverage', () => {
   assert.ok(Math.abs(shown[0] - expected) <= 1.5)
 })
 
-test('aRasterWaitsForPrintsUntilEachPictureGivesUp', async () => {
-  const listeners = {}
+const loadingPicture = listeners => {
   const image = {
     complete: false,
     naturalWidth: 0,
@@ -81,6 +81,12 @@ test('aRasterWaitsForPrintsUntilEachPictureGivesUp', async () => {
   }
   const doc = { body: {}, querySelectorAll: () => [image] }
   image.ownerDocument = doc
+  return doc
+}
+
+test('aRasterWaitsForPrintsUntilEachPictureGivesUp', async () => {
+  const listeners = {}
+  const doc = loadingPicture(listeners)
   assert.equal(printReaderDocumentMedia(doc, 'pulp'), 1)
   let settled = false
   const wait = readerDocumentPrintsSettled(doc).then(() => { settled = true })
@@ -90,4 +96,19 @@ test('aRasterWaitsForPrintsUntilEachPictureGivesUp', async () => {
   await wait
   assert.equal(settled, true)
   assert.equal((await readerDocumentPrintsSettled(doc)).length, 0)
+})
+
+test('aPreviewViewWaitsForItsDocumentsPrints', async () => {
+  const listeners = {}
+  const doc = loadingPicture(listeners)
+  const view = { renderer: { getContents: () => [{ doc }] } }
+  printReaderDocumentMedia(doc, 'modern')
+  let done = false
+  const wait = waitForReaderViewPrints(view).then(value => { done = value })
+  await Promise.resolve()
+  assert.equal(done, false)
+  listeners.error()
+  await wait
+  assert.equal(done, true, 'it reports that it waited')
+  assert.equal(await waitForReaderViewPrints(view), false, 'nothing pending, nothing to wait for')
 })
