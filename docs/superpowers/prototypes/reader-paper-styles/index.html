@@ -213,7 +213,27 @@ const templateBase = donorsBase ? `${donorsBase.replace(/\/$/, '')}/templates` :
 if (templateBase && query.get('templates') !== '0') {
   fetch(`${templateBase}/templates.json`).then(response => response.ok ? response.json() : null).then(json => { templates = json; render() }).catch(() => {})
 }
-const templateImage = path => path && templateBase ? donorImage(`${templateBase}/${path}`) : null
+// Templates are 1600x2400: each is scaled once to a page-sized canvas, and the loads of a batch
+// share one re-render, so the strip is not redrawn at full resolution for every image.
+const templateCanvases = new Map()
+let templateRenderQueued = false
+const templateImage = path => {
+  if (!path || !templateBase) return null
+  const url = `${templateBase}/${path}`
+  let entry = templateCanvases.get(url)
+  if (!entry) {
+    entry = { canvas: null }; templateCanvases.set(url, entry)
+    const image = new Image()
+    image.onload = () => {
+      const canvas = document.createElement('canvas'); canvas.width = Math.round(PageW * Dpr); canvas.height = Math.round(PageH * Dpr)
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+      entry.canvas = canvas
+      if (!templateRenderQueued) { templateRenderQueued = true; requestAnimationFrame(() => { templateRenderQueued = false; render() }) }
+    }
+    image.src = url
+  }
+  return entry.canvas
+}
 const seededRandom = seed => () => {
   seed = (seed + 0x6D2B79F5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -582,9 +602,12 @@ const edgeCanvas = (mark, pageIndex) => {
 const familyOf = mark => mark.edge ? `${mark.effect === 'soot' ? 'scorch' : 'soak'}:${mark.edge.side}`
   : ({ blood: PaperBloodFamilies, water: PaperWaterFamilies, soot: PaperSootFamilies }[mark.effect][mark.variant % { blood: PaperBloodFamilies, water: PaperWaterFamilies, soot: PaperSootFamilies }[mark.effect].length])
 
+// With a plan, effects the plan does not define (toggled on in the lab) still get random lab marks.
 const drawMarks = (ctx, pageIndex) => {
+  const effects = plan ? localEffects().filter(effect => !plan.effects.some(planned => planned.name === effect)) : localEffects()
+  if (!effects.length) return []
   const marks = paperMarksForPage({
-    bookKey: 'lab', pageIndex, effects: localEffects(), effectParams: params.effects,
+    bookKey: 'lab', pageIndex, effects, effectParams: params.effects,
     stockParams: params.stocks[state.stock], pageBox: { w: PageW, h: PageH }, textBox: TextBox, outer: outerSide(pageIndex),
   })
   const dark = state.theme === 'dark'
@@ -754,7 +777,7 @@ const render = () => {
     const ctx = ctxFor(canvas, PageW, PageH)
     drawStock(ctx, state.stock, pageIndex)
     drawShowThrough(ctx, pageIndex)
-    const marks = plan ? [] : drawMarks(ctx, pageIndex)
+    const marks = drawMarks(ctx, pageIndex)
     const planNotes = drawPlan(ctx, pageIndex)
     events += marks.filter(mark => mark.k === 0).length + planNotes.filter(note => !note.includes(' +')).length
     drawText(ctx, pageIndex, Themes[state.theme].text)
