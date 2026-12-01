@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   readerPlateGround,
-  readerPrintTransfer,
+  readerPrintPixels,
 } from '../../composeApp/src/androidMain/assets/reader/navic-reader-print-media.js'
 import { PaperStockBase } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js'
 
@@ -32,15 +32,35 @@ test('transparentPixelsDoNotSetTheGround', () => {
   assert.deepEqual(ground.map(value => Math.round(value * 255)), [230, 230, 230])
 })
 
-test('theGroundPrintsAsTheBareStock', () => {
-  const ground = [240 / 255, 228 / 255, 200 / 255]
-  const transfer = readerPrintTransfer(ground, 'pulp')
+const over = (pixel, paper) => [0, 1, 2].map(c => {
+  const a = pixel[3] / 255
+  return a * pixel[c] + (1 - a) * paper[c]
+})
+
+test('theGroundGoesTransparentSoThePaperShows', () => {
+  const data = join(pixels(1, [240, 228, 200]))
+  readerPrintPixels(data, [240 / 255, 228 / 255, 200 / 255], 'pulp')
+  assert.equal(data[3], 0)
+})
+
+test('overStockPaperThePrintIsPaperTimesTheVeiledPicture', () => {
   const base = PaperStockBase.pulp
-  for (let c = 0; c < 3; c++) {
-    const levelled = Math.min(1, ground[c] * transfer.level[c])
-    const printed = transfer.slope[c] * levelled + transfer.intercept[c]
-    assert.ok(Math.abs(printed * 255 - base.rgb[c]) < 0.01, 'the ground becomes the page colour, so the paper shows through unchanged')
+  for (const rgb of [[0, 0, 0], [120, 60, 30], [200, 210, 90], [250, 250, 250]]) {
+    const data = join(pixels(1, rgb))
+    readerPrintPixels(data, [1, 1, 1], 'pulp')
+    const shown = over(data, base.rgb)
+    for (let c = 0; c < 3; c++) {
+      const expected = base.rgb[c] * (base.ink * rgb[c] / 255 + 1 - base.ink)
+      assert.ok(Math.abs(shown[c] - expected) <= 1.5, `${rgb} channel ${c}: ${shown[c]} vs ${expected}`)
+    }
   }
-  const black = transfer.intercept.map(value => value * 255)
-  assert.ok(Math.abs(black[0] - (1 - base.ink) * base.rgb[0]) < 0.01, 'black prints at the stock\'s ink density')
+})
+
+test('halfTransparentPixelsKeepTheirCoverage', () => {
+  const base = PaperStockBase.modern
+  const data = join(pixels(1, [0, 0, 0], 128))
+  readerPrintPixels(data, [1, 1, 1], 'modern')
+  const shown = over(data, base.rgb)
+  const expected = base.rgb[0] * (1 - 128 / 255 * base.ink)
+  assert.ok(Math.abs(shown[0] - expected) <= 1.5)
 })

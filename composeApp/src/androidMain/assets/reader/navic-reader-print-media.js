@@ -2,13 +2,13 @@
 // index.html) for every picture in a content document, so pictures print into the paper instead of
 // sitting on it as white boxes.
 //
-// Each picture gets its own SVG colour filter: per channel, divide by the picture's ground (the mean
-// of its brightest 2%), clamp, lay the stock's ink veil (white at 1 - ink), then take the stock colour.
-// The paper layer multiplies over everything with the paper divided by the stock colour, so a picture
-// ends as paper x levelled, veiled picture: the lab's print. A filter, not a replaced image, so layout
-// never changes and nothing waits for a second decode. Values agreed on the lab (eBook Backend,
-// 2026-12-01). Lab difference: the lab softens the paper grain under a picture's light areas (a 3 px
-// blur of the page through a mask); here the paper's own grain shows there.
+// The paper (stock colour, grain, foxing) is drawn under the page's content, so an opaque picture
+// would always cover it. Each picture is therefore turned into ink on transparency once, at its
+// displayed size: per channel, divide by the picture's ground (the mean of its brightest 2%; dark
+// plates skip this) and lay the stock's ink veil, giving V; then alpha = 1 - min(V) and colour =
+// stock x (V - min V) / alpha. Drawn normally over paper of the stock colour that is exactly
+// paper x V, the lab's multiply; light areas go transparent and show the real grain under them.
+// Values agreed on the lab (eBook Backend, 2026-12-01).
 import { PaperStockBase, normalizePaperStock } from './navic-reader-paper-effects.js'
 
 export const PlateGroundShare = 0.02
@@ -44,121 +44,100 @@ export const readerPlateGround = data => {
   return luminance(...ground) >= PlateGroundMin ? ground : [1, 1, 1]
 }
 
-/** The two linear stages of the print, per channel: levelling, then veil and stock colour. */
-export const readerPrintTransfer = (ground, stock) => {
+/** Prints RGBA pixels in place as ink on transparency for the given ground and stock. */
+export const readerPrintPixels = (data, ground, stock) => {
   const base = PaperStockBase[normalizePaperStock(stock)]
-  return {
-    level: ground.map(value => 1 / Math.max(value, 1 / 255)),
-    slope: base.rgb.map(value => base.ink * value / 255),
-    intercept: base.rgb.map(value => (1 - base.ink) * value / 255),
+  const ink = base.ink
+  const level = ground.map(value => 1 / Math.max(value, 1 / 255))
+  const v = [0, 0, 0]
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3]
+    if (alpha === 0) continue
+    for (let c = 0; c < 3; c++) v[c] = ink * Math.min(1, data[i + c] / 255 * level[c]) + 1 - ink
+    const m = Math.min(v[0], v[1], v[2])
+    const a = 1 - m
+    if (a * alpha < 0.5) {
+      data[i + 3] = 0
+      continue
+    }
+    for (let c = 0; c < 3; c++) data[i + c] = Math.round(base.rgb[c] * (v[c] - m) / a)
+    data[i + 3] = Math.round(alpha * a)
   }
+  return data
 }
 
-const SvgNs = 'http://www.w3.org/2000/svg'
-export const ReaderPrintFiltersAttribute = 'data-navic-print-filters'
-const PrintFilterAttribute = 'data-navic-print-filter'
-const PrintGroundAttribute = 'data-navic-print-ground'
-const PrintMediaSelector = 'img, svg image'
-const LivingGreyAttribute = 'data-navic-living-grey'
-const GroundSampleSide = 256
+const PrintSourceAttribute = 'data-navic-print-source'
+const PrintStockAttribute = 'data-navic-print-stock'
+const PrintedUrls = new WeakMap()
 
-const filterHost = doc => {
-  let host = doc.body?.querySelector?.(`svg[${ReaderPrintFiltersAttribute}]`)
-  if (host) return host
-  host = doc.createElementNS(SvgNs, 'svg')
-  host.setAttribute(ReaderPrintFiltersAttribute, 'true')
-  host.setAttribute('aria-hidden', 'true')
-  host.setAttribute('width', '0')
-  host.setAttribute('height', '0')
-  host.setAttribute('style', 'position:absolute!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important')
-  doc.body?.append(host)
-  return host
+// Displayed size in device pixels, never above the picture's own size or the screen.
+const printSize = image => {
+  const view = image.ownerDocument.defaultView
+  const dpr = Math.max(1, Number(view?.devicePixelRatio) || 1)
+  const rect = image.getBoundingClientRect?.() || { width: 0, height: 0 }
+  const screenSide = Math.max(Number(view?.screen?.width) || 0, Number(view?.screen?.height) || 0) * dpr || 4096
+  const shown = rect.width > 0 ? rect.width * dpr : image.naturalWidth
+  const scale = Math.min(1, shown / image.naturalWidth, screenSide / Math.max(image.naturalWidth, image.naturalHeight))
+  return [Math.max(1, Math.round(image.naturalWidth * scale)), Math.max(1, Math.round(image.naturalHeight * scale))]
 }
 
-const transferStage = (doc, values) => {
-  const stage = doc.createElementNS(SvgNs, 'feComponentTransfer')
-  for (const [index, channel] of ['R', 'G', 'B'].entries()) {
-    const func = doc.createElementNS(SvgNs, `feFunc${channel}`)
-    func.setAttribute('type', 'linear')
-    func.setAttribute('slope', values.slope[index].toFixed(5))
-    func.setAttribute('intercept', (values.intercept?.[index] ?? 0).toFixed(5))
-    stage.append(func)
-  }
-  return stage
-}
-
-const writeFilter = (doc, id, ground, stock) => {
-  const host = filterHost(doc)
-  let filter = host.querySelector(`[id="${id}"]`)
-  if (!filter) {
-    filter = doc.createElementNS(SvgNs, 'filter')
-    filter.setAttribute('id', id)
-    filter.setAttribute('color-interpolation-filters', 'sRGB')
-    filter.setAttribute('x', '0'); filter.setAttribute('y', '0')
-    filter.setAttribute('width', '1'); filter.setAttribute('height', '1')
-    filter.setAttribute('filterUnits', 'objectBoundingBox')
-    host.append(filter)
-  }
-  const transfer = readerPrintTransfer(ground, stock)
-  filter.replaceChildren(
-    transferStage(doc, { slope: transfer.level }),
-    transferStage(doc, { slope: transfer.slope, intercept: transfer.intercept }),
-  )
-}
-
-const pictureGround = image => {
-  const width = image.naturalWidth || image.width?.baseVal?.value || 0
-  const height = image.naturalHeight || image.height?.baseVal?.value || 0
-  if (!(width > 0) || !(height > 0)) return null
-  const scale = Math.min(1, GroundSampleSide / Math.max(width, height))
-  const canvas = image.ownerDocument.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(width * scale))
-  canvas.height = Math.max(1, Math.round(height * scale))
+const printImage = (image, source, stock) => {
+  const doc = image.ownerDocument
+  const [width, height] = printSize(image)
+  const canvas = doc.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  let pixels
   try {
     const context = canvas.getContext('2d', { willReadFrequently: true })
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    return readerPlateGround(context.getImageData(0, 0, canvas.width, canvas.height).data)
+    context.drawImage(source, 0, 0, width, height)
+    pixels = context.getImageData(0, 0, width, height)
+    readerPrintPixels(pixels.data, readerPlateGround(pixels.data), stock)
+    context.putImageData(pixels, 0, 0)
   } catch {
-    // A picture the page may not read (another origin) is printed without levelling.
-    return [1, 1, 1]
+    // A picture the page may not read (another origin) stays as it is.
+    return
   }
-}
-
-const applyFilterStyle = (image, id) => {
-  const value = image.hasAttribute(LivingGreyAttribute) ? `grayscale(1) url(#${id})` : `url(#${id})`
-  if (image instanceof image.ownerDocument.defaultView.SVGElement) image.setAttribute('filter', `url(#${id})`)
-  else image.style.setProperty('filter', value, 'important')
+  canvas.toBlob(blob => {
+    if (!blob || image.getAttribute(PrintStockAttribute) !== stock) return
+    const url = URL.createObjectURL(blob)
+    const previous = PrintedUrls.get(image)
+    PrintedUrls.set(image, url)
+    // The old picture stays on screen until the printed one has decoded.
+    image.src = url
+    if (previous) image.addEventListener('load', () => URL.revokeObjectURL(previous), { once: true })
+  }, 'image/png')
 }
 
 /**
- * Prints every picture of a content document into the given stock. Safe to call again (a new stock
- * rewrites the filters; a picture keeps its measured ground).
+ * Prints every picture of a content document into the given stock, once per picture and stock.
+ * A picture keeps its original source, so a new stock reprints from it.
  */
 export const printReaderDocumentMedia = (doc, stock) => {
   if (!doc?.body) return 0
-  const images = Array.from(doc.querySelectorAll(PrintMediaSelector))
-  if (images.length === 0) return 0
-  let next = doc.querySelectorAll(`[${PrintFilterAttribute}]`).length
+  const key = normalizePaperStock(stock)
+  const images = Array.from(doc.querySelectorAll('img'))
   for (const image of images) {
-    let id = image.getAttribute(PrintFilterAttribute)
-    if (!id) {
-      id = `navic-print-${next++}`
-      image.setAttribute(PrintFilterAttribute, id)
+    if (image.getAttribute(PrintStockAttribute) === key) continue
+    image.setAttribute(PrintStockAttribute, key)
+    const original = image.getAttribute(PrintSourceAttribute)
+    if (original) {
+      const source = new (doc.defaultView.Image)()
+      source.onload = () => {
+        if (image.getAttribute(PrintStockAttribute) === key) printImage(image, source, key)
+      }
+      source.src = original
+      continue
     }
-    const known = image.getAttribute(PrintGroundAttribute)
-    writeFilter(doc, id, known ? known.split(',').map(Number) : [1, 1, 1], stock)
-    applyFilterStyle(image, id)
-    if (known) continue
-    const measure = () => {
-      if (image.getAttribute(PrintFilterAttribute) !== id) return
-      const ground = pictureGround(image)
-      if (!ground) return
-      image.setAttribute(PrintGroundAttribute, ground.map(value => value.toFixed(4)).join(','))
-      writeFilter(doc, id, ground, doc.documentElement?.dataset?.navicReaderPaperStock || stock)
+    const start = () => {
+      if (image.getAttribute(PrintStockAttribute) !== key || image.hasAttribute(PrintSourceAttribute)) return
+      if (!(image.naturalWidth > 0)) return
+      image.setAttribute(PrintSourceAttribute, image.currentSrc || image.src)
+      image.removeAttribute('srcset')
+      printImage(image, image, key)
     }
-    const loaded = image.tagName?.toLowerCase() === 'img' ? image.complete && image.naturalWidth > 0 : false
-    if (loaded) measure()
-    else image.addEventListener('load', measure, { once: true })
+    if (image.complete && image.naturalWidth > 0) start()
+    else image.addEventListener('load', start, { once: true })
   }
   return images.length
 }
