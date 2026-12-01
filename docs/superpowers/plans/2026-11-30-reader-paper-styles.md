@@ -115,7 +115,7 @@ These replace the matching task text below.
   - Stock textures are drawn cover-fit at their own aspect (never stretched), the crop sliding per page. Base colours: vellum [254,244,246], pulp [233,219,193], austerity [225,217,200].
   - Polymer hexagons default to `hexCellPx = 2.8` (move it into `navic-reader-paper-effects.js`).
   - Illustrations are printed into the paper, one layer for every media type (static plates, living loops, #19 figures): `printed = paper x (1 - ink x (1 - media))`, with per-stock `ink` (vellum 0.9, rag 0.9, pulp 0.84, modern 0.95, polymer 0.97, austerity 0.82), then the page's effects on top. Implementation: a white veil at alpha `1 - ink` over the media, then the paper and effects layer with MULTIPLY.
-  - The lab dropped the Sepia/Light/Dark themes: the paper stock is the look. Removing the reader's themes is confirmed with the owner at the lab review before Task 7 changes them.
+  - Owner requirement: drop the reader's Sepia/Light/Dark themes ("doesn't fit the new paper themed logic"); the paper stock is the look. Migration: map the stored theme to a stock default and drop the setting, keeping each book's typography.
 
 ### Task 1: Shared paper-effects module (pure JS)
 
