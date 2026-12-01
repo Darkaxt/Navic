@@ -929,10 +929,12 @@ export const readerRealizedRasterObservation = (view, target, root = document) =
   })
   const paginationFingerprint = stableHash(JSON.stringify(rendererProof))
   const layoutFingerprint = stableHash(JSON.stringify({ rendererProof, documentProof }))
+  // Prepared (#57) pages are stored under this key, so it carries the revision too.
   const decorationFingerprint = stableHash(JSON.stringify({
     layers: decorationProof,
     loadedAssetUrls,
     illustrationAssets,
+    contentRenderRevision: ReaderContentRenderRevision,
   }))
   const rasterProfileKey = stableHash(JSON.stringify({
     publicationUrl: String(target.publicationUrl || ''),
