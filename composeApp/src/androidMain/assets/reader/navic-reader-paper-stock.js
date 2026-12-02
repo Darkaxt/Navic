@@ -6,7 +6,7 @@
 // text (the #58 paper/text split relies on that). So the canvas holds the paper divided by the stock
 // colour: multiplied over the stock-coloured page, it gives the lab's paper exactly, except grain
 // brighter than the stock, which multiply cannot add.
-import { PaperDefaultParams, PaperStockBase, normalizePaperStock, paperHash } from './navic-reader-paper-effects.js'
+import { PaperDefaultParams, PaperStockBase, ReaderPaperCanvasContext, normalizePaperStock, paperHash } from './navic-reader-paper-effects.js'
 
 // The donor texture's strength: a plan stock texture (Bindery) as agreed on the lab, the bundled
 // pool more gently, as the lab's modern fallback.
@@ -29,7 +29,7 @@ const polymerTile = (cellPx, contrast, seed) => {
   const size = 512
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   const random = seeded(seed)
   ctx.fillStyle = `rgb(${PaperStockBase.polymer.rgb.join(',')})`
   ctx.fillRect(0, 0, size, size)
@@ -92,7 +92,7 @@ const drawCover = (ctx, image, width, height, key) => {
 export const drawReaderPaperStock = (canvas, { stock, key, width, height, texture = null, textureAlpha = ReaderPaperStockTextureAlpha.bundled }) => {
   const name = normalizePaperStock(stock)
   const base = PaperStockBase[name]
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   const sx = canvas.width / width, sy = canvas.height / height
   ctx.setTransform(sx, 0, 0, sy, 0, 0)
   ctx.globalAlpha = 1
@@ -184,7 +184,7 @@ export const loadReaderPaperStockTexture = url => new Promise(resolve => {
  */
 export const drawReaderPaperLeaf = (canvas, { stock, key, width, height, texture = null }) => {
   drawReaderPaperStock(canvas, { stock, key, width, height, texture, textureAlpha: ReaderPaperStockTextureAlpha.plan })
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   ctx.save()
   ctx.globalCompositeOperation = 'multiply'
   ctx.fillStyle = `rgb(${PaperStockBase[normalizePaperStock(stock)].rgb.join(',')})`
@@ -248,7 +248,7 @@ export const readerPlatePaperCrop = (rect, stockRgb, doc = document) => {
       const crop = doc.createElement('canvas')
       crop.width = cw
       crop.height = ch
-      const ctx = crop.getContext('2d')
+      const ctx = crop.getContext('2d', ReaderPaperCanvasContext)
       ctx.save()
       ctx.translate(flipX ? cw : 0, flipY ? ch : 0)
       ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
@@ -309,7 +309,7 @@ export const paintReaderPaperStockArtwork = (artwork, {
       const copy = document.createElement('canvas')
       copy.width = canvas.width
       copy.height = canvas.height
-      copy.getContext('2d').drawImage(canvas, 0, 0)
+      copy.getContext('2d', ReaderPaperCanvasContext).drawImage(canvas, 0, 0)
       copy.dataset.navicPaperStockKey = signature
       copy.dataset.navicPaperStockState = canvas.dataset.navicPaperStockState
       canvas = copy

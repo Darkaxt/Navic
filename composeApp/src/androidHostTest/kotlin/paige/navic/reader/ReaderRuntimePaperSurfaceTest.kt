@@ -2287,6 +2287,31 @@ class ReaderRuntimePaperSurfaceTest {
 		)
 	}
 
+	// The live page-turn capture draws the WebView into a software bitmap, which drops GPU canvases:
+	// a Contents jump's landing page curled on flat cream. Every paper canvas must be CPU-backed.
+	@Test
+	fun paperCanvasesAreCpuBackedForTheLiveCapture() {
+		val root = readerAssetRoot()
+		assertContains(
+			root.resolve("navic-reader-paper-effects.js").readText(),
+			"export const ReaderPaperCanvasContext = Object.freeze({ willReadFrequently: true })"
+		)
+		listOf(
+			"navic-reader-paper-stock.js",
+			"navic-reader-paper-plan-paint.js",
+			"navic-reader-paper-show-through.js",
+			"navic-reader-paper-draw.js"
+		).forEach { name ->
+			val text = root.resolve(name).readText()
+			val contexts = Regex("""getContext\('2d'([^)]*)\)""").findAll(text).map { it.groupValues[1] }.toList()
+			assertTrue(contexts.isNotEmpty(), "$name paints no canvas")
+			assertTrue(
+				contexts.all { it == ", ReaderPaperCanvasContext" },
+				"$name has a GPU-backed paper canvas: $contexts"
+			)
+		}
+	}
+
 	@Test
 	fun paperShowThroughLayerIsWiredInBothWebViews() {
 		val root = readerAssetRoot()

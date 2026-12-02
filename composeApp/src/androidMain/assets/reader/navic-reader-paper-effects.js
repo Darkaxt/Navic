@@ -3,6 +3,10 @@
 // (docs/superpowers/prototypes/reader-paper-styles/) share it exactly.
 // Spec: docs/superpowers/specs/2026-11-30-reader-paper-styles-design.md
 
+// Paper canvases are CPU-backed: the live page-turn capture draws the WebView into a software
+// bitmap, which cannot read GPU-accelerated canvases (the landing page curled without paper).
+export const ReaderPaperCanvasContext = Object.freeze({ willReadFrequently: true })
+
 export const PaperStocks = Object.freeze(['vellum', 'rag', 'pulp', 'modern', 'polymer', 'austerity'])
 export const PaperEffects = Object.freeze(['blood', 'water', 'soot', 'wear', 'ink'])
 export const PaperDefaultStock = 'modern'

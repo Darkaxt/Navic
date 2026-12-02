@@ -8,7 +8,7 @@
 //   over the charred board or the gap, with the sheet's shadow cast on them.
 // Templates are decoded once per page size and kept by URL under a byte budget (Bindery's texture
 // memory note). The lab's pixel sizes (blur, shadow) are scaled from its 300 px page.
-import { normalizePaperStock } from './navic-reader-paper-effects.js'
+import { ReaderPaperCanvasContext, normalizePaperStock } from './navic-reader-paper-effects.js'
 import { drawReaderPaperLeaf, loadReaderPaperStockTexture } from './navic-reader-paper-stock.js'
 import {
   PlanBelowFan,
@@ -84,7 +84,7 @@ const pageTemplate = async (url, fit, width, height) => {
   const ih = image.naturalHeight || image.height
   if (!(iw > 0) || !(ih > 0)) return null
   const canvas = canvasOf(width, height)
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   if (fit === 'cover') {
     const scale = Math.max(width / iw, height / ih)
     ctx.drawImage(image, (width - iw * scale) / 2, (height - ih * scale) / 2, iw * scale, ih * scale)
@@ -173,19 +173,19 @@ const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored) => {
   const wearTemplate = wear ? await pageTemplate(wear.url, 'stretch', width, height) : null
   if (wearTemplate) {
     const layer = canvasOf(ctx.canvas.width, ctx.canvas.height)
-    const lctx = layer.getContext('2d')
+    const lctx = layer.getContext('2d', ReaderPaperCanvasContext)
     framed(lctx, width, height, mirrored, wear.flipY, () => lctx.drawImage(wearTemplate, 0, 0, width, height))
     const burnTemplate = burn ? await pageTemplate(burn.url, 'stretch', width, height) : null
     if (burnTemplate) {
       // Multiply the scorch into the wear only: scorch over white, multiplied, kept to the wear.
       const scorch = canvasOf(width, height)
-      const sctx = scorch.getContext('2d')
+      const sctx = scorch.getContext('2d', ReaderPaperCanvasContext)
       sctx.fillStyle = '#fff'
       sctx.fillRect(0, 0, width, height)
       sctx.globalAlpha = burn.alpha
       framed(sctx, width, height, mirrored, burn.flipY, () => sctx.drawImage(burnTemplate, 0, 0, width, height))
       const scorched = canvasOf(width, height)
-      const tctx = scorched.getContext('2d')
+      const tctx = scorched.getContext('2d', ReaderPaperCanvasContext)
       tctx.drawImage(layer, 0, 0)
       tctx.globalCompositeOperation = 'multiply'
       tctx.drawImage(scorch, 0, 0)
@@ -216,7 +216,7 @@ const leafCanvas = async (leaf, page, stock, rtl, width, height) => {
     height,
     texture: leaf.paper ? await loadReaderPaperStockTexture(leaf.paper) : null,
   })
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   await drawWearAndRim(ctx, leaf.wear, leaf.burn, width, height, mirrored)
   await drawBurnScorch(ctx, leaf.burn, width, height, mirrored)
   if (leaf.burn?.rim) {
@@ -235,7 +235,7 @@ const leafCanvas = async (leaf, page, stock, rtl, width, height) => {
 // What the cuts reveal, drawn into the cleared pixels of ctx (destination-over).
 const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored) => {
   const below = canvasOf(width, height)
-  const bctx = below.getContext('2d')
+  const bctx = below.getContext('2d', ReaderPaperCanvasContext)
   bctx.fillStyle = page.burn ? PlanBurnBoard : PlanBelowGap
   bctx.fillRect(0, 0, width, height)
   const board = page.burn?.board ? await pageTemplate(page.burn.board, 'stretch', width, height) : null
@@ -252,7 +252,7 @@ const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored) 
   // The sheet's soft shadow on them (light from the head-left).
   const unit = width / LabPageWidth
   const shadow = canvasOf(width, height)
-  const shctx = shadow.getContext('2d')
+  const shctx = shadow.getContext('2d', ReaderPaperCanvasContext)
   shctx.filter = `blur(${(1.2 * unit).toFixed(2)}px)`
   shctx.drawImage(sheet, 0.8 * unit, 1 * unit, width, height)
   shctx.filter = 'none'
@@ -274,7 +274,7 @@ const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored) 
 export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = false }) => {
   const width = canvas.width
   const height = canvas.height
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, width, height)
   const mirrored = readerPlanPageMirrored(page.page, rtl)
@@ -285,7 +285,7 @@ export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = fal
   }
   // The surviving sheet: the page minus every cut.
   const sheet = canvasOf(width, height)
-  const shctx = sheet.getContext('2d')
+  const shctx = sheet.getContext('2d', ReaderPaperCanvasContext)
   shctx.fillStyle = '#000'
   shctx.fillRect(0, 0, width, height)
   await cutOut(shctx, page, width, height, mirrored)
@@ -384,7 +384,7 @@ export const paintReaderPaperPlanArtwork = (artwork, kind, page, { stock, rtl = 
   if (canvas) {
     if (canvas.isConnected) {
       const copy = canvasOf(canvas.width, canvas.height)
-      copy.getContext('2d').drawImage(canvas, 0, 0)
+      copy.getContext('2d', ReaderPaperCanvasContext).drawImage(canvas, 0, 0)
       copy.setAttribute(ReaderPaperPlanKeyAttribute, signature)
       setState(copy, 'ready', signature)
       canvas = copy
@@ -402,7 +402,7 @@ export const paintReaderPaperPlanArtwork = (artwork, kind, page, { stock, rtl = 
   const work = canvasOf(w, h)
   const paint = drawReaderPaperPlan(work, kind, page, { stock, rtl })
     .then(() => {
-      const ctx = canvas.getContext('2d')
+      const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
       ctx.clearRect(0, 0, w, h)
       ctx.drawImage(work, 0, 0)
     })

@@ -3,7 +3,7 @@
 // the tuning lab (docs/superpowers/prototypes/reader-paper-styles/) draw exactly the same marks.
 // Decisions (where, which family, which seed) come from navic-reader-paper-effects.js.
 
-import { paperHash, PaperBloodFamilies, PaperWaterFamilies, PaperSootFamilies } from './navic-reader-paper-effects.js'
+import { paperHash, PaperBloodFamilies, PaperWaterFamilies, PaperSootFamilies, ReaderPaperCanvasContext } from './navic-reader-paper-effects.js'
 
 const seeded = seed => {
   let state = paperHash(`draw|${seed}`) || 1
@@ -760,7 +760,7 @@ export const drawLeavesUnder = (ctx, leaves, { width, height, outer = 'right', p
     if (!wear) return
     const leaf = document.createElement('canvas')
     leaf.width = ctx.canvas.width; leaf.height = ctx.canvas.height
-    const lctx = leaf.getContext('2d')
+    const lctx = leaf.getContext('2d', ReaderPaperCanvasContext)
     lctx.setTransform(transform)
     // Deeper leaves sit further in the top page's shadow.
     const darken = (dark ? 0.12 : 0.1) * (depth + 1)

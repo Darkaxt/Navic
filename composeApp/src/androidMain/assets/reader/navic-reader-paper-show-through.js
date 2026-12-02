@@ -9,7 +9,7 @@
 // Pages: p is the book-wide physical page, as in navic-reader-paper-plan.js. Leaves are
 // (2n - 1, 2n) in both reading directions (the side follows the parity), so the reverse of an odd
 // page is p + 1 and of an even page p - 1.
-import { PaperDefaultParams, normalizePaperStock } from './navic-reader-paper-effects.js'
+import { PaperDefaultParams, ReaderPaperCanvasContext, normalizePaperStock } from './navic-reader-paper-effects.js'
 import { readerPlanPagePosition } from './navic-reader-paper-plan.js'
 
 export const ReaderShowThroughBlurPx = 1.1
@@ -219,7 +219,7 @@ const drawColumnText = (doc, { left, pitch, height }) => {
   const canvas = doc.createElement('canvas')
   canvas.width = Math.max(1, Math.ceil(pitch))
   canvas.height = Math.max(1, Math.ceil(height))
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   if (!ctx) return canvas
   ctx.textBaseline = 'alphabetic'
   for (const word of wordsInBox(doc, left, left + pitch)) {
@@ -250,7 +250,7 @@ export const drawReaderPaperShowThrough = async (canvas, job) => {
   } catch (_) {
     // Fonts that fail to load lay out (and draw) in their fallbacks.
   }
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   if (!doc.defaultView?.frameElement?.isConnected) return canvas
@@ -373,7 +373,7 @@ export const paintReaderPaperShowThroughArtwork = (artwork, page, { style, geome
   if (canvas) {
     if (canvas.isConnected) {
       const copy = canvasOf(canvas.width, canvas.height)
-      copy.getContext('2d').drawImage(canvas, 0, 0)
+      copy.getContext('2d', ReaderPaperCanvasContext).drawImage(canvas, 0, 0)
       copy.setAttribute(ReaderPaperShowThroughKeyAttribute, signature)
       setState(copy, 'ready', signature)
       canvas = copy
@@ -391,7 +391,7 @@ export const paintReaderPaperShowThroughArtwork = (artwork, page, { style, geome
   const work = canvasOf(w, h)
   const paint = drawReaderPaperShowThrough(work, { geometry, page, style, originX })
     .then(() => {
-      const ctx = canvas.getContext('2d')
+      const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
       ctx.clearRect(0, 0, w, h)
       ctx.drawImage(work, 0, 0)
     })
