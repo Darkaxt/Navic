@@ -54,9 +54,10 @@
   .hinge { background: linear-gradient(90deg, transparent, rgba(0,0,0,.45) 40%, rgba(255,255,255,.07) 50%, rgba(0,0,0,.45) 60%, transparent); }
 
   /* Page-block edges: the stack of leaves under each page, thicker on the side already read. */
-  .stack { background: repeating-linear-gradient(90deg, var(--leaf) 0 var(--leaf-line), var(--leaf-gap) var(--leaf-line) calc(var(--leaf-line) * 2));
-    filter: brightness(var(--stack-light)); }
-  .stack.bottom { background: repeating-linear-gradient(180deg, var(--leaf) 0 var(--leaf-line), var(--leaf-gap) var(--leaf-line) calc(var(--leaf-line) * 2)); }
+  /* Its lines follow the book: a darker line between signatures (S pages each), fine leaves between. */
+  .stack { filter: brightness(var(--stack-light)); }
+  /* Case wear: grime, rubbed edges and corners, plus the paper effects' marks, on the cover material only. */
+  .case-wear { pointer-events: none; background-repeat: no-repeat; }
 
   .page { background: var(--paper); overflow: hidden; }
   .page .text { position: absolute; inset: 7% 9% 9% 9%; font: 400 var(--font) / 1.55 Georgia, 'Times New Roman', serif; color: #2b2116; text-align: justify; hyphens: auto; }
@@ -104,11 +105,18 @@
     <option value="cloth">Book cloth</option><option value="leather">Leather</option>
     <option value="paper">Paper over board</option><option value="plain">Plain</option></select><span></span></label>
   <label>Colour <input type="color" id="board" value="#5a1f1b"><span></span></label>
-  <label>Frame px <input type="range" id="squares" min="0" max="90" value="40"><output></output></label>
+  <label>Frame px <input type="range" id="squares" min="0" max="60" value="24"><output></output></label>
   <label>Corner px <input type="range" id="radius" min="0" max="24" value="6"><output></output></label>
   <label>Texture <input type="range" id="cloth" min="0" max="100" value="55"><output></output></label>
   <label>Edge wear <input type="range" id="boardEdge" min="0" max="60" value="18"><output></output></label>
   <label>Turn-in line <input type="range" id="fold" min="0" max="100" value="60"><output></output></label>
+
+  <h2>Case wear</h2>
+  <label class="check"><span><input type="checkbox" id="fxWear"> Paper effect: wear</span></label>
+  <label class="check"><span><input type="checkbox" id="fxLiquid"> Paper effect: liquid (coffee, blood)</span></label>
+  <label class="check"><span><input type="checkbox" id="fxBurn"> Paper effect: burn</span></label>
+  <label>Wear scale % <input type="range" id="wearScale" min="0" max="200" value="100"><output></output></label>
+  <label>Case wear <output id="wearLevel"></output></label>
 
   <h2>Page block</h2>
   <label class="check"><span><input type="checkbox" id="stackOn" checked> Show leaf edges</span></label>
@@ -143,20 +151,60 @@ let shotUrl = ''
 // One binding per Bindery paper material (plan v5 `material`): paper | pulp | sized | polymer.
 const presets = {
   none: { kit: '', boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0 },
-  paper: { kit: 'cloth', boardOn: true, fold: 70, material: 'cloth', board: '#1f2f63', squares: 40, radius: 5, cloth: 55, boardEdge: 14, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 0 },
-  pulp: { kit: 'paperback', boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 28, radius: 2, cloth: 25, boardEdge: 10, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 0 },
-  sized: { kit: 'leather', boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 56, radius: 9, cloth: 70, boardEdge: 30, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 0 },
-  polymer: { kit: 'slate', boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 32, radius: 3, cloth: 0, boardEdge: 4, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 0 },
+  paper: { kit: 'cloth', boardOn: true, fold: 70, material: 'cloth', board: '#1f2f63', squares: 24, radius: 5, cloth: 55, boardEdge: 14, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 0 },
+  pulp: { kit: 'paperback', boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 24, radius: 2, cloth: 25, boardEdge: 10, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 0 },
+  sized: { kit: 'leather', boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 24, radius: 9, cloth: 70, boardEdge: 30, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 0 },
+  polymer: { kit: 'slate', boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 24, radius: 3, cloth: 0, boardEdge: 4, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 0 },
 }
 
 // Case kits: an open, empty case (GPT) cut into left board, spine and right board, served from the
 // private donor folder (D:/Projects/Navic-paper-donors/binding, port 8766). Numbers are source px.
 const KIT_BASE = 'http://127.0.0.1:8766/kits/'
 const kits = {
-  cloth: { frame: 28, hinge: 10, cap: 34 },
-  leather: { frame: 40, hinge: 14, cap: 62 },
-  paperback: { frame: 22, hinge: 8, cap: 32 },
-  slate: { frame: 30, hinge: 8, cap: 30 },
+  cloth: { frame: 32, hinge: 10, cap: 34, band: { t: 24, r: 28, b: 26, l: 29 } },
+  leather: { frame: 46, hinge: 14, cap: 62, band: { t: 38, r: 42, b: 38, l: 42 } },
+  paperback: { frame: 22, hinge: 8, cap: 32, band: { t: 15, r: 18, b: 15, l: 18 } },
+  slate: { frame: 32, hinge: 8, cap: 30, band: { t: 25, r: 28, b: 25, l: 29 } },
+}
+
+// Case wear: each material's own base (a new cloth case is clean, a paperback scuffs at once), raised
+// by the book's paper effects (plan v5 paperEffects). 0..1.
+const caseWearBase = { cloth: 0.15, leather: 0.2, paperback: 0.3, slate: 0.08, '': 0.15 }
+const caseWearLevel = p => Math.min(1, (caseWearBase[p.kit] ?? 0.15) + (p.caseWear.wear ? 0.35 : 0) +
+  (p.caseWear.liquid ? 0.15 : 0) + (p.caseWear.burn ? 0.25 : 0)) * p.caseWear.scale
+// Fine grain for the grime (fractal noise, grey), as an SVG data URL.
+const NOISE = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="4" seed="7"/><feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.24  0 0 0 1.6 -0.55"/></filter><rect width="256" height="256" filter="url(#n)"/></svg>')}")`
+const SPECKS = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="turbulence" baseFrequency="0.9" numOctaves="1" seed="3"/><feColorMatrix values="0 0 0 0 0.2  0 0 0 0 0.16  0 0 0 0 0.12  0 0 0 -9 6.2"/></filter><rect width="160" height="160" filter="url(#n)"/></svg>')}")`
+// The wear for the whole open case in screen px (w x h), as two layer sets that each box shifts to
+// its own place so all pieces line up. `dark` multiplies (dirt, stains, scorch: shows on light covers);
+// `light` screens (scuffs, rubbed corners and edges, bleached tide marks: shows on dark covers).
+const caseWearLayers = (level, fx, w, h, drawn) => {
+  const a = v => (v * level).toFixed(3)
+  const set = () => {
+    const images = [], sizes = [], repeats = []
+    const add = (image, size = `${w}px ${h}px`, repeat = 'no-repeat') => { images.push(image); sizes.push(size); repeats.push(repeat) }
+    return { images, sizes, repeats, add }
+  }
+  const dark = set(), light = set()
+  if (fx.burn) dark.add(`radial-gradient(ellipse ${w * 0.22}px ${h * 0.3}px at 100% 100%, rgba(15,8,2,${a(1.1)}), rgba(40,20,5,${a(0.6)}) 45%, transparent 100%)`)
+  if (fx.liquid) {
+    dark.add(`radial-gradient(circle ${h * 0.09}px at ${w * 0.81}px ${h * 0.7}px, rgba(70,40,15,${a(0.25)}) 70%, rgba(70,40,15,${a(0.8)}) 92%, transparent 100%)`)
+    light.add(`radial-gradient(circle ${h * 0.11}px at ${w * 0.17}px ${h * 0.27}px, transparent 84%, rgba(150,135,110,${a(0.5)}) 92%, transparent 100%)`)
+  }
+  // Kit cases carry their own wear (the GPT worn art); the drawn case gets grime and rubs here.
+  if (!drawn) return { dark, light }
+  // Handled corners and edges: grime a little in, rubbed lighter at the very edge.
+  for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+    dark.add(`radial-gradient(circle ${h * 0.16}px at ${x}px ${y}px, rgba(30,20,10,${a(0.55)}) 20%, transparent 100%)`)
+    light.add(`radial-gradient(circle ${h * 0.05}px at ${x}px ${y}px, rgba(190,175,150,${a(0.55)}), transparent 100%)`)
+  }
+  dark.add(`linear-gradient(90deg, rgba(30,20,10,${a(0.4)}), transparent 6%, transparent 94%, rgba(30,20,10,${a(0.4)}))`)
+  dark.add(`linear-gradient(180deg, rgba(30,20,10,${a(0.35)}), transparent 8%, transparent 92%, rgba(30,20,10,${a(0.4)}))`)
+  light.add(`linear-gradient(90deg, rgba(170,155,130,${a(0.45)}), transparent 0.8%, transparent 99.2%, rgba(170,155,130,${a(0.45)}))`)
+  light.add(`linear-gradient(180deg, rgba(170,155,130,${a(0.4)}), transparent 1.2%, transparent 98.8%, rgba(170,155,130,${a(0.45)}))`)
+  dark.add(SPECKS, '160px 160px', 'repeat')
+  dark.add(NOISE, '256px 256px', 'repeat')
+  return { dark, light }
 }
 
 // The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), as a share of the cover width.
@@ -189,6 +237,7 @@ function params() {
     boards: { show: val('boardOn'), material: val('material'), color: val('board'), framePx: val('squares'),
       cornerPx: val('radius'), texture: val('cloth') / 100, edgeWear: val('boardEdge'), 
       turnIn: val('fold') / 100 },
+    caseWear: { wear: val('fxWear'), liquid: val('fxLiquid'), burn: val('fxBurn'), scale: val('wearScale') / 100 },
     pageBlock: { show: val('stackOn'), screenScale: val('thickScale') / 100, minBlockPx: val('minBlock'), bottomPx: val('bottom'), leafLinePx: val('leafLine'), edgeLight: val('stackLight') / 100 },
     gutter: { shadow: val('gutter') / 100, widthPercent: val('gutterW'), bulgeLight: val('bulge') / 100,
       pagesPerSignature: val('sigPages'), signatureCentreFlat: val('flat') / 100, bookMiddleFlat: val('midFlat') / 100,
@@ -308,23 +357,46 @@ function render() {
     el.append(text, number)
   }
 
+  const level = p.boards.show ? caseWearLevel(p) : 0
+  $('wearLevel').textContent = level.toFixed(2)
   const kit = p.boards.show && T > 0 ? kits[p.kit] : null
+  const wear = caseWearLayers(level, p.caseWear, W * s, H * s, !kit)
+  const wearBox = (x, w, mask) => {
+    if (level <= 0) return
+    for (const [layers, blend] of [[wear.dark, 'multiply'], [wear.light, 'screen']]) {
+      if (!layers.images.length) continue
+      const el = box('case-wear', x, 0, w, H)
+      Object.assign(el.style, {
+        backgroundImage: layers.images.join(', '),
+        backgroundSize: layers.sizes.join(', '),
+        backgroundPosition: layers.images.map(() => `${-x * s}px 0px`).join(', '),
+        backgroundRepeat: layers.repeats.join(', '),
+        mixBlendMode: blend,
+      })
+      if (mask) el.style.webkitMaskBoxImage = mask
+    }
+  }
   if (kit) {
-    // Scale so the kit's turn-in is T tablet px; corners, mitres and caps scale with it.
-    const k = T / kit.frame
+    // Scale each side so the art's cover band is exactly T tablet px; corners and caps follow.
+    const kt = T / kit.band.t, kb = T / kit.band.b, kl = T / kit.band.l, kr = T / kit.band.r
     // Each piece, then the book's cover colour laid over its cover material only (the piece's mask),
     // keeping the art's light and grain (colour blend).
-    const piece = (x, w, name, t, r, b, l) => {
-      const widths = [t, r, b, l].map(v => px(v * k)).join(' ')
+    const piece = (x, w, name, t, r, b, l, sx) => {
+      const widths = [t * kt, r * sx[0], b * kb, l * sx[1]].map(px).join(' ')
       Object.assign(box('kit', x, 0, w, H).style, {
         borderImage: `url("${KIT_BASE}${p.kit}/${name}.png") ${t} ${r} ${b} ${l} fill stretch`, borderWidth: widths })
+      // The same case, well used (a GPT edit of the clean art, same geometry), faded in by the wear.
+      if (level > 0) Object.assign(box('kit', x, 0, w, H).style, {
+        borderImage: `url("${KIT_BASE}${p.kit}/${name}-worn.png") ${t} ${r} ${b} ${l} fill stretch`, borderWidth: widths,
+        opacity: Math.min(1, level).toFixed(2) })
       if (p.tintStrength > 0) Object.assign(box('kit-tint', x, 0, w, H).style, {
         backgroundColor: p.coverTint, opacity: p.tintStrength, mixBlendMode: 'color',
         webkitMaskBoxImage: `url("${KIT_BASE}${p.kit}/${name}-mask.png") ${t} ${r} ${b} ${l} / ${widths} stretch` })
+      wearBox(x, w, `url("${KIT_BASE}${p.kit}/${name}-mask.png") ${t} ${r} ${b} ${l} / ${widths} stretch`)
     }
-    piece(0, mid - spine / 2, 'left', kit.frame, kit.hinge, kit.frame, kit.frame)
-    piece(mid + spine / 2, W - mid - spine / 2, 'right', kit.frame, kit.frame, kit.frame, kit.hinge)
-    piece(mid - spine / 2, spine, 'spine', kit.cap, 0, kit.cap, 0)
+    piece(0, mid - spine / 2, 'left', kit.frame, kit.hinge, kit.frame, kit.frame, [kl, kl])
+    piece(mid + spine / 2, W - mid - spine / 2, 'right', kit.frame, kit.frame, kit.frame, kit.hinge, [kr, kr])
+    piece(mid - spine / 2, spine, 'spine', kit.cap, 0, kit.cap, 0, [0, 0])
   } else if (p.boards.show) {
     box('board', 0, 0, W, H)
     if (p.boards.turnIn > 0 && T > 0) {
@@ -332,12 +404,28 @@ function render() {
       nodes.push(mitres(W * s, H * s, T * s, T * s, p.boards.turnIn))
     }
     box('hinge', mid - spine / 2, 0, spine, H)
+    wearBox(0, W, '')
   }
   if (p.pageBlock.show) {
     // Leaf edges step out from under each page: outer fore-edges and the tail (bottom).
-    box('stack', left - leftBlock, top + 2, leftBlock, pageH + bottomBlock - 2)
-    box('stack', right, top + 2, rightBlock, pageH + bottomBlock - 2)
-    box('stack bottom', left - leftBlock * 0.5, top + pageH, right - left + (leftBlock + rightBlock) * 0.5, bottomBlock)
+    const leaf = Math.max(1, p.pageBlock.leafLinePx * s)
+    const stack = (el, blockPx, pages, dir) => {
+      const sigs = Math.max(1, pages / S)
+      // In tablet px: under 3 px a signature is too thin to draw on its own, so lines merge.
+      const tabletPeriod = blockPx / sigs
+      const merge = tabletPeriod < 3 ? Math.ceil(3 / tabletPeriod) : 1
+      const period = Math.max(1.5, tabletPeriod * merge * s)
+      el.style.background = `repeating-linear-gradient(${dir}, transparent 0 ${(period - 1).toFixed(2)}px, rgba(70,52,30,.6) ${(period - 1).toFixed(2)}px ${period.toFixed(2)}px), ` +
+        `repeating-linear-gradient(${dir}, var(--leaf) 0 ${leaf.toFixed(2)}px, var(--leaf-gap) ${leaf.toFixed(2)}px ${(leaf * 2).toFixed(2)}px)`
+      return { sigs, merge }
+    }
+    const readPages = Math.min(p.bookPages, L), unread = Math.max(0, p.bookPages - L)
+    // The left block's signatures run from its outer edge; the right block's from the page.
+    const ls = stack(box('stack', left - leftBlock, top + 2, leftBlock, pageH + bottomBlock - 2), leftBlock, readPages, '270deg')
+    const rs = stack(box('stack', right, top + 2, rightBlock, pageH + bottomBlock - 2), rightBlock, unread, '90deg')
+    stack(box('stack bottom', left - leftBlock * 0.5, top + pageH, right - left + (leftBlock + rightBlock) * 0.5, bottomBlock), bottomBlock, p.bookPages, '180deg')
+    $('spreadInfo').textContent += `; leaf edges: ${Math.round(ls.sigs)} | ${Math.round(rs.sigs)} signatures` +
+      (ls.merge > 1 || rs.merge > 1 ? ` (lines every ${Math.max(ls.merge, rs.merge)})` : '')
   }
   page(left, mid - left, L, '0 0')
   page(mid, right - mid, L + 1, '100% 0')

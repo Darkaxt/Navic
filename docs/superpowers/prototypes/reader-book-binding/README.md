@@ -23,8 +23,16 @@ python -m http.server 8765 --bind 127.0.0.1
   images stay private (D:/Projects/Navic-paper-donors/binding/kits, served on 127.0.0.1:8766 by
   E:/Temp/navic-paper/binding/cors_server.py); each piece has a `-mask.png` of its cover material.
 - **Cover colour:** the reader's back-cover rule still applies: the book cover's dominant colour tints
-  the cover material only (colour blend over the mask, keeping the art's light and grain). The frame
-  is one width on all four sides.
+  the cover material only (colour blend over the mask, keeping the art's light and grain).
+- **Margin (frame):** one visible back-cover margin for every case and all four sides (24 tablet px,
+  agreed 2026-12-02). Each kit records its art's cover band per side (`band`, source px, measured where
+  the cover material meets the pastedown) and each side is scaled by margin / band, so different art
+  shows the same margin. The slice (`frame`) must contain the whole band.
+- **Case wear:** each material has a base wear level, raised by the book's paper effects (wear,
+  liquid, burn) and a scale slider. The kit's GPT worn variant (`<piece>-worn.png`, same geometry)
+  fades in with the level; burn and liquid marks are drawn on the cover material only.
+- **Leaf edges:** the page-block edges show a darker line between signatures and fine lines between
+  leaves; signatures too thin to draw one by one are merged.
 - **Back cover turn-ins (drawn mode):** the cover material folds over the board edge and fills the visible back
   cover up to the board, so the board sits where the fold ends. Each corner has a mitre from the
   cover corner to the board corner, with the head/tail flap lying over the side flap.
