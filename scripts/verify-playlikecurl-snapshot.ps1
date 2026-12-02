@@ -14,9 +14,9 @@ $expectedReleaseArtifactUrl =
 	"https://github.com/Darkaxt/PlayLikeCurl/releases/download/1.2.1/karackencurllib-release.aar"
 $expectedReleaseArtifactDigest =
 	"sha256:4c356f44443b5a1abcd70851f062d38f136dcdcc67d72eb3a699a12126584bcd"
-$expectedCandidateCommit = "df7b45dc1d0f99c0c83369624228c089414fa354"
+$expectedCandidateCommit = "3edbc80a40841a9f69fe8599ab28ad530cfcdec0"
 $expectedCandidateManifestSha256 =
-	"36775e55c26fe43d0f4ef9ad0894768b466d9a522675b409e1da945859351a84"
+	"05e611ae38d376e88b15126954e0808402daf862865b904d55f656657e4fcbe6"
 $expectedCandidateLicenseBlob = "8aa26455d23acf904be3ed9dfb3a3efe3e49245a"
 
 $repositoryRootPath = (Resolve-Path -LiteralPath $RepositoryRoot).Path
