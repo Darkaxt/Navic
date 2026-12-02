@@ -56,19 +56,23 @@
 <main>
   <div id="screen"><div id="book"></div></div>
   <div id="note">The book as it sits on the tablet (2960×1848, landscape spread). Drop a tablet screenshot to see your real pages inside the binding.
-    Progress moves leaves from the right-hand block to the left-hand one.</div>
+    The book's thickness is the library 3D cover's (bookThicknessFraction: 6% of the cover width per 100 pages,
+    6-60%), scaled for the screen. It sets the spine and headband width and the two leaf-edge blocks; progress
+    moves leaves from the right-hand block to the left-hand one.</div>
 </main>
 <aside>
   <div class="row">
     <button data-preset="none">Today (no binding)</button>
-    <button data-preset="cloth">Cloth case</button>
-    <button data-preset="leather">Leather</button>
-    <button data-preset="paperback">Paperback</button>
+    <button data-preset="paper">Paper: cloth case</button>
+    <button data-preset="pulp">Pulp: paperback</button>
+    <button data-preset="sized">Sized/vellum: leather</button>
+    <button data-preset="polymer">Polymer: slate</button>
   </div>
   <h2>Screen</h2>
   <label>Background <input type="color" id="bg" value="#2f5b53"><span></span></label>
   <label>Page inset <input type="range" id="inset" min="0" max="120" value="40"><output></output></label>
   <label>Progress % <input type="range" id="progress" min="0" max="100" value="30"><output></output></label>
+  <label>Book pages <input type="range" id="pages" min="40" max="1400" step="10" value="300"><output></output></label>
   <label>Screenshot <input type="file" id="shot" accept="image/*"><span></span></label>
 
   <h2>Boards</h2>
@@ -77,7 +81,8 @@
     <option value="cloth">Book cloth</option><option value="leather">Leather</option>
     <option value="paper">Paper over board</option><option value="plain">Plain</option></select><span></span></label>
   <label>Colour <input type="color" id="board" value="#5a1f1b"><span></span></label>
-  <label>Squares px <input type="range" id="squares" min="0" max="60" value="18"><output></output></label>
+  <label>Side squares px <input type="range" id="squares" min="0" max="60" value="14"><output></output></label>
+  <label>Head/tail px <input type="range" id="squaresV" min="0" max="30" value="4"><output></output></label>
   <label>Corner px <input type="range" id="radius" min="0" max="24" value="6"><output></output></label>
   <label>Texture <input type="range" id="cloth" min="0" max="100" value="55"><output></output></label>
   <label>Edge wear <input type="range" id="boardEdge" min="0" max="60" value="18"><output></output></label>
@@ -85,7 +90,8 @@
 
   <h2>Page block</h2>
   <label class="check"><span><input type="checkbox" id="stackOn" checked> Show leaf edges</span></label>
-  <label>Block px <input type="range" id="block" min="0" max="40" value="14"><output></output></label>
+  <label>Screen scale % <input type="range" id="thickScale" min="5" max="100" value="20"><output></output></label>
+  <label>Min block px <input type="range" id="minBlock" min="0" max="20" value="3"><output></output></label>
   <label>Bottom px <input type="range" id="bottom" min="0" max="16" value="5"><output></output></label>
   <label>Leaf line px <input type="range" id="leafLine" min="1" max="4" value="1"><output></output></label>
   <label>Edge light <input type="range" id="stackLight" min="50" max="120" value="88"><output></output></label>
@@ -108,12 +114,17 @@ const W = 2960, H = 1848
 const TEXT = 'Call me Ishmael. Some years ago, never mind how long precisely, having little or no money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world. It is a way I have of driving off the spleen and regulating the circulation. Whenever I find myself growing grim about the mouth; whenever it is a damp, drizzly November in my soul; whenever I find myself involuntarily pausing before coffin warehouses, and bringing up the rear of every funeral I meet; and especially whenever my hypos get such an upper hand of me, that it requires a strong moral principle to prevent me from deliberately stepping into the street, and methodically knocking people’s hats off, then, I account it high time to get to sea as soon as I can. '
 let shotUrl = ''
 
+// One binding per Bindery paper material (plan v5 `material`): paper | pulp | sized | polymer.
 const presets = {
-  none: { boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0 },
-  cloth: { boardOn: true, material: 'cloth', board: '#5a1f1b', squares: 18, radius: 6, cloth: 55, boardEdge: 18, shadow: 45, stackOn: true, block: 14, bottom: 5, gutter: 55, bulge: 35, hbOn: true, inset: 40 },
-  leather: { boardOn: true, material: 'leather', board: '#4a2c17', squares: 22, radius: 10, cloth: 70, boardEdge: 34, shadow: 55, stackOn: true, block: 16, bottom: 6, gutter: 60, bulge: 40, hbOn: true, inset: 46 },
-  paperback: { boardOn: true, material: 'paper', board: '#d8cfbd', squares: 0, radius: 2, cloth: 20, boardEdge: 6, shadow: 35, stackOn: true, block: 10, bottom: 4, gutter: 45, bulge: 25, hbOn: false, inset: 30 },
+  none: { boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0, squaresV: 0 },
+  paper: { boardOn: true, material: 'cloth', board: '#5a1f1b', squares: 14, squaresV: 4, radius: 5, cloth: 55, boardEdge: 14, shadow: 40, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 55, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 24 },
+  pulp: { boardOn: true, material: 'paper', board: '#c9b48a', squares: 0, squaresV: 0, radius: 2, cloth: 25, boardEdge: 10, shadow: 30, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 45, bulge: 20, hbOn: false, inset: 18 },
+  sized: { boardOn: true, material: 'leather', board: '#4a2c17', squares: 18, squaresV: 6, radius: 9, cloth: 70, boardEdge: 30, shadow: 55, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 60, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 28 },
+  polymer: { boardOn: true, material: 'plain', board: '#23272c', squares: 8, squaresV: 2, radius: 3, cloth: 0, boardEdge: 4, shadow: 45, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 35, bulge: 15, hbOn: false, inset: 18 },
 }
+
+// The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), as a share of the cover width.
+const bookThicknessFraction = pages => Math.min(60, Math.max(6, 6 * (pages > 0 ? pages : 300) / 100)) / 100
 
 const clothImage = material => ({
   cloth: 'repeating-linear-gradient(0deg, rgba(255,255,255,.18) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.25) 0 1px, transparent 1px 3px)',
@@ -129,10 +140,10 @@ const val = id => {
 
 function params() {
   return {
-    background: val('bg'), pageInsetPx: val('inset'), progress: val('progress') / 100,
-    boards: { show: val('boardOn'), material: val('material'), color: val('board'), squaresPx: val('squares'),
+    background: val('bg'), pageInsetPx: val('inset'), progress: val('progress') / 100, bookPages: val('pages'),
+    boards: { show: val('boardOn'), material: val('material'), color: val('board'), squaresPx: val('squares'), headTailPx: val('squaresV'),
       cornerPx: val('radius'), texture: val('cloth') / 100, edgeWear: val('boardEdge'), dropShadow: val('shadow') / 100 },
-    pageBlock: { show: val('stackOn'), blockPx: val('block'), bottomPx: val('bottom'), leafLinePx: val('leafLine'), edgeLight: val('stackLight') / 100 },
+    pageBlock: { show: val('stackOn'), screenScale: val('thickScale') / 100, minBlockPx: val('minBlock'), bottomPx: val('bottom'), leafLinePx: val('leafLine'), edgeLight: val('stackLight') / 100 },
     gutter: { shadow: val('gutter') / 100, widthPercent: val('gutterW'), bulgeLight: val('bulge') / 100,
       headband: val('hbOn') ? [val('hb1'), val('hb2')] : null },
   }
@@ -163,16 +174,22 @@ function render() {
 
   // Geometry in tablet px. Today the spread fills the screen below the status bar; the binding
   // needs a little room, taken from the page inset.
+  // The inset and squares come mostly from the sides; head and tail stay narrow.
   const sq = p.boards.show ? p.boards.squaresPx : 0
-  const top = 40 + p.pageInsetPx
-  const bottomEdge = H - 20 - p.pageInsetPx * 0.6
-  const block = p.pageBlock.show ? p.pageBlock.blockPx : 0
-  const leftBlock = block * (0.15 + 0.85 * p.progress)
-  const rightBlock = block * (0.15 + 0.85 * (1 - p.progress))
+  const sqV = p.boards.show ? p.boards.headTailPx : 0
+  const top = 40 + sqV + p.pageInsetPx * 0.15
+  const bottomEdge = H - 8 - p.pageInsetPx * 0.1
+  // Book thickness from its page count, as on the library card (a page is the cover's width).
+  const thickness = bookThicknessFraction(p.bookPages) * (W / 2) * p.pageBlock.screenScale
+  const block = p.pageBlock.show ? thickness : 0
+  const minBlock = Math.min(p.pageBlock.minBlockPx, block / 2)
+  const leftBlock = minBlock + (block - 2 * minBlock) * p.progress
+  const rightBlock = minBlock + (block - 2 * minBlock) * (1 - p.progress)
   const bottomBlock = p.pageBlock.show ? p.pageBlock.bottomPx : 0
   const left = 20 + p.pageInsetPx + leftBlock + sq
   const right = W - 20 - p.pageInsetPx - rightBlock - sq
-  const pageH = bottomEdge - bottomBlock - top - sq
+  const pageH = bottomEdge - bottomBlock - top - sqV
+  const spine = Math.max(12, thickness)
   const mid = W / 2
 
   const nodes = []
@@ -199,8 +216,8 @@ function render() {
   }
 
   if (p.boards.show) {
-    box('board', left - leftBlock - sq, top - sq, right + rightBlock + sq - (left - leftBlock - sq), pageH + bottomBlock + sq * 2)
-    box('hinge', mid - 18, top - sq, 36, pageH + bottomBlock + sq * 2)
+    box('board', left - leftBlock - sq, top - sqV, right + rightBlock + sq - (left - leftBlock - sq), pageH + bottomBlock + sqV * 2)
+    box('hinge', mid - spine / 2, top - sqV, spine, pageH + bottomBlock + sqV * 2)
   }
   if (p.pageBlock.show) {
     // Leaf edges step out from under each page: outer fore-edges and the tail (bottom).
@@ -214,8 +231,8 @@ function render() {
   box('gutter left', mid - gw, top, gw, pageH)
   box('gutter right', mid, top, gw, pageH)
   if (p.gutter.headband) {
-    box('headband', mid - 22, top - 6, 44, 7)
-    box('headband', mid - 22, top + pageH - 1, 44, 7)
+    box('headband', mid - spine / 2, top - 6, spine, 7)
+    box('headband', mid - spine / 2, top + pageH - 1, spine, 7)
   }
   book.replaceChildren(...nodes)
   for (const el of document.querySelectorAll('aside label')) {
@@ -248,7 +265,7 @@ $('export').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('params').value) } catch {}
 })
 new ResizeObserver(render).observe($('screen'))
-applyPreset('cloth')
+applyPreset('paper')
 </script>
 </body>
 </html>

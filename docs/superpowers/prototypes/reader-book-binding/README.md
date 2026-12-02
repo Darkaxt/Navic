@@ -11,12 +11,13 @@ python -m http.server 8765 --bind 127.0.0.1
 # http://127.0.0.1:8765/
 ```
 
-- **Presets:** Today (no binding), Cloth case, Leather, Paperback.
-- **Boards:** the case visible around the page block. You can set the material, colour, squares
-  (how far the boards stick out), corners, texture, edge wear and drop shadow.
-- **Page block:** the leaf edges stacked under each page. The left block grows and the right block
-  shrinks as reading progresses. There is also a tail (bottom) block, the leaf line width and the
-  edge light.
+- **Presets, one per paper material** (plan v5 `material`): paper = cloth case, pulp = paperback,
+  sized/vellum = leather, polymer = slate. "Today" is no binding.
+- **Boards:** the case around the page block: material, colour, side squares, narrow head/tail
+  squares, corners, texture, edge wear and drop shadow.
+- **Book thickness:** the library 3D cover's `bookThicknessFraction` (6% of the cover width per
+  100 pages, clamped 6-60%) times a screen scale. It sets the spine and headband width and the
+  leaf-edge blocks; progress moves leaves from the right-hand block to the left-hand one.
 - **Gutter:** the shadow where the pages curve into the spine, plus a bulge highlight and an optional
   headband.
 - **Screenshot:** drop a tablet screenshot (2960×1848) to see real pages inside the binding.

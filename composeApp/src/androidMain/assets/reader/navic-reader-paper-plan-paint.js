@@ -151,19 +151,52 @@ const drawBurnScorch = async (ctx, burn, width, height, mirrored) => {
   ctx.restore()
 }
 
+// The spine edge is sewn into the binding: the wear cut deckles the head, tail and fore-edge only,
+// so the two pages of a spread meet at the gutter. Fully kept within PlanSpineBound of the page
+// width from the spine, fading back to the template's cut by PlanSpineFade.
+export const PlanSpineBound = 0.03
+export const PlanSpineFade = 0.06
+// Clears lctx (page space) along the spine. The recto's spine is its left edge; a mirrored
+// (left-hand) page's is its right edge.
+const clearSpine = (lctx, width, height, mirrored) => {
+  const spineX = mirrored ? width : 0
+  const towards = mirrored ? -1 : 1
+  const gradient = lctx.createLinearGradient(spineX, 0, spineX + towards * PlanSpineFade * width, 0)
+  gradient.addColorStop(0, 'rgba(0,0,0,1)')
+  gradient.addColorStop(PlanSpineBound / PlanSpineFade, 'rgba(0,0,0,1)')
+  gradient.addColorStop(1, 'rgba(0,0,0,0)')
+  lctx.save()
+  lctx.globalCompositeOperation = 'destination-out'
+  lctx.fillStyle = gradient
+  lctx.fillRect(0, 0, width, height)
+  lctx.restore()
+}
+const spineBoundCut = (template, width, height, mirrored, flipY) => {
+  const layer = canvasOf(width, height)
+  const lctx = layer.getContext('2d', ReaderPaperCanvasContext)
+  framed(lctx, width, height, mirrored, flipY, () => lctx.drawImage(template, 0, 0, width, height))
+  clearSpine(lctx, width, height, mirrored)
+  return layer
+}
+
 // Cuts out of ctx (destination-out): the wear cut, the liquid cuts (flipped on alternate leaves
 // below: the same water reached the block's edge) and the burn cut.
 const cutOut = async (ctx, { wear, burn, cuts }, width, height, mirrored, flipCuts = false) => {
-  const apply = (template, flipY) => {
+  // inFrame: the template is in plan space (mirrored and flipped here); otherwise in page space.
+  const apply = (template, flipY, inFrame = true) => {
     if (!template) return
     ctx.save()
     ctx.globalAlpha = 1
     ctx.filter = 'none'
     ctx.globalCompositeOperation = 'destination-out'
-    framed(ctx, width, height, mirrored, flipY, () => ctx.drawImage(template, 0, 0, width, height))
+    if (inFrame) framed(ctx, width, height, mirrored, flipY, () => ctx.drawImage(template, 0, 0, width, height))
+    else ctx.drawImage(template, 0, 0, width, height)
     ctx.restore()
   }
-  if (wear?.cut) apply(await pageTemplate(wear.cut, 'stretch', width, height), wear.flipY)
+  if (wear?.cut) {
+    const template = await pageTemplate(wear.cut, 'stretch', width, height)
+    if (template) apply(spineBoundCut(template, width, height, mirrored, wear.flipY), false, false)
+  }
   for (const cut of cuts) apply(await pageTemplate(cut.url, 'cover', width, height), cut.flipY !== flipCuts)
   if (burn?.cut) apply(await pageTemplate(burn.cut, 'stretch', width, height), burn.flipY)
 }
@@ -175,6 +208,8 @@ const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored) => {
     const layer = canvasOf(ctx.canvas.width, ctx.canvas.height)
     const lctx = layer.getContext('2d', ReaderPaperCanvasContext)
     framed(lctx, width, height, mirrored, wear.flipY, () => lctx.drawImage(wearTemplate, 0, 0, width, height))
+    // Nor is the spine edge toned like the free edges: no dark rim down the gutter.
+    clearSpine(lctx, width, height, mirrored)
     const burnTemplate = burn ? await pageTemplate(burn.url, 'stretch', width, height) : null
     if (burnTemplate) {
       // Multiply the scorch into the wear only: scorch over white, multiplied, kept to the wear.

@@ -2315,6 +2315,21 @@ class ReaderRuntimePaperSurfaceTest {
 		}
 	}
 
+	// Bindery's wear cuts deckle all four edges; mirrored onto a left-hand page they tore both pages
+	// of a spread away from the spine, showing the dark gap below as a black seam. The spine is bound.
+	@Test
+	fun wearCutAndToningKeepTheSpineEdge() {
+		val paint = readerAssetRoot().resolve("navic-reader-paper-plan-paint.js").readText()
+		assertContains(paint, "export const PlanSpineBound = 0.03")
+		assertContains(paint, "export const PlanSpineFade = 0.06")
+		assertContains(paint, "const spineX = mirrored ? width : 0")
+		assertContains(paint, "apply(spineBoundCut(template, width, height, mirrored, wear.flipY), false, false)")
+		val wearAndRim = paint.substringAfter("const drawWearAndRim = async").substringBefore("const burnTemplate")
+		assertContains(wearAndRim, "clearSpine(lctx, width, height, mirrored)")
+		// Liquid and burn cuts are real damage and still reach the spine.
+		assertContains(paint, "for (const cut of cuts) apply(await pageTemplate(cut.url, 'cover', width, height), cut.flipY !== flipCuts)")
+	}
+
 	@Test
 	fun paperShowThroughLayerIsWiredInBothWebViews() {
 		val root = readerAssetRoot()

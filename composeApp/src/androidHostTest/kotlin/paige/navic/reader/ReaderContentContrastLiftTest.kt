@@ -44,7 +44,8 @@ class ReaderContentContrastLiftTest {
 		// Revision 14: the Bindery paper plan (Task 7d) draws liquids, wear and burn into the page.
 		// Revision 15: thin stocks show their reverse side's text through the page (Task 7e).
 		// Revision 17: back-cover strips keep the cover's dominant colour (16: CPU-backed paper canvases).
-		assertTrue(revision == "17", "Back-cover strips baked with the old tint clamp must be retired")
+		// Revision 18: the wear cut and toning stop short of the spine, so a spread's pages meet.
+		assertTrue(revision == "18", "Pages baked with an old tint clamp or a deckled spine must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")
