@@ -20,6 +20,8 @@ import {
   ReaderPageNumberLayerSelector,
   ReaderPageStainOverlayAssets,
   ReaderPageStainOverlayVariantCount,
+  ReaderPaperPlanOverLayerSelector,
+  ReaderPaperPlanUnderLayerSelector,
   ReaderPaperTextureAssets,
   ReaderPaperTextureVariantCount,
   ReaderShellCoverLayerSelector,
@@ -53,7 +55,18 @@ import {
   ReaderPaperStockTextureAlpha,
   paintReaderPaperStockArtwork,
   preloadReaderPaperStockTextures,
+  readerCssLength,
 } from './navic-reader-paper-stock.js'
+import {
+  readerPaperPlan,
+  readerPlanPage,
+  readerPlanPagePosition,
+  readerPlanPaperUrl,
+} from './navic-reader-paper-plan.js'
+import {
+  paintReaderPaperPlanArtwork,
+  preloadReaderPaperPlanPage,
+} from './navic-reader-paper-plan-paint.js'
 import {
   closestElement,
   komikkuNavigationRegions,
@@ -644,11 +657,19 @@ export {
 export const readerSurfacePaperTextureOpacity = settings =>
   settings?.paperTextureEnabled === false ? '0' : '1'
 
+// A Bindery plan (7d) that draws stains or edges replaces the bundled overlays of that kind.
+const readerPlanDraws = (settings, kind) => {
+  const effects = readerPaperPlan(settings)?.effects || []
+  return kind === 'edges'
+    ? effects.some(effect => effect?.wear || effect?.burn)
+    : effects.some(effect => Array.isArray(effect?.episodes) && effect.episodes.length > 0)
+}
+
 export const readerSurfacePageBorderOverlayOpacity = settings =>
-  settings?.pageEdgesEnabled === false ? '0' : '0.58'
+  settings?.pageEdgesEnabled === false || readerPlanDraws(settings, 'edges') ? '0' : '0.58'
 
 export const readerSurfacePageStainOverlayOpacity = settings =>
-  settings?.paperStainsEnabled === false ? '0' : '0.38'
+  settings?.paperStainsEnabled === false || readerPlanDraws(settings, 'stains') ? '0' : '0.38'
 
 export const readerSurfaceSpreadGutterOverlayOpacity = settings =>
   settings?.pageEdgesEnabled === false ? '0' : '0.5'
@@ -1115,7 +1136,7 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
   for (const slot of textureSlots) {
     if (!slot?.variant?.asset) continue
     const slotLayer = ensureReaderSurfaceTextureSlot(layer, slot.slot || 'current', 'data-navic-surface-paper-texture-slot')
-    const pages = slot.spreadPages?.length ? slot.spreadPages : [{ page: 'full', key: slot.key, variant: slot.variant }]
+    const pages = readerSlotPages(slot)
     pruneReaderSurfaceTextureSlotArtwork(slotLayer, pages.map(page => page.page))
     slotLayer.dataset.navicSurfacePaperTextureKey = slot.key || ''
     slotLayer.dataset.navicSurfacePaperTextureAsset = slot.variant.asset || ''
@@ -1150,7 +1171,8 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
         'box-shadow': readerPortraitBindingHintBoxShadow(settings, layoutProfile),
       })
       // The page's own stock paper (Task 7b): the bundled donor texture slides per page under the
-      // stock's grain, foxing and edge toning; polymer is procedural.
+      // stock's grain, foxing and edge toning; polymer is procedural. A Bindery plan's own paper
+      // replaces the donor (7d).
       paintReaderPaperStockArtwork(artwork, {
         stock: settings?.paperStock,
         key: page.key || slot.key || '',
@@ -1158,8 +1180,138 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
         height,
         viewportWidth: width,
         viewportHeight: height,
-        textureUrl: readerAssetUrl(page.variant.asset),
-        textureAlpha: ReaderPaperStockTextureAlpha.bundled,
+        textureUrl: page.planPaperUrl || readerAssetUrl(page.variant.asset),
+        textureAlpha: page.planPaperUrl ? ReaderPaperStockTextureAlpha.plan : ReaderPaperStockTextureAlpha.bundled,
+      })
+    }
+  }
+}
+
+const readerSlotPages = slot => slot.spreadPages?.length
+  ? slot.spreadPages
+  : [{ page: 'full', key: slot.key, variant: slot.variant, planPage: slot.planPage, planPaperUrl: slot.planPaperUrl }]
+
+const ReaderPaperPlanSlotOffsets = Object.freeze({ previous: -1, current: 0, next: 1 })
+
+/**
+ * The Bindery plan (7d) for each texture slot page: `planPage` (readerPlanPage) and `planPaperUrl`.
+ * Only a book-wide position (the pagination profile) places a plan page; otherwise slots are kept.
+ */
+export const readerPaperPlanTextureSlots = (textureSlots, { settings, pagePosition, spreadMode, rtl = false }) => {
+  const plan = readerPaperPlan(settings)
+  if (!plan || pagePosition?.pageCountSource !== 'pagination-profile') return textureSlots
+  const base = Math.floor(Number(pagePosition.pageIndex))
+  const switches = { stains: settings?.paperStainsEnabled !== false, edges: settings?.pageEdgesEnabled !== false }
+  const planFor = (offset, page) => {
+    const position = readerPlanPagePosition({
+      ordinal: base + offset,
+      count: pagePosition.pageCount,
+      spread: spreadMode === 'spread',
+      page,
+      rtl,
+    })
+    if (!position) return { planPage: null, planPaperUrl: '' }
+    const planPage = readerPlanPage(plan, position.page, position.count, switches)
+    if (planPage) preloadReaderPaperPlanPage(planPage)
+    return { planPage, planPaperUrl: readerPlanPaperUrl(plan, position.page) }
+  }
+  return (textureSlots || []).map(slot => {
+    const offset = ReaderPaperPlanSlotOffsets[slot?.slot]
+    if (offset == null) return slot
+    if (slot.spreadPages?.length) {
+      return { ...slot, spreadPages: slot.spreadPages.map(page => ({ ...page, ...planFor(offset, page.page) })) }
+    }
+    return { ...slot, ...planFor(offset, 'full') }
+  })
+}
+
+export const readerPaperPlanSlotsDraw = textureSlots =>
+  (textureSlots || []).some(slot => readerSlotPages(slot || {}).some(page => page?.planPage))
+
+const ensureReaderPaperPlanLayer = (selector, dataName) => {
+  let layer = readerRoot.querySelector?.(selector)
+  if (!layer) {
+    layer = document.createElement('div')
+    layer.dataset[dataName] = 'true'
+    layer.setAttribute('aria-hidden', 'true')
+    readerRoot.append(layer)
+  }
+  return layer
+}
+
+export const ensureReaderPaperPlanUnderLayer = () =>
+  ensureReaderPaperPlanLayer(ReaderPaperPlanUnderLayerSelector, 'navicPaperPlanUnderLayer')
+
+export const ensureReaderPaperPlanOverLayer = () =>
+  ensureReaderPaperPlanLayer(ReaderPaperPlanOverLayerSelector, 'navicPaperPlanOverLayer')
+
+export const removeReaderPaperPlanLayers = (root = readerRoot) => {
+  root?.querySelector?.(ReaderPaperPlanUnderLayerSelector)?.remove?.()
+  root?.querySelector?.(ReaderPaperPlanOverLayerSelector)?.remove?.()
+}
+
+/**
+ * One of the plan's two layers over the page (7d): `under` multiplies the liquids, marks and scorch
+ * into the page (so they sit under the text), `over` lays the wear, rim and cut-away sheet on top of
+ * it. Slots move with the paper like the texture layer.
+ */
+export const updateReaderPaperPlanLayer = (layer, kind, textureSlots, settings, scrollOffset = null, flowMode = '', readerDirection = '', decorationGeometry = null) => {
+  if (!layer) return
+  const { width, height } = readerViewportSize()
+  const widthPx = `${width}px`
+  const heightPx = `${height}px`
+  const plan = readerPaperPlan(settings)
+  setStylesImportant(layer, {
+    position: 'fixed',
+    inset: '0px',
+    width: widthPx,
+    'min-width': widthPx,
+    height: heightPx,
+    'min-height': heightPx,
+    'z-index': kind === 'under' ? '2147483630' : '2147483633',
+    'pointer-events': 'none',
+    'background-color': 'transparent',
+    'mix-blend-mode': kind === 'under' ? 'multiply' : 'normal',
+    overflow: 'hidden',
+    transform: 'none',
+  })
+  const attribute = `data-navic-paper-plan-${kind}-slot`
+  const slots = (textureSlots || []).filter(slot => readerSlotPages(slot || {}).some(page => page?.planPage))
+  pruneReaderSurfaceTextureSlots(layer, slots, attribute)
+  for (const slot of slots) {
+    const slotLayer = ensureReaderSurfaceTextureSlot(layer, slot.slot || 'current', attribute)
+    const pages = readerSlotPages(slot).filter(page => page?.planPage)
+    pruneReaderSurfaceTextureSlotArtwork(slotLayer, pages.map(page => page.page))
+    setStylesImportant(slotLayer, {
+      position: 'absolute',
+      inset: '0px',
+      width: widthPx,
+      height: heightPx,
+      transform: readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection }),
+      'transform-origin': 'center',
+      'will-change': 'transform',
+    })
+    for (const page of pages) {
+      const artwork = ensureReaderSurfaceTextureSlotArtwork(slotLayer, page.page)
+      const pageBounds = decorationGeometry?.pages?.[page.page] || null
+      const pageWidth = pageBounds?.width || (page.page === 'full' ? widthPx : '50%')
+      const pageLeft = pageBounds?.left || (page.page === 'right' ? '50%' : '0px')
+      setStylesImportant(artwork, {
+        position: 'absolute',
+        top: '0px',
+        bottom: '0px',
+        left: pageLeft,
+        width: pageWidth,
+        height: heightPx,
+        'background-color': 'transparent',
+        overflow: 'hidden',
+      })
+      paintReaderPaperPlanArtwork(artwork, kind, page.planPage, {
+        stock: settings?.paperStock,
+        rtl: readerDirection === ReaderDirectionRtl,
+        planId: plan?.planId || '',
+        width: readerCssLength(pageWidth, width),
+        height,
       })
     }
   }

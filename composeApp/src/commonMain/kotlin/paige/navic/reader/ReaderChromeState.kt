@@ -971,7 +971,7 @@ fun ReaderSettings.normalizedReaderSettings(): ReaderSettings =
 		pdfFitMode = pdfFitMode,
 		pdfCropBorders = pdfCropBorders ?: false,
 		pdfPageGapPercent = pdfPageGapPercent ?: DefaultReaderPdfPageGapPercent
-	).copy(illustrations = illustrations, paperStock = paperStock?.let(::normalizeReaderPaperStock))
+	).copy(illustrations = illustrations, paperStock = paperStock?.let(::normalizeReaderPaperStock), paperPlan = paperPlan)
 
 fun normalizedReaderWhispersyncHighlightLeadMs(value: Int?): Int =
 	(value ?: DefaultReaderWhispersyncHighlightLeadMs).coerceIn(

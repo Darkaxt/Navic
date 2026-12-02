@@ -274,7 +274,9 @@ data class ReaderSettings(
 	val illustrationsEnabled: Boolean? = null,
 	/** Darkaxt/Navic#79 animation level; None is [dragAnimationMode] none. Native only, not sent to JS. */
 	val animationLevel: String? = null,
-	val illustrations: ReaderIllustrationSet? = null
+	val illustrations: ReaderIllustrationSet? = null,
+	/** The book's resolved paper plan (Task 7d; file URLs, not shas). Runtime only, never stored. */
+	val paperPlan: JsonObject? = null
 )
 
 enum class ReaderPublicationKind {
@@ -1640,6 +1642,7 @@ private fun ReaderSettings.toJsonObject(): JsonObject =
 		webContentsDebuggingEnabled?.let { put("webContentsDebuggingEnabled", it) }
 		illustrationsEnabled?.let { put("illustrationsEnabled", it) }
 		illustrations?.let { put("illustrations", it.toIllustrationsJsonObject()) }
+		paperPlan?.let { put("paperPlan", it) }
 	}
 
 private fun ReaderIllustrationSet.toIllustrationsJsonObject(): JsonObject =

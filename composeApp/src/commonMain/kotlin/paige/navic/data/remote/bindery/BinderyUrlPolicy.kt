@@ -490,6 +490,10 @@ internal fun binderyIllustrationLivingUrl(
 internal fun binderyPaperStylesIndexUrl(baseUrl: String): String =
 	"${binderyApiRoot(normalizeBinderyOpdsBaseUrl(baseUrl))}/opds/paper-styles"
 
+/** `GET /opds/books/{id}/paper-plan`: the book's paper plan (stock, liquids, wear, burn). */
+internal fun binderyPaperPlanUrl(baseUrl: String, bookId: Long): String =
+	"${binderyApiRoot(normalizeBinderyOpdsBaseUrl(baseUrl))}/opds/books/$bookId/paper-plan"
+
 /** `GET /opds/paper-styles/files/{sha256}`: one immutable paper-style file. */
 internal fun binderyPaperStyleFileUrl(baseUrl: String, sha256: String): String {
 	require(sha256.isReaderIllustrationSha256()) { "Bindery paper style hash is invalid." }

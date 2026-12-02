@@ -20,6 +20,7 @@ import {
 } from './navic-reader-helpers.js'
 import { readerPaperPalette } from './navic-reader-settings.js'
 import { stableHash } from './navic-reader-identity.js'
+import { readerPaperPlanDigest } from './navic-reader-paper-plan.js'
 import { waitForReaderViewPrints } from './navic-reader-print-media.js'
 import {
   readerCommitRenderedDestination,
@@ -514,6 +515,7 @@ function pageTurnRasterDescriptor(pageIndex) {
     paperTextureEnabled: settings.paperTextureEnabled !== false,
     pageEdgesEnabled: settings.pageEdgesEnabled !== false,
     paperStainsEnabled: settings.paperStainsEnabled !== false,
+    paperPlan: readerPaperPlanDigest(settings),
     coverBackdropEnabled: settings.coverBackdropEnabled !== false,
     illustrationsDigest: readerIllustrationsDigest(settings),
     livingPlateGrey: readerIllustrationPlacements(settings)
@@ -521,7 +523,7 @@ function pageTurnRasterDescriptor(pageIndex) {
       .map(placement => placement.sceneId)
       .join(','),  // Mirrors readerLivingPlateGreyKey (navic-reader-render-profile.js).
     // Mirrors ReaderContentRenderRevision (navic-reader-render-profile.js).
-    contentRenderRevision: 13,
+    contentRenderRevision: 14,
   }
   return Object.freeze({
     publicationUrl: String(this.publicationUrl || ''),

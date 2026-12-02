@@ -1185,7 +1185,7 @@ class ReaderRuntimePaperSurfaceTest {
 		)
 		assertContains(surfaceLayerUpdater, "paintReaderPaperStockArtwork(artwork, {")
 		assertContains(surfaceLayerUpdater, "stock: settings?.paperStock")
-		assertContains(surfaceLayerUpdater, "textureUrl: readerAssetUrl(page.variant.asset)")
+		assertContains(surfaceLayerUpdater, "textureUrl: page.planPaperUrl || readerAssetUrl(page.variant.asset)")
 		assertContains(surfaceLayerUpdater, "preloadReaderPaperStockTextures(ReaderPaperTextureAssets.map(readerAssetUrl))")
 		assertFalse(
 			surfaceLayerUpdater.contains("readerPaperTextureBackgroundImage(page.variant)"),

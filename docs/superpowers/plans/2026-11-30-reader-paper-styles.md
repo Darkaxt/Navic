@@ -130,6 +130,13 @@ These replace the matching task text below.
     - 7d: plan v5 fetch and effect layers (liquids under the text, then wear, burn and rim over it, cuts masking the page, the below-stack under it), live and raster;
     - 7e: show-through and the Match-paper highlight;
     - owned-emulator checks per stage.
+- **Task 7d, as implemented (2026-12-02):**
+  - The plan is cached by `BinderyRepository.withOptionalCachedJson` (6 h TTL, offline last-good copy) instead of `planId` ETag/304; a 404 caches `{}` (modern). Only the chosen stock's `paper` files and the chosen effects' files download, each sha-verified once. The reader receives the plan with every sha replaced by its stored file URL (null when missing) and no `files` lists.
+  - A menu stock or effect the plan lacks has no plan data: that choice keeps the stock colour (7b) and the bundled overlays. Bundled stain or edge overlays step aside wherever the plan draws its own stains or wear/burn.
+  - Page numbering: Navic's page 0 is the left-hand page (the cover is the right-hand page before it), so Bindery's even recto is Navic page p + 1 and leaf = floor((p + 1) / 2). Live pages are placed only from the pagination profile (book-wide; spreads count two pages); rasters use the visual ordinal over the new `bookPageCount` capture-target field.
+  - Two DOM layers instead of three: `under` (multiply, under the text) holds the liquids, marks and the burn scorch (multiply commutes with the text); `over` (normal, above the text) holds the wear with the scorch multiplied into it, the rim, all kept to the surviving sheet, and the below-stack in the cut pixels.
+  - Below-stack leaves are composited at half size with their own stock paper (`plan|p` key), offset outwards (fore-edge and tail) by 0.006 x page width per step; the top sheet is not set back. Where every leaf is cut too, the gap shows the lab stage colour #15171a (the charred board when the page burns).
+  - Plan canvases are CSS-pixel sized like the stock canvas; templates are decoded once per page size under a 128 MB budget. Raster capture waits for plan paints (up to 6 s) and refuses while a stock or plan canvas is pending. The plan digest is in the issued and preview decoration fingerprints; render revision 14.
 
 ### Task 1: Shared paper-effects module (pure JS)
 

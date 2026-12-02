@@ -34,6 +34,7 @@ internal fun ReaderSettings.readerPageRasterSnapshotKey(): Int =
 internal fun ReaderSettings.readerPageLayoutKey(): Int =
 	readerEngineSettingsProjection().copy(
 		paperStock = null,
+		paperPlan = null,
 		paperTextureEnabled = null,
 		pageEdgesEnabled = null,
 		paperStainsEnabled = null,

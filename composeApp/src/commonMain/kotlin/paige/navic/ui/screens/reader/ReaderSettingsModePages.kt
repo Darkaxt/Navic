@@ -15,6 +15,7 @@ internal fun KomikkuReadingSettingsPage(
 	onResetBookSettings: () -> Unit,
 	pageCurlSupported: Boolean = true,
 	paperOverride: ReaderPaperOverride? = null,
+	paperAutomatic: ReaderPaperChoice? = null,
 	onPaperOverrideChange: (ReaderPaperOverride) -> Unit = {}
 ) {
 	KomikkuSettingsDialogPage(title = "For this book") {
@@ -115,7 +116,7 @@ internal fun KomikkuReadingSettingsPage(
 			}
 		)
 		if (paperOverride != null) {
-			KomikkuPaperSettingsSection(paperOverride, onPaperOverrideChange)
+			KomikkuPaperSettingsSection(paperOverride, paperAutomatic, onPaperOverrideChange)
 		}
 	}
 }
@@ -128,11 +129,15 @@ private const val ReaderPaperChosenValue = "chosen"
 @Composable
 private fun KomikkuPaperSettingsSection(
 	override: ReaderPaperOverride,
+	automatic: ReaderPaperChoice?,
 	onChange: (ReaderPaperOverride) -> Unit
 ) {
+	// Automatic shows what the book's plan picks (modern and no effects without a plan).
+	val automaticChoice = automatic ?: ReaderPaperChoice(ReaderPaperDefaultStock, emptyList())
+	val automaticEffects = automaticChoice.effects.joinToString(", ", transform = ::readerPaperLabel).ifEmpty { "none" }
 	SettingsSelectableChipRow(
 		title = "Paper",
-		options = listOf(ReaderPaperAutomaticValue to "Automatic") +
+		options = listOf(ReaderPaperAutomaticValue to "Automatic (${readerPaperLabel(automaticChoice.stock)})") +
 			ReaderPaperStocks.map { stock -> stock to readerPaperLabel(stock) },
 		selectedValue = override.stock ?: ReaderPaperAutomaticValue,
 		onSelect = { stock ->
@@ -141,7 +146,7 @@ private fun KomikkuPaperSettingsSection(
 	)
 	SettingsSelectableChipRow(
 		title = "Paper effects",
-		options = listOf(ReaderPaperAutomaticValue to "Automatic", ReaderPaperChosenValue to "Choose"),
+		options = listOf(ReaderPaperAutomaticValue to "Automatic ($automaticEffects)", ReaderPaperChosenValue to "Choose"),
 		selectedValue = if (override.effects == null) ReaderPaperAutomaticValue else ReaderPaperChosenValue,
 		onSelect = { mode ->
 			onChange(

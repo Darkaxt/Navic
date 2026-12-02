@@ -20,6 +20,8 @@ import {
   readerCentreSpacePaddedNumerals,
 } from './navic-reader-typography.js'
 import { stableHash } from './navic-reader-identity.js'
+import { readerPaperPlanDigest } from './navic-reader-paper-plan.js'
+import { readerPaperPlanPaintsSettled } from './navic-reader-paper-plan-paint.js'
 import { readerExtractedByteWordStartPoint } from './navic-reader-wordsync-provenance.js'
 import {
   ReaderFlowScrolled,
@@ -31,7 +33,7 @@ import {
 
 // Bump when the content render changes pixels for the same settings, so cached rasters retire.
 // Mirrored in pageTurnRasterDescriptor (navic-reader-page-turn-preview.js).
-export const ReaderContentRenderRevision = 13
+export const ReaderContentRenderRevision = 14
 const originalPublicationDirections = new WeakMap()
 const RasterDecorationSelectors = Object.freeze([
   '[data-navic-surface-paper-texture-layer="true"]',
@@ -39,7 +41,12 @@ const RasterDecorationSelectors = Object.freeze([
   '[data-navic-moving-page-border-overlay-layer="true"]',
   '[data-navic-moving-page-stain-overlay-layer="true"]',
   '[data-navic-surface-spread-gutter-overlay-layer="true"]',
+  '[data-navic-paper-plan-under-layer="true"]',
+  '[data-navic-paper-plan-over-layer="true"]',
 ])
+// Paper canvases still painting (7b stock, 7d plan): a raster taken now would miss their pixels.
+const PendingPaperCanvasSelector =
+  'canvas[data-navic-paper-stock-state="pending"],canvas[data-navic-paper-plan-state="pending"]'
 const loadedRasterAssets = new WeakMap()
 const rasterAssetVerificationRequests = new WeakMap()
 
@@ -762,6 +769,7 @@ export const waitForReaderRasterAssets = async (root = document) => {
   const request = Object.freeze({ urls: Object.freeze(urls) })
   rasterAssetVerificationRequests.set(root, request)
   const results = await Promise.all(urls.map(loadRasterImage))
+  await readerPaperPlanPaintsSettled()
   if (rasterAssetVerificationRequests.get(root) !== request) return false
   if (!rasterAssetUrlsEqual(readerRasterDecorationAssetUrls(root), urls)) return false
   if (results.some(loaded => !loaded)) {
@@ -848,6 +856,7 @@ export const readerLiveIssuedRasterPlan = target => {
     paperTextureEnabled: settings.paperTextureEnabled !== false,
     pageEdgesEnabled: settings.pageEdgesEnabled !== false,
     paperStainsEnabled: settings.paperStainsEnabled !== false,
+    paperPlan: readerPaperPlanDigest(settings),
     coverBackdropEnabled: settings.coverBackdropEnabled !== false,
     illustrationsDigest: readerIllustrationsDigest(settings),
     livingPlateGrey: readerLivingPlateGreyKey(settings),
@@ -903,6 +912,7 @@ export const readerRealizedRasterObservation = (view, target, root = document) =
   const viewportWidth = Math.round(viewRect.width * density)
   const viewportHeight = Math.round(viewRect.height * density)
   if (viewportWidth <= 0 || viewportHeight <= 0) return null
+  if (root.querySelector?.(PendingPaperCanvasSelector)) return null
   const decorationProof = rasterDecorationProof(root)
   const requiredAssetUrls = readerRasterDecorationAssetUrls(root)
   const loadedAssetUrls = loadedRasterAssets.get(root) || Object.freeze([])

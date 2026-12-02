@@ -4,54 +4,43 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.util.core.Logger
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val ReaderPaperStyleTag = "ReaderPaperStyles"
 
-/** One file of a stock or effect folder in Bindery's `/opds/paper-styles` index. */
-data class ReaderPaperStyleFile(
-	val role: String,
-	val variant: Int,
-	val sha256: String,
-	val extension: String
+/** Bindery's paper-plan algorithm version this reader draws (docs/paper-plan.md in Bindery). */
+const val ReaderPaperPlanVersion = 5
+
+/** One file the plan references: its sha256, the stored extension and its role. */
+data class ReaderPaperPlanFile(val sha256: String, val extension: String, val role: String)
+
+/** A decoded v5 plan: the book's own paper choice, the raw plan and every file it references. */
+data class ReaderPaperPlan(
+	val choice: ReaderPaperChoice,
+	val json: JsonObject,
+	val files: Map<String, ReaderPaperPlanFile>
 )
 
-data class ReaderPaperStyleFolder(
-	val files: List<ReaderPaperStyleFile>,
-	val params: JsonObject
-)
-
-data class ReaderPaperStylesIndex(
-	val version: Int,
-	val stocks: Map<String, ReaderPaperStyleFolder>,
-	val effects: Map<String, ReaderPaperStyleFolder>
-)
-
-/** What the reader draws for one book: files are role -> WebView URLs, in variant order. */
-data class ReaderPaperProfile(
+/** What the reader draws for one book. [plan] is the reader-side plan (URLs for shas) or null. */
+data class ReaderPaperResolution(
 	val stock: String,
 	val effects: List<String>,
-	val stockFiles: Map<String, List<String>>,
-	val effectFiles: Map<String, Map<String, List<String>>>,
-	val stockParams: JsonObject,
-	val effectParams: Map<String, JsonObject>
+	val automatic: ReaderPaperChoice?,
+	val plan: JsonObject?
 ) {
 	companion object {
-		val Modern = ReaderPaperProfile(
-			stock = ReaderPaperDefaultStock,
-			effects = emptyList(),
-			stockFiles = emptyMap(),
-			effectFiles = emptyMap(),
-			stockParams = JsonObject(emptyMap()),
-			effectParams = emptyMap()
-		)
+		val Modern = ReaderPaperResolution(ReaderPaperDefaultStock, emptyList(), null, null)
 	}
 }
 
@@ -61,31 +50,36 @@ private val PaperFileExtensions = mapOf(
 	"image/jpeg" to "jpg"
 )
 
-private val PaperIndexJson = Json { ignoreUnknownKeys = true }
+private val PaperPlanJson = Json { ignoreUnknownKeys = true }
 
-/** Lenient decode: malformed folders and files are skipped; a non-object root throws. */
-fun decodeReaderPaperStylesIndex(json: String): ReaderPaperStylesIndex {
-	val root = PaperIndexJson.parseToJsonElement(json).jsonObject
-	fun folders(key: String, allowed: List<String>): Map<String, ReaderPaperStyleFolder> =
-		(root[key] as? JsonObject).orEmpty().mapNotNull { (name, value) ->
-			val folderName = name.trim().lowercase().takeIf { it in allowed } ?: return@mapNotNull null
-			val folder = value as? JsonObject ?: return@mapNotNull null
-			val files = (folder["files"] as? JsonArray).orEmpty().mapNotNull { entry ->
-				val file = entry as? JsonObject ?: return@mapNotNull null
-				val sha = (file["sha256"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase()
-					?.takeIf { it.isReaderIllustrationSha256() } ?: return@mapNotNull null
-				val role = (file["role"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase()
-					?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-				val type = (file["type"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase()
-				val extension = PaperFileExtensions[type] ?: "webp".takeIf { type == null } ?: return@mapNotNull null
-				ReaderPaperStyleFile(role, (file["variant"] as? JsonPrimitive)?.intOrNull ?: 0, sha, extension)
+private fun JsonElement?.stringOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+/**
+ * Lenient decode of `/opds/books/{id}/paper-plan`: null for `{}` (Bindery's 404) or a version this
+ * reader does not draw. A non-object root throws, so a broken payload is never cached.
+ */
+fun decodeReaderPaperPlan(json: String): ReaderPaperPlan? {
+	val root = PaperPlanJson.parseToJsonElement(json).jsonObject
+	if ((root["version"] as? JsonPrimitive)?.intOrNull != ReaderPaperPlanVersion) return null
+	val files = buildMap {
+		fun collect(list: JsonElement?) {
+			(list as? JsonArray).orEmpty().forEach { entry ->
+				val file = entry as? JsonObject ?: return@forEach
+				val sha = file["sha256"].stringOrNull()?.trim()?.lowercase()
+					?.takeIf { it.isReaderIllustrationSha256() } ?: return@forEach
+				val type = file["type"].stringOrNull()?.trim()?.lowercase()
+				val extension = PaperFileExtensions[type] ?: "webp".takeIf { type == null } ?: return@forEach
+				put(sha, ReaderPaperPlanFile(sha, extension, file["role"].stringOrNull()?.trim()?.lowercase().orEmpty()))
 			}
-			folderName to ReaderPaperStyleFolder(files, folder["params"] as? JsonObject ?: JsonObject(emptyMap()))
-		}.toMap()
-	return ReaderPaperStylesIndex(
-		version = (root["version"] as? JsonPrimitive)?.intOrNull ?: 0,
-		stocks = folders("stocks", ReaderPaperStocks),
-		effects = folders("effects", ReaderPaperEffects)
+		}
+		collect((root["stock"] as? JsonObject)?.get("files"))
+		(root["effects"] as? JsonArray).orEmpty().forEach { collect((it as? JsonObject)?.get("files")) }
+	}
+	val effects = (root["paperEffects"] as? JsonArray).orEmpty().mapNotNull { it.stringOrNull() }
+	return ReaderPaperPlan(
+		choice = ReaderPaperChoice(normalizeReaderPaperStock(root["paperStock"].stringOrNull()), normalizeReaderPaperEffects(effects)),
+		json = root,
+		files = files
 	)
 }
 
@@ -96,22 +90,23 @@ interface ReaderPaperStyleStorage {
 	fun fileUrl(sha256: String, extension: String): String
 }
 
-/** Where the index and files come from; production delegates to BinderyRepository. */
+/** Where the plan and files come from; production delegates to BinderyRepository. */
 interface ReaderPaperStyleSource {
-	suspend fun indexJson(): Result<String>
+	suspend fun planJson(bookId: Long): Result<String>
 	suspend fun fileBytes(sha256: String): Result<ByteArray>
 }
 
 class BinderyReaderPaperStyleSource(private val repository: BinderyRepository) : ReaderPaperStyleSource {
-	override suspend fun indexJson(): Result<String> = repository.getPaperStylesIndexJson()
+	override suspend fun planJson(bookId: Long): Result<String> = repository.getPaperPlanJson(bookId)
 	override suspend fun fileBytes(sha256: String): Result<ByteArray> = repository.getPaperStyleFileBytes(sha256)
 }
 
 /**
- * Turns a book's [ReaderPaperChoice] into a [ReaderPaperProfile]. Missing files are downloaded and
- * verified once, then kept. A stock is used only when every file of its `paper` role is stored;
- * otherwise the reader keeps its built-in modern paper. An event effect (blood, water, soot) needs at
- * least one stored `mark`; wear is a modifier and needs no files.
+ * Resolves a book's paper: the per-book menu override, then the book's Bindery plan, then modern.
+ * The plan's files for the chosen stock and effects are downloaded and verified once, then kept;
+ * the reader gets the plan with every sha replaced by its stored file URL (null when missing).
+ * Only the plan's own stock and effects have plan data: a menu choice the plan lacks keeps the
+ * stock colour (7b) and the bundled overlays.
  */
 class ReaderPaperStyleRepository(
 	private val source: ReaderPaperStyleSource,
@@ -119,71 +114,73 @@ class ReaderPaperStyleRepository(
 ) {
 	private val downloadLock = Mutex()
 
-	suspend fun profileFor(choice: ReaderPaperChoice): ReaderPaperProfile {
-		val index = try {
-			source.indexJson().getOrNull()?.let(::decodeReaderPaperStylesIndex)
-		} catch (cancellation: CancellationException) {
-			throw cancellation
-		} catch (error: Throwable) {
-			Logger.w(ReaderPaperStyleTag, "Paper styles index unusable", error)
-			null
-		}
-		val stock = normalizeReaderPaperStock(choice.stock)
-		val effects = normalizeReaderPaperEffects(choice.effects)
-		if (index == null) {
-			return ReaderPaperProfile.Modern.copy(effects = effects.filter { it == "wear" })
-		}
-		val stockFolder = index.stocks[stock]?.let { ensureStored(it) }
-		val stockUsable = stockFolder != null && stockFolder.complete && "paper" in stockFolder.urls
-		val usedStock = if (stockUsable) stock else ReaderPaperDefaultStock
-		val usedStockFolder = if (stockUsable) stockFolder else index.stocks[ReaderPaperDefaultStock]?.let { ensureStored(it) }
-		val effectFolders = effects.mapNotNull { effect ->
-			val folder = index.effects[effect]?.let { ensureStored(it) }
-			when {
-				effect == "wear" -> effect to (folder ?: StoredFolder.Empty)
-				folder != null && "mark" in folder.urls -> effect to folder
-				else -> null
+	suspend fun resolve(bookId: String, override: ReaderPaperOverride): ReaderPaperResolution {
+		val numericId = bookId.trim().toLongOrNull()
+		val plan = numericId?.let { id ->
+			try {
+				source.planJson(id).getOrNull()?.let(::decodeReaderPaperPlan)
+			} catch (cancellation: CancellationException) {
+				throw cancellation
+			} catch (error: Throwable) {
+				Logger.w(ReaderPaperStyleTag, "Paper plan unusable book=$id", error)
+				null
 			}
-		}.toMap()
+		}
+		val choice = resolveReaderPaperChoice(override.stock, override.effects, plan?.choice)
+		val readerPlan = plan?.let { readerPlan(it, choice) }
 		Logger.i(
 			ReaderPaperStyleTag,
-			"Paper profile requested=$stock used=$usedStock effects=${effectFolders.keys} index=${index.version}"
+			"Paper resolved book=$bookId stock=${choice.stock} effects=${choice.effects} " +
+				"plan=${plan?.json?.get("planId").stringOrNull()?.take(12)} drawn=${readerPlan != null}"
 		)
-		return ReaderPaperProfile(
-			stock = usedStock,
-			effects = effectFolders.keys.toList(),
-			stockFiles = usedStockFolder?.urls.orEmpty(),
-			effectFiles = effectFolders.mapValues { it.value.urls },
-			stockParams = usedStockFolder?.params ?: JsonObject(emptyMap()),
-			effectParams = effectFolders.mapValues { it.value.params }
-		)
+		return ReaderPaperResolution(choice.stock, choice.effects, plan?.choice, readerPlan)
 	}
 
-	private class StoredFolder(
-		val urls: Map<String, List<String>>,
-		val params: JsonObject,
-		val complete: Boolean
-	) {
-		companion object {
-			val Empty = StoredFolder(emptyMap(), JsonObject(emptyMap()), complete = true)
+	private suspend fun readerPlan(plan: ReaderPaperPlan, choice: ReaderPaperChoice): JsonObject? {
+		val stock = plan.json["stock"] as? JsonObject
+		val stockFiles = if (stock?.get("name").stringOrNull() == choice.stock) {
+			(stock?.get("files") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("sha256").stringOrNull() }
+				.mapNotNull { plan.files[it.lowercase()] }
+				.filter { it.role == "paper" }
+		} else emptyList()
+		val effects = (plan.json["effects"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+			.filter { it["name"].stringOrNull() in choice.effects }
+		val needed = stockFiles + effects.flatMap { effect ->
+			(effect["files"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("sha256").stringOrNull() }
+				.mapNotNull { plan.files[it.lowercase()] }
+		}
+		if (needed.isEmpty() && effects.isEmpty()) return null
+		val urls = ensureStored(needed)
+		fun mapShas(element: JsonElement): JsonElement = when (element) {
+			is JsonObject -> JsonObject(element.filterKeys { it != "files" }.mapValues { mapShas(it.value) })
+			is JsonArray -> JsonArray(element.map(::mapShas))
+			is JsonPrimitive -> {
+				val sha = element.stringOrNull()?.lowercase()
+				when {
+					sha == null || !sha.isReaderIllustrationSha256() -> element
+					else -> urls[sha]?.let(::JsonPrimitive) ?: JsonNull
+				}
+			}
+		}
+		return buildJsonObject {
+			put("version", ReaderPaperPlanVersion)
+			plan.json["planId"].stringOrNull()?.let { put("planId", it) }
+			put("material", plan.json["material"].stringOrNull() ?: "paper")
+			put("stock", choice.stock)
+			put("papers", JsonArray(stockFiles.mapNotNull { urls[it.sha256] }.map(::JsonPrimitive)))
+			put("effects", JsonArray(effects.map(::mapShas)))
 		}
 	}
 
-	/** Downloads the folder's missing files; [StoredFolder.urls] lists only stored ones. */
-	private suspend fun ensureStored(folder: ReaderPaperStyleFolder): StoredFolder = downloadLock.withLock {
-		var paperComplete = true
-		val urls = folder.files
-			.sortedWith(compareBy({ it.role }, { it.variant }))
-			.mapNotNull { file ->
-				val stored = storage.fileSizeBytes(file.sha256, file.extension) > 0L || download(file)
-				if (!stored && file.role == "paper") paperComplete = false
-				if (stored) file.role to storage.fileUrl(file.sha256, file.extension) else null
-			}
-			.groupBy({ it.first }, { it.second })
-		StoredFolder(urls, folder.params, paperComplete)
+	/** Downloads the missing files; returns sha -> URL for every stored one. */
+	private suspend fun ensureStored(files: List<ReaderPaperPlanFile>): Map<String, String> = downloadLock.withLock {
+		files.distinctBy { it.sha256 }.mapNotNull { file ->
+			val stored = storage.fileSizeBytes(file.sha256, file.extension) > 0L || download(file)
+			if (stored) file.sha256 to storage.fileUrl(file.sha256, file.extension) else null
+		}.toMap()
 	}
 
-	private suspend fun download(file: ReaderPaperStyleFile): Boolean {
+	private suspend fun download(file: ReaderPaperPlanFile): Boolean {
 		val bytes = source.fileBytes(file.sha256).getOrNull() ?: return false
 		if (bytes.readerIllustrationSha256() != file.sha256) {
 			Logger.w(ReaderPaperStyleTag, "Paper style file hash mismatch sha=${file.sha256.take(12)}")

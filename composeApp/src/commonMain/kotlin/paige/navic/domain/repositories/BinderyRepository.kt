@@ -525,16 +525,16 @@ class BinderyRepository(
 		}
 
 	/**
-	 * The paper-styles index as raw JSON: refreshed at most every 6 h, and the last good copy
-	 * is used offline. The caller decodes it ([decodeReaderPaperStylesIndex]).
+	 * The book's paper plan as raw JSON (`{}` when it has none): refreshed at most every 6 h, and
+	 * the last good copy is used offline. The caller decodes it ([decodeReaderPaperPlan]).
 	 */
-	suspend fun getPaperStylesIndexJson(): Result<String> =
+	suspend fun getPaperPlanJson(bookId: Long): Result<String> =
 		withOptionalCachedJson(
-			payloadType = BinderyMetadataPayloadType.PaperStylesIndex,
-			path = "paper-styles",
+			payloadType = BinderyMetadataPayloadType.PaperPlan,
+			path = "books/$bookId/paper-plan",
 			forceRefresh = false,
-			fetch = { baseUrl, headers -> apiClient.fetchPaperStylesIndexJson(baseUrl, headers) },
-			decode = { json -> json.also { decodeReaderPaperStylesIndex(it) } }
+			fetch = { baseUrl, headers -> apiClient.fetchPaperPlanJson(baseUrl, headers, bookId) },
+			decode = { json -> json.also { decodeReaderPaperPlan(it) } }
 		)
 
 	/** Immutable paper-style file bytes; the caller verifies the sha256 before storing them. */

@@ -611,6 +611,8 @@ function pageTurnPassiveRasterManifestInputs(
     layoutMode: captureGeometry?.mode || 'single',
     layoutPages: captureGeometry?.pages || [],
     pageNumber: this.readerPageNumberRasterPresentation(ordinal, descriptor.pageCount),
+    // The paper plan (7d) places effects by book-wide page.
+    bookPageCount: descriptor.pageCount,
     viewportWidth,
     viewportHeight,
   })

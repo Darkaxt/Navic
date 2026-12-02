@@ -41,7 +41,8 @@ class ReaderContentContrastLiftTest {
 		// Revision 7: living plates are drawn greyscale on the page for their overlay (#77).
 		// Revision 8: document figures (figure-replaces-blocks, #82) replace their blocks.
 		// Revision 12/13: pictures print into the paper (Task 7c); 13 once page-turn previews await the print.
-		assertTrue(revision == "13", "pictures printed into the paper (Task 7c) must retire older rasters")
+		// Revision 14: the Bindery paper plan (Task 7d) draws liquids, wear and burn into the page.
+		assertTrue(revision == "14", "the paper plan (Task 7d) must retire older rasters")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")

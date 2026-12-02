@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import paige.navic.reader.ReaderPaperChoice
 import paige.navic.reader.ReaderPaperOverride
 import paige.navic.reader.DefaultReaderWhispersyncHighlightColorArgb
 import paige.navic.reader.ReaderAnnotation
@@ -139,6 +140,7 @@ internal fun KomikkuReaderRoot(
 	onSettingsScopeChange: (ReaderSettingsScope) -> Unit,
 	onResetBookSettings: () -> Unit,
 	paperOverride: ReaderPaperOverride? = null,
+	paperAutomatic: ReaderPaperChoice? = null,
 	onPaperOverrideChange: (ReaderPaperOverride) -> Unit = {},
 	onRepairWhispersyncMismatch: () -> Unit,
 	onDismissDialog: () -> Unit,
@@ -430,6 +432,7 @@ internal fun KomikkuReaderRoot(
 						onSettingsScopeChange = onSettingsScopeChange,
 						onResetBookSettings = onResetBookSettings,
 						paperOverride = paperOverride,
+						paperAutomatic = paperAutomatic,
 						onPaperOverrideChange = onPaperOverrideChange,
 						onRepairWhispersyncMismatch = onRepairWhispersyncMismatch,
 						onListeningSettingsChange = onListeningSettingsChange,
@@ -562,6 +565,7 @@ private fun KomikkuComposeOverlay(
 	onSettingsScopeChange: (ReaderSettingsScope) -> Unit,
 	onResetBookSettings: () -> Unit,
 	paperOverride: ReaderPaperOverride? = null,
+	paperAutomatic: ReaderPaperChoice? = null,
 	onPaperOverrideChange: (ReaderPaperOverride) -> Unit = {},
 	onRepairWhispersyncMismatch: () -> Unit,
 	onListeningSettingsChange: (ReaderListeningSettings) -> Unit,
@@ -707,6 +711,7 @@ private fun KomikkuComposeOverlay(
 				onSettingsScopeChange = onSettingsScopeChange,
 				onResetBookSettings = onResetBookSettings,
 				paperOverride = paperOverride,
+				paperAutomatic = paperAutomatic,
 				onPaperOverrideChange = onPaperOverrideChange,
 				onShowMenus = onShowMenus,
 				onHideMenus = onHideMenus,

@@ -128,11 +128,12 @@ interface BinderyApiClient {
 		extension: String
 	): ByteArray = throw UnsupportedOperationException("Living plates are not supported")
 
-	/** The paper-styles index (`/opds/paper-styles`). */
-	suspend fun fetchPaperStylesIndexJson(
+	/** The book's paper plan (`/opds/books/{id}/paper-plan`); `{}` when Bindery has none (404). */
+	suspend fun fetchPaperPlanJson(
 		baseUrl: String,
-		requestHeaders: Map<String, String>
-	): String = throw UnsupportedOperationException("Paper styles are not supported")
+		requestHeaders: Map<String, String>,
+		bookId: Long
+	): String = throw UnsupportedOperationException("Paper plans are not supported")
 
 	/** One immutable paper-style file by sha256. */
 	suspend fun fetchPaperStyleFileBytes(
@@ -461,15 +462,22 @@ internal class KtorBinderyApiClient(
 		return response.body<ByteArray>()
 	}
 
-	override suspend fun fetchPaperStylesIndexJson(
+	override suspend fun fetchPaperPlanJson(
 		baseUrl: String,
-		requestHeaders: Map<String, String>
-	): String = fetchBinderyText(
-		baseUrl = baseUrl,
-		requestHeaders = requestHeaders,
-		url = binderyPaperStylesIndexUrl(baseUrl),
-		operation = "Bindery paper styles index"
-	)
+		requestHeaders: Map<String, String>,
+		bookId: Long
+	): String {
+		val response = client.get(binderyPaperPlanUrl(baseUrl, bookId)) {
+			binderyJsonRequest(baseUrl, requestHeaders)
+			accept(ContentType.Application.Json)
+		}
+		// 404 is Bindery's answer for a book without a plan (modern paper, no effects).
+		if (response.status == HttpStatusCode.NotFound) return "{}"
+		if (!response.status.isSuccess()) {
+			throw BinderyApiException(response.status, binderyHttpErrorMessage("Bindery paper plan", response.status))
+		}
+		return response.bodyAsText()
+	}
 
 	override suspend fun fetchPaperStyleFileBytes(
 		baseUrl: String,

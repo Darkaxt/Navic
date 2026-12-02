@@ -8,6 +8,8 @@ export const ReaderMovingPagePaperTextureLayerSelector = '[data-navic-moving-pag
 export const ReaderMovingPageBorderOverlayLayerSelector = '[data-navic-moving-page-border-overlay-layer="true"]'
 export const ReaderMovingPageStainOverlayLayerSelector = '[data-navic-moving-page-stain-overlay-layer="true"]'
 export const ReaderMovingPageSpreadGutterOverlayLayerSelector = '[data-navic-moving-page-spread-gutter-overlay-layer="true"]'
+export const ReaderPaperPlanUnderLayerSelector = '[data-navic-paper-plan-under-layer="true"]'
+export const ReaderPaperPlanOverLayerSelector = '[data-navic-paper-plan-over-layer="true"]'
 export const ReaderTapZoneOverlayLayerSelector = '[data-navic-tap-zone-overlay-layer="true"]'
 export const ReaderPageNumberLayerSelector = '[data-navic-page-number-layer="true"]'
 export const ReaderShellCoverLayerSelector = '[data-navic-shell-cover-layer="true"]'

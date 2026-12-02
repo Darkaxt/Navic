@@ -6,6 +6,8 @@ import {
   ensureReaderMovingPageBorderOverlayLayer,
   ensureReaderMovingPageStainOverlayLayer,
   ensureReaderMovingPageTextureLayer,
+  ensureReaderPaperPlanOverLayer,
+  ensureReaderPaperPlanUnderLayer,
   ensureReaderSurfaceTextureLayer,
   ensureReaderSurfaceSpreadGutterOverlayLayer,
   readerAdjacentPaperTextureSlots,
@@ -13,16 +15,20 @@ import {
   readerPageBorderOverlayVariantForPage,
   readerPageStainOverlayVariantForPage,
   readerPaperLayoutProfile,
+  readerPaperPlanSlotsDraw,
+  readerPaperPlanTextureSlots,
   readerPaperTextureVariantForPage,
   readerPhysicalPageSide,
   readerSpreadGutterOverlayVariantForPage,
   readerSpreadPageTextureSlots,
   readerSurfacePageDecorationGeometry,
   readerSurfaceSpreadGutterVisible,
+  removeReaderPaperPlanLayers,
   setStylesImportant,
   updateReaderMovingPageBorderOverlayLayer,
   updateReaderMovingPageStainOverlayLayer,
   updateReaderMovingPageTextureLayer,
+  updateReaderPaperPlanLayer,
   updateReaderStaticPaperBackingLayer,
   updateReaderSurfaceSpreadGutterOverlayLayer,
 } from '../navic-reader-helpers.js'
@@ -169,12 +175,25 @@ const renderPassiveDecorations = (view, target) => {
     resolveVariant,
   }))
 
-  if (settings.paperTextureEnabled !== false) {
-    const textureSlots = readerSpreadPageTextureSlots(
+  // The book's paper plan (7d) by book-wide page: the visual ordinal over the book's page count.
+  const textureSlots = readerPaperPlanTextureSlots(
+    readerSpreadPageTextureSlots(
       slotsFor(readerPaperTextureVariantForPage),
       readerPaperTextureVariantForPage,
       spreadMode,
-    )
+    ),
+    {
+      settings,
+      pagePosition: {
+        pageIndex: target.visualPageOrdinal,
+        pageCount: target.bookPageCount,
+        pageCountSource: 'pagination-profile',
+      },
+      spreadMode,
+      rtl: readerDirection === 'rtl',
+    },
+  )
+  if (settings.paperTextureEnabled !== false) {
     updateReaderStaticPaperBackingLayer(
       ensureReaderSurfaceTextureLayer(),
       textureSlots,
@@ -251,6 +270,13 @@ const renderPassiveDecorations = (view, target) => {
     )
   } else {
     removePassiveDecorationLayer('data-navic-surface-spread-gutter-overlay-layer')
+  }
+
+  if (readerPaperPlanSlotsDraw(textureSlots)) {
+    updateReaderPaperPlanLayer(ensureReaderPaperPlanUnderLayer(), 'under', textureSlots, settings, null, flowMode, readerDirection, decorationGeometry)
+    updateReaderPaperPlanLayer(ensureReaderPaperPlanOverLayer(), 'over', textureSlots, settings, null, flowMode, readerDirection, decorationGeometry)
+  } else {
+    removeReaderPaperPlanLayers(document)
   }
 }
 

@@ -3,6 +3,7 @@ import {
   CenterTapSyntheticClickDedupeMs,
   FixedLayoutSurfaceSwipeThreshold,
   KomikkuNavigationRegionLeft,
+  ReaderDirectionRtl,
   KomikkuNavigationRegionMenu,
   KomikkuNavigationRegionNext,
   KomikkuNavigationRegionPrevious,
@@ -155,7 +156,13 @@ import {
   normalizeExcerpt,
   hrefForCfi,
   flattenTocItems,
-  tocLabel
+  tocLabel,
+  ensureReaderPaperPlanOverLayer,
+  ensureReaderPaperPlanUnderLayer,
+  readerPaperPlanSlotsDraw,
+  readerPaperPlanTextureSlots,
+  removeReaderPaperPlanLayers,
+  updateReaderPaperPlanLayer,
 } from './navic-reader-helpers.js'
 import {
   applyReaderContentDocumentRenderProfile,
@@ -497,7 +504,14 @@ function stopSurfacePaperTextureMotionSync(reason = 'page-turn-settled') {
 }
 
 function renderSurfacePaperTextureLayers() {
-  const textureSlots = this.surfaceTextureSlots || []
+  const readerDirectionValue = this.effectiveReaderDirection?.() || this.readerDirectionModeValue
+  // The book's Bindery paper plan (7d) per slot page, from the current settings.
+  const textureSlots = readerPaperPlanTextureSlots(this.surfaceTextureSlots || [], {
+    settings: this.readerSettings,
+    pagePosition: this.surfacePaperPagePosition,
+    spreadMode: this.surfaceSpreadMode,
+    rtl: readerDirectionValue === ReaderDirectionRtl,
+  })
   const borderOverlaySlots = this.surfaceBorderOverlaySlots || []
   const stainOverlaySlots = this.surfaceStainOverlaySlots || []
   const spreadGutterOverlaySlots = this.surfaceSpreadGutterOverlaySlots || []
@@ -512,11 +526,12 @@ function renderSurfacePaperTextureLayers() {
     stainOverlaySlots.length === 0 &&
     spreadGutterOverlaySlots.length === 0
   ) {
+    removeReaderPaperPlanLayers()
     void waitForReaderRasterAssets(document)
     return
   }
   const scrollOffset = this.surfacePaperTextureScrollOffset()
-  const readerDirection = this.effectiveReaderDirection?.() || this.readerDirectionModeValue
+  const readerDirection = readerDirectionValue
   const viewport = readerViewportSize()
   const pageBox = readerAdaptiveFoliatePageBox(viewport, this.readerSettings)
   const previewDecorationPageIndex = this.pageTurnPreviewDecorationPageIndex
@@ -616,6 +631,22 @@ function renderSurfacePaperTextureLayers() {
     this.movingPageSpreadGutterOverlayLayer?.remove?.()
     this.movingPageSpreadGutterOverlayLayer = null
   }
+  if (readerPaperPlanSlotsDraw(textureSlots)) {
+    for (const [kind, ensure] of [['under', ensureReaderPaperPlanUnderLayer], ['over', ensureReaderPaperPlanOverLayer]]) {
+      updateReaderPaperPlanLayer(
+        ensure(),
+        kind,
+        textureSlots,
+        this.readerSettings,
+        scrollOffset,
+        this.readerFlowModeValue,
+        readerDirection,
+        this.surfacePageDecorationGeometry
+      )
+    }
+  } else {
+    removeReaderPaperPlanLayers()
+  }
   void waitForReaderRasterAssets(document)
 }
 
@@ -691,6 +722,7 @@ function applySurfacePaperTextureUpdate(detail = {}, pagePosition = null) {
   const stainOverlayVariant = stainOverlaySlots.find(slot => slot.slot === 'current')?.variant || readerPageStainOverlayVariantForPage(textureKey)
   const spreadGutterOverlayVariant = spreadGutterOverlaySlots.find(slot => slot.slot === 'current')?.variant || null
   this.surfaceSpreadMode = spreadMode
+  this.surfacePaperPagePosition = pagePosition
   this.surfaceTextureSlots = textureSlots
   this.surfaceBorderOverlaySlots = borderOverlaySlots
   this.surfaceStainOverlaySlots = stainOverlaySlots

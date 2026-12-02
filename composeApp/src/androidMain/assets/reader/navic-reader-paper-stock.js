@@ -169,6 +169,30 @@ const stockTexture = url => {
   return entry
 }
 
+/** Resolves to the decoded texture image, or null when it failed or there is none. */
+export const loadReaderPaperStockTexture = url => new Promise(resolve => {
+  const entry = stockTexture(url)
+  if (!entry) return resolve(null)
+  const settle = () => resolve(entry.state === 'ready' ? entry.image : null)
+  if (entry.state === 'pending') entry.waiters.add(settle)
+  else settle()
+})
+
+/**
+ * A leaf of paper (the stock colour included, unlike the page canvas): the leaves under a cut
+ * page (Task 7d). `width`/`height` are the leaf's canvas pixels.
+ */
+export const drawReaderPaperLeaf = (canvas, { stock, key, width, height, texture = null }) => {
+  drawReaderPaperStock(canvas, { stock, key, width, height, texture, textureAlpha: ReaderPaperStockTextureAlpha.plan })
+  const ctx = canvas.getContext('2d')
+  ctx.save()
+  ctx.globalCompositeOperation = 'multiply'
+  ctx.fillStyle = `rgb(${PaperStockBase[normalizePaperStock(stock)].rgb.join(',')})`
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.restore()
+  return canvas
+}
+
 /** Starts decoding the given texture URLs so the first pages rarely paint without their texture. */
 export const preloadReaderPaperStockTextures = urls => {
   for (const url of urls || []) stockTexture(url)
@@ -256,7 +280,7 @@ const placeStockCanvas = (artwork, canvas) => {
   else artwork.append(canvas)
 }
 
-const readerCssLength = (value, total) => {
+export const readerCssLength = (value, total) => {
   const text = String(value ?? '').trim()
   const number = Number.parseFloat(text)
   if (!Number.isFinite(number)) return total

@@ -38,6 +38,8 @@ import paige.navic.domain.manager.recordReaderBookPrepared
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
 import paige.navic.reader.resolveReaderPaperChoice
+import paige.navic.reader.ReaderPaperResolution
+import paige.navic.reader.ReaderPaperStyleRepository
 import paige.navic.reader.ReaderIllustrationResolver
 import paige.navic.reader.ReaderIllustrationSet
 import paige.navic.reader.readerPaperOverride
@@ -246,6 +248,21 @@ fun ReaderScreen(reader: Screen.Reader) {
 	val illustrationsEnabled = settings.illustrationsEnabled != false
 	var illustrationSet by remember(reader.bookId) { mutableStateOf<ReaderIllustrationSet?>(null) }
 	var paperOverride by remember(reader.bookId) { mutableStateOf(preferenceManager.readerPaperOverride(reader.bookId)) }
+	val paperStyleRepository = koinInject<ReaderPaperStyleRepository>()
+	// The menu override, then the book's Bindery plan, then modern (Task 7d); files download once.
+	var paperResolution by remember(reader.bookId) {
+		mutableStateOf(
+			ReaderPaperResolution.Modern.copy(
+				stock = resolveReaderPaperChoice(paperOverride.stock, paperOverride.effects, null).stock
+			)
+		)
+	}
+	LaunchedEffect(reader.bookId, paperOverride) {
+		paperResolution = withContext(Dispatchers.IO) {
+			runCatching { paperStyleRepository.resolve(reader.bookId, paperOverride) }
+				.getOrElse { paperResolution }
+		}
+	}
 	// False at open (plates come from what is already on disk); true once the user turns them on here.
 	var illustrationsTurnedOnHere by remember(reader.bookId) { mutableStateOf(false) }
 	var previousIllustrationsEnabled by remember(reader.bookId) { mutableStateOf(illustrationsEnabled) }
@@ -274,7 +291,8 @@ fun ReaderScreen(reader: Screen.Reader) {
 		// Turning plates off drops them in the same settings change, not after the re-resolve.
 		.copy(
 			illustrations = illustrationSet?.takeIf { illustrationsEnabled } ?: ReaderIllustrationSet.None,
-			paperStock = resolveReaderPaperChoice(paperOverride.stock, paperOverride.effects, null).stock
+			paperStock = paperResolution.stock,
+			paperPlan = paperResolution.plan
 		)
 	val readaloudSyncEnabled = runtimeSettings.readaloudSyncEnabled != false
 	val whispersyncReadaloudPlaybackState = audiobookMiniPlayerState.toWhispersyncReadaloudPlaybackUiState(
@@ -1142,6 +1160,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 			resetReaderBookSettings()
 		},
 		paperOverride = paperOverride,
+		paperAutomatic = paperResolution.automatic,
 		onPaperOverrideChange = { next ->
 			preferenceManager.setReaderPaperOverride(reader.bookId, next)
 			paperOverride = next
