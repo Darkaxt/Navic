@@ -620,11 +620,13 @@ public class PageSurfaceView extends GLSurfaceView {
      * encode reading order in red over alpha (0 = already read) and {@code head} in [0, 1]
      * reveals the overlay whose boundary generation matches; older overlays show complete and
      * newer ones wait. Queued ahead of a later overlay replacement, so a new mask never
-     * renders with a stale head.
+     * renders with a stale head. {@code multiply} blends the colour over the page as multiply
+     * (ink on paper) instead of source-over.
      */
     public void setPageOverlayFlow(
             boolean enabled,
             int colorArgb,
+            boolean multiply,
             long boundaryGeneration,
             float head) {
         requireMainThread();
@@ -634,6 +636,7 @@ public class PageSurfaceView extends GLSurfaceView {
         queueEvent(() -> renderer.setPageOverlayFlow(
                 enabled,
                 colorArgb,
+                multiply,
                 boundaryGeneration,
                 head));
         requestRender();

@@ -400,6 +400,12 @@ public class ProductionBitmapApiSourceTest {
         assertTrue(setFlow.contains("requireMainThread()"));
         assertTrue(setFlow.contains("queueEvent("));
         assertTrue(setFlow.contains("requestRender()"));
+        // Paper highlights may multiply over the page; only a flow overlay ever does.
+        assertTrue(setFlow.contains("multiply,"));
+        assertTrue(rendererSource.contains("uniform float uOverlayMultiply;"));
+        assertTrue(rendererSource.contains(
+                "mix(base, mix(covered, multiplied, uOverlayMultiply), uHasOverlay)"));
+        assertTrue(applyFlow.contains("flow && overlayFlowMultiply ? 1f : 0f"));
     }
 
     private static String source(String fileName) throws IOException {

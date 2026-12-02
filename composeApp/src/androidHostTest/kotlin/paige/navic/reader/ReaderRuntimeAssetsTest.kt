@@ -1785,7 +1785,8 @@ class ReaderRuntimeAssetsTest {
 			"paperStock",
 			"paperTextureEnabled",
 			"tapZone",
-			"whispersyncHighlightColorArgb"
+			"whispersyncHighlightColorArgb",
+			"whispersyncHighlightMatchPaper"
 		).forEach { input ->
 			assertFalse(
 				settingsMetadata.contains(input),

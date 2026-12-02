@@ -165,6 +165,13 @@ import {
   updateReaderPaperPlanLayer,
 } from './navic-reader-helpers.js'
 import {
+  ensureReaderPaperShowThroughLayer,
+  readerPaperShowThroughSlotsDraw,
+  readerPaperShowThroughTextureSlots,
+  removeReaderPaperShowThroughLayer,
+  updateReaderPaperShowThroughLayer,
+} from './navic-reader-paper-show-through-layer.js'
+import {
   applyReaderContentDocumentRenderProfile,
   applyReaderDocumentRenderDirection,
   applyReaderPublicationRenderDirection,
@@ -505,13 +512,17 @@ function stopSurfacePaperTextureMotionSync(reason = 'page-turn-settled') {
 
 function renderSurfacePaperTextureLayers() {
   const readerDirectionValue = this.effectiveReaderDirection?.() || this.readerDirectionModeValue
-  // The book's Bindery paper plan (7d) per slot page, from the current settings.
-  const textureSlots = readerPaperPlanTextureSlots(this.surfaceTextureSlots || [], {
+  // The book's Bindery paper plan (7d) and show-through (7e) per slot page, from the current settings.
+  const pagePlacement = {
     settings: this.readerSettings,
     pagePosition: this.surfacePaperPagePosition,
     spreadMode: this.surfaceSpreadMode,
     rtl: readerDirectionValue === ReaderDirectionRtl,
-  })
+  }
+  const textureSlots = readerPaperShowThroughTextureSlots(
+    readerPaperPlanTextureSlots(this.surfaceTextureSlots || [], pagePlacement),
+    pagePlacement
+  )
   const borderOverlaySlots = this.surfaceBorderOverlaySlots || []
   const stainOverlaySlots = this.surfaceStainOverlaySlots || []
   const spreadGutterOverlaySlots = this.surfaceSpreadGutterOverlaySlots || []
@@ -527,6 +538,7 @@ function renderSurfacePaperTextureLayers() {
     spreadGutterOverlaySlots.length === 0
   ) {
     removeReaderPaperPlanLayers()
+    removeReaderPaperShowThroughLayer()
     void waitForReaderRasterAssets(document)
     return
   }
@@ -646,6 +658,21 @@ function renderSurfacePaperTextureLayers() {
     }
   } else {
     removeReaderPaperPlanLayers()
+  }
+  if (readerPaperShowThroughSlotsDraw(textureSlots)) {
+    updateReaderPaperShowThroughLayer(
+      ensureReaderPaperShowThroughLayer(),
+      textureSlots,
+      this.readerSettings,
+      this.view?.renderer,
+      this.surfacePaperPagePosition?.spineIndex,
+      scrollOffset,
+      this.readerFlowModeValue,
+      readerDirection,
+      this.surfacePageDecorationGeometry
+    )
+  } else {
+    removeReaderPaperShowThroughLayer()
   }
   void waitForReaderRasterAssets(document)
 }

@@ -1,4 +1,5 @@
 import { Overlayer } from './vendor/foliate-js/overlayer.js'
+import { PaperDefaultParams, normalizePaperStock, paperHighlightStyle } from './navic-reader-paper-effects.js'
 
 export const ReaderMediaOverlayRangeAttribute = 'data-navic-media-overlay-range'
 export const ReaderMediaOverlayActiveRangeKey = 'navic-media-overlay-active'
@@ -36,6 +37,9 @@ const trackReaderMediaOverlayGroup = group => {
   return group
 }
 
+// How far a paper highlight's filter (backlight blur, glow shadow) paints past its shapes' boxes.
+const ReaderMediaOverlaySpreadAttribute = 'data-navic-highlight-spread'
+
 // Untransformed boxes (the flow head's scaleX keeps growing after this is read) in viewport CSS px.
 export const readerMediaOverlayPaintedViewportRects = () => {
   const rects = []
@@ -46,6 +50,7 @@ export const readerMediaOverlayPaintedViewportRects = () => {
     }
     const matrix = group.getScreenCTM?.()
     if (!matrix) continue
+    const spread = Math.max(0, Number(group.getAttribute?.(ReaderMediaOverlaySpreadAttribute)) || 0)
     for (const shape of Array.from(group.children || [])) {
       let box = null
       try {
@@ -54,10 +59,12 @@ export const readerMediaOverlayPaintedViewportRects = () => {
         box = null
       }
       if (!box || !(box.width > 0) || !(box.height > 0)) continue
-      const left = matrix.a * box.x + matrix.c * box.y + matrix.e
-      const top = matrix.b * box.x + matrix.d * box.y + matrix.f
-      const width = box.width * Math.abs(matrix.a)
-      const height = box.height * Math.abs(matrix.d)
+      const x = box.x - spread
+      const y = box.y - spread
+      const left = matrix.a * x + matrix.c * y + matrix.e
+      const top = matrix.b * x + matrix.d * y + matrix.f
+      const width = (box.width + spread * 2) * Math.abs(matrix.a)
+      const height = (box.height + spread * 2) * Math.abs(matrix.d)
       if ([left, top, width, height].every(Number.isFinite)) rects.push({ left, top, width, height })
     }
   }
@@ -104,6 +111,73 @@ export const readerDrawMediaOverlayMarker = (rects, options = {}) => {
     group.append(element)
   }
   return trackReaderMediaOverlayGroup(group)
+}
+
+// "Match paper": the playing word takes the current stock's tint, blend and shape (the tuning lab's
+// drawHighlight). Kotlin's readerEffectiveWhispersyncHighlight mirrors this for the native rasters.
+// Shapes stay <rect>s: the WordSync flow head grows each shape by its width attribute.
+export const readerDrawMediaOverlayPaperHighlight = (rects, options = {}) => {
+  const { color = 'red', padding = 0, shape = 'wash', blend = 'normal' } = options
+  const group = document.createElementNS(ReaderSvgNamespace, 'g')
+  group.setAttribute('fill', color)
+  // Multiply needs the overlayer SVG not to be an isolated group to darken the page beneath it.
+  group.style.mixBlendMode = blend || 'normal'
+  let spread = 0
+  if (shape === 'backlight') {
+    // A soft, edgeless light behind the word: a pill blurred about a quarter of the line height.
+    const lineHeight = (Number(rects[0]?.height) || 16) + padding * 2
+    const blur = Math.round(Math.min(8, Math.max(3, lineHeight / 4)) * 10) / 10
+    group.style.filter = `blur(${blur}px)`
+    spread = blur * 3
+  } else if (shape === 'glow') {
+    group.style.filter = `drop-shadow(0 0 4px ${color})`
+    spread = 12
+  }
+  if (spread > 0) group.setAttribute(ReaderMediaOverlaySpreadAttribute, String(spread))
+  for (const rect of rects) {
+    const left = rect.left - padding
+    const top = rect.top - padding
+    const width = rect.width + padding * 2
+    const height = rect.height + padding * 2
+    const box = shape === 'underline'
+      ? { x: left - 1, y: top + height - 1, width: width + 2, height: 2.2, radius: 1.1 }
+      : shape === 'bar'
+        ? { x: left - 2, y: top - 1, width: width + 4, height: height + 2 }
+        : shape === 'glow'
+          ? { x: left - 2, y: top, width: width + 4, height }
+          : shape === 'backlight'
+            ? { x: left - 5, y: top, width: width + 10, height, radius: height / 2 }
+            : { x: left - 3, y: top - 1, width: width + 6, height: height + 2, radius: 5 }
+    const element = document.createElementNS(ReaderSvgNamespace, 'rect')
+    element.setAttribute('x', box.x)
+    element.setAttribute('y', box.y)
+    element.setAttribute('width', box.width)
+    element.setAttribute('height', box.height)
+    if (box.radius) element.setAttribute('rx', box.radius)
+    group.append(element)
+  }
+  return trackReaderMediaOverlayGroup(group)
+}
+
+// The stock's highlight while "Match paper" is on; null keeps the reader's chosen colour and style.
+export const readerWhispersyncPaperHighlight = settings =>
+  settings?.whispersyncHighlightMatchPaper === true
+    ? paperHighlightStyle(PaperDefaultParams.stocks[normalizePaperStock(settings?.paperStock)])
+    : null
+
+export const readerMediaOverlayHighlightColorForSettings = settings =>
+  readerWhispersyncPaperHighlight(settings)?.color ??
+    readerCssColorFromArgb(settings?.whispersyncHighlightColorArgb, 'rgba(246, 195, 67, 0.4)')
+
+export const readerMediaOverlayHighlightDrawForSettings = settings => {
+  const paper = readerWhispersyncPaperHighlight(settings)
+  if (paper) {
+    return (rects, options = {}) =>
+      readerDrawMediaOverlayPaperHighlight(rects, { ...options, shape: paper.shape, blend: paper.blend })
+  }
+  return settings?.whispersyncHighlightStyle === 'marker'
+    ? readerDrawMediaOverlayMarker
+    : readerDrawMediaOverlaySelection
 }
 
 export const readerDrawWhispersyncCueOrdinal = (rects, options = {}) => {

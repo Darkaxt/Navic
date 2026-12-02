@@ -2287,4 +2287,48 @@ class ReaderRuntimePaperSurfaceTest {
 		)
 	}
 
+	@Test
+	fun paperShowThroughLayerIsWiredInBothWebViews() {
+		val root = readerAssetRoot()
+		val helperText = root.resolve("navic-reader-helpers.js").readText()
+		val appearanceText = root.resolve("navic-reader-appearance.js").readText()
+		val passiveText = root.resolve("passive-raster-prototype/production-raster-foliate-session.js").readText()
+		val splitText = root.resolve("passive-raster-prototype/passive-raster-prototype.js").readText()
+		val profileText = root.resolve("navic-reader-render-profile.js").readText()
+		val showThroughText = root.resolve("navic-reader-paper-show-through.js").readText()
+		val renderSurface = appearanceText
+			.substringAfter("function renderSurfacePaperTextureLayers()")
+			.substringBefore("\nfunction surfacePaperTextureIndex")
+		val layerUpdater = root.resolve("navic-reader-paper-show-through-layer.js").readText()
+			.substringAfter("export const updateReaderPaperShowThroughLayer =")
+
+		// Task 7e: a multiply layer between the plan's under and over layers, one slot per page.
+		assertContains(layerUpdater, "'z-index': '2147483631'")
+		assertContains(layerUpdater, "'mix-blend-mode': 'multiply'")
+		assertContains(layerUpdater, "readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection })")
+		assertContains(layerUpdater, "paintReaderPaperShowThroughArtwork(artwork, page.showThrough, {")
+		// Live reader: each surface render places it from the pagination profile and the live renderer.
+		assertContains(renderSurface, "readerPaperShowThroughTextureSlots(")
+		assertContains(renderSurface, "updateReaderPaperShowThroughLayer(")
+		assertContains(renderSurface, "this.view?.renderer,")
+		assertContains(renderSurface, "removeReaderPaperShowThroughLayer()")
+		// Passive raster WebView: the same layer, painted once the target page is committed.
+		assertContains(passiveText, "readerPaperShowThroughTextureSlots(textureSlots, {")
+		assertContains(passiveText, "updateReaderPaperShowThroughLayer(")
+		val committed = passiveText.indexOf("validateRenderedDestinationCommit.call(renderer, result.receipt) !== true) continue")
+		val painted = passiveText.indexOf("await renderPassiveShowThrough(this.view)")
+		assertTrue(
+			committed in 0 until painted && painted < passiveText.indexOf("lastOutcome = 'unobserved'"),
+			"The passive show-through must be painted after the commit and before the page is observed."
+		)
+		// Raster identity: the layer is in the decoration proof, and captures wait for its paints.
+		assertContains(profileText, "'[data-navic-paper-show-through-layer=\"true\"]',")
+		assertContains(profileText, "canvas[data-navic-paper-show-through-state=\"pending\"]")
+		assertContains(profileText, "await readerPaperShowThroughPaintsSettled()")
+		assertContains(showThroughText, "canvas.className = `navic-paper-show-through ${'$'}{state} ${'$'}{signature}`")
+		// #58: the show-through is ink, hidden with the text and outside the shared paper fingerprint.
+		assertContains(splitText, "const paperSplitInkLayers = Object.freeze(['navicPageNumberLayer', 'navicPaperShowThroughLayer'])")
+		assertContains(splitText, "document.querySelector('[data-navic-paper-show-through-layer=\"true\"]'),")
+		assertContains(splitText, "!paperSplitInkLayers.includes(name)")
+	}
 }

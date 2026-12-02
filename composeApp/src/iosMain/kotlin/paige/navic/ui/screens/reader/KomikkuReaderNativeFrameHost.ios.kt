@@ -15,6 +15,7 @@ import paige.navic.reader.ReaderWhispersyncAnchorReceipt
 import paige.navic.reader.ReaderWordSyncFlowClock
 import paige.navic.reader.ReaderWhispersyncCueMapHoldOutcome
 import paige.navic.reader.ReaderWhispersyncCueMapState
+import paige.navic.reader.ReaderWhispersyncHighlightPaint
 
 @Composable
 actual fun KomikkuReaderNativeFrameHost(
@@ -48,7 +49,7 @@ actual fun KomikkuReaderNativeFrameHost(
 	whispersyncOverlayActive: Boolean,
 	whispersyncAnchorReceipt: ReaderWhispersyncAnchorReceipt?,
 	whispersyncFlowClock: ReaderWordSyncFlowClock?,
-	whispersyncHighlightColorArgb: Int,
+	whispersyncHighlight: ReaderWhispersyncHighlightPaint,
 	whispersyncCueMapState: ReaderWhispersyncCueMapState,
 	onWhispersyncCueMapHoldOutcome: (Int, ReaderWhispersyncCueMapHoldOutcome) -> Unit,
 	onWhispersyncCueMapSeekRequested: (Int) -> Unit,

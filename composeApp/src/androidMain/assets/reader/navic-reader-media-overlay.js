@@ -10,9 +10,8 @@ import {
   stableHash,
 } from './navic-reader-helpers.js'
 import {
-  readerCssColorFromArgb,
-  readerDrawMediaOverlayMarker,
-  readerDrawMediaOverlaySelection,
+  readerMediaOverlayHighlightColorForSettings,
+  readerMediaOverlayHighlightDrawForSettings,
 } from './navic-reader-overlay-paint.js'
 import {
   ReaderWordSyncV1ExtractedUtf8Mode,
@@ -362,13 +361,11 @@ function resolveMediaOverlayTextRange(content, fragment, paintEnd = fragment?.te
 }
 
 function readerMediaOverlayHighlightColor(settings = this.readerSettings) {
-  return readerCssColorFromArgb(settings?.whispersyncHighlightColorArgb, 'rgba(246, 195, 67, 0.4)')
+  return readerMediaOverlayHighlightColorForSettings(settings)
 }
 
 function readerMediaOverlayHighlightDraw(settings = this.readerSettings) {
-  return settings?.whispersyncHighlightStyle === 'marker'
-    ? readerDrawMediaOverlayMarker
-    : readerDrawMediaOverlaySelection
+  return readerMediaOverlayHighlightDrawForSettings(settings)
 }
 
 export const NavicReaderMediaOverlayMethods = {

@@ -59,6 +59,7 @@ import paige.navic.reader.readerWhispersyncPlaybackControlState
 import paige.navic.reader.readerWhispersyncTransportControls
 import paige.navic.reader.readAlongHoldReason
 import paige.navic.reader.productionDiagnosticSurface
+import paige.navic.reader.readerEffectiveWhispersyncHighlight
 import paige.navic.reader.readerPageLayoutKey
 import paige.navic.reader.readerPageRasterSnapshotKey
 import paige.navic.reader.readerPageTurnContentReadyKey
@@ -294,9 +295,12 @@ internal fun KomikkuReaderRoot(
 			whispersyncOverlayActive = controllerState.whispersyncAnchorAuthorityOverlayActive,
 			whispersyncAnchorReceipt = controllerState.activeMediaOverlayAnchorReceipt,
 			whispersyncFlowClock = wordSyncFlowClock,
-			whispersyncHighlightColorArgb =
-				controllerState.chrome.settings.whispersyncHighlightColorArgb
-					?: DefaultReaderWhispersyncHighlightColorArgb,
+			whispersyncHighlight = readerEffectiveWhispersyncHighlight(
+				matchPaper = controllerState.chrome.settings.whispersyncHighlightMatchPaper,
+				paperStock = controllerState.chrome.settings.paperStock,
+				colorArgb = controllerState.chrome.settings.whispersyncHighlightColorArgb
+					?: DefaultReaderWhispersyncHighlightColorArgb
+			),
 			whispersyncCueMapState = controllerState.whispersync.cueMap,
 			onWhispersyncCueMapHoldOutcome = { sourceOrdinal, outcome ->
 				val receipt = controllerState.whispersync.cueMap.geometryReceipt

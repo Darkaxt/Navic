@@ -580,6 +580,7 @@ class ReaderBridgeProtocolTest {
 				readaloudSyncEnabled = true,
 				whispersyncHighlightLeadMs = 750,
 				whispersyncHighlightColorArgb = 0x66F6C343,
+				whispersyncHighlightMatchPaper = true,
 				whispersyncHighlightLoading = "persistent-played-text",
 				whispersyncHighlightStyle = "marker",
 				paperTextureEnabled = false,
@@ -593,6 +594,7 @@ class ReaderBridgeProtocolTest {
 		assertContains(script, "\"readaloudSyncEnabled\":true")
 		assertContains(script, "\"whispersyncHighlightLeadMs\":750")
 		assertContains(script, "\"whispersyncHighlightColorArgb\":1727447875")
+		assertContains(script, "\"whispersyncHighlightMatchPaper\":true")
 		assertContains(script, "\"whispersyncHighlightLoading\":\"persistent-played-text\"")
 		assertContains(script, "\"whispersyncHighlightStyle\":\"marker\"")
 		assertContains(script, "\"paperTextureEnabled\":false")

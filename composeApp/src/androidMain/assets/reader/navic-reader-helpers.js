@@ -834,7 +834,7 @@ export const ensureReaderSurfaceTextureLayer = () => {
   return layer
 }
 
-const ensureReaderSurfaceTextureSlot = (layer, slotName, attributeName) => {
+export const ensureReaderSurfaceTextureSlot = (layer, slotName, attributeName) => {
   const selector = `[${attributeName}="${slotName}"]`
   let slot = layer?.querySelector?.(selector)
   if (!slot) {
@@ -846,7 +846,7 @@ const ensureReaderSurfaceTextureSlot = (layer, slotName, attributeName) => {
   return slot
 }
 
-const ensureReaderSurfaceTextureSlotArtwork = (slot, page = 'full') => {
+export const ensureReaderSurfaceTextureSlotArtwork = (slot, page = 'full') => {
   const selector = `[data-navic-surface-texture-slot-artwork="true"][${readerSpreadTextureSlotPageAttribute}="${page}"]`
   let artwork = slot?.querySelector?.(selector)
   if (!artwork) {
@@ -859,14 +859,14 @@ const ensureReaderSurfaceTextureSlotArtwork = (slot, page = 'full') => {
   return artwork
 }
 
-const pruneReaderSurfaceTextureSlotArtwork = (slotLayer, pages) => {
+export const pruneReaderSurfaceTextureSlotArtwork = (slotLayer, pages) => {
   const active = new Set(pages)
   for (const artwork of Array.from(slotLayer?.querySelectorAll?.('[data-navic-surface-texture-slot-artwork="true"]') || [])) {
     if (!active.has(artwork.getAttribute(readerSpreadTextureSlotPageAttribute) || 'full')) artwork.remove()
   }
 }
 
-const pruneReaderSurfaceTextureSlots = (layer, textureSlots, attributeName) => {
+export const pruneReaderSurfaceTextureSlots = (layer, textureSlots, attributeName) => {
   const active = new Set((textureSlots || []).map(slot => slot?.slot).filter(Boolean))
   for (const slot of Array.from(layer?.querySelectorAll?.(`[${attributeName}]`) || [])) {
     if (!active.has(slot.getAttribute(attributeName))) slot.remove()
@@ -1187,11 +1187,11 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
   }
 }
 
-const readerSlotPages = slot => slot.spreadPages?.length
+export const readerSlotPages = slot => slot.spreadPages?.length
   ? slot.spreadPages
-  : [{ page: 'full', key: slot.key, variant: slot.variant, planPage: slot.planPage, planPaperUrl: slot.planPaperUrl }]
+  : [{ page: 'full', key: slot.key, variant: slot.variant, planPage: slot.planPage, planPaperUrl: slot.planPaperUrl, showThrough: slot.showThrough }]
 
-const ReaderPaperPlanSlotOffsets = Object.freeze({ previous: -1, current: 0, next: 1 })
+export const ReaderPaperPlanSlotOffsets = Object.freeze({ previous: -1, current: 0, next: 1 })
 
 /**
  * The Bindery plan (7d) for each texture slot page: `planPage` (readerPlanPage) and `planPaperUrl`.
@@ -1228,7 +1228,7 @@ export const readerPaperPlanTextureSlots = (textureSlots, { settings, pagePositi
 export const readerPaperPlanSlotsDraw = textureSlots =>
   (textureSlots || []).some(slot => readerSlotPages(slot || {}).some(page => page?.planPage))
 
-const ensureReaderPaperPlanLayer = (selector, dataName) => {
+export const ensureReaderPaperPlanLayer = (selector, dataName) => {
   let layer = readerRoot.querySelector?.(selector)
   if (!layer) {
     layer = document.createElement('div')

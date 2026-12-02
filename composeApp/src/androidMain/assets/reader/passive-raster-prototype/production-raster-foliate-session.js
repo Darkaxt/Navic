@@ -33,6 +33,13 @@ import {
   updateReaderSurfaceSpreadGutterOverlayLayer,
 } from '../navic-reader-helpers.js'
 import {
+  ensureReaderPaperShowThroughLayer,
+  readerPaperShowThroughSlotsDraw,
+  readerPaperShowThroughTextureSlots,
+  removeReaderPaperShowThroughLayer,
+  updateReaderPaperShowThroughLayer,
+} from '../navic-reader-paper-show-through-layer.js'
+import {
   applyReaderContentDocumentRenderProfile,
   applyReaderPublicationRenderDirection,
   readerLiveIssuedRasterPlan,
@@ -50,6 +57,7 @@ import {
 import { throwIfOperationAborted } from './bounded-operation-runtime.js'
 import { requiredString } from './synthetic-raster-foliate-session.js'
 import { readerDocumentPrintsSettled, waitForReaderViewPrints } from '../navic-reader-print-media.js'
+import { readerPaperShowThroughPaintsSettled } from '../navic-reader-paper-show-through.js'
 
 const MaximumExactCommitAttempts = 12
 const MaximumStableObservationFrames = 90
@@ -130,6 +138,17 @@ const removePassiveDecorationLayer = attribute => {
 }
 
 const currentSlots = slots => slots.filter(slot => slot?.slot === 'current')
+
+// Show-through (7e) reads the target page's laid-out section, which exists only once the page is
+// committed: renderPassiveDecorations leaves the job here and the capture runs it after the commit.
+const passiveShowThroughJobs = new WeakMap()
+
+const renderPassiveShowThrough = async view => {
+  const job = passiveShowThroughJobs.get(view)
+  if (!job) return
+  job()
+  await readerPaperShowThroughPaintsSettled()
+}
 
 const renderPassiveDecorations = (view, target) => {
   const settings = target.readerSettings && typeof target.readerSettings === 'object'
@@ -278,6 +297,37 @@ const renderPassiveDecorations = (view, target) => {
   } else {
     removeReaderPaperPlanLayers(document)
   }
+
+  // The live reader's effective direction: a default direction follows the book.
+  const showDirection = readerDirection === 'rtl' || readerDirection === 'ltr'
+    ? readerDirection
+    : view.book?.dir === 'rtl' ? 'rtl' : 'ltr'
+  const showSlots = readerPaperShowThroughTextureSlots(textureSlots, {
+    settings,
+    pagePosition: {
+      pageIndex: target.visualPageOrdinal,
+      pageCount: target.bookPageCount,
+      pageCountSource: 'pagination-profile',
+      chapterPageIndex: target.chapterPageIndex,
+      chapterPageCount: target.chapterPageCount,
+    },
+    spreadMode,
+    rtl: showDirection === 'rtl',
+  })
+  removeReaderPaperShowThroughLayer(document)
+  passiveShowThroughJobs.set(view, readerPaperShowThroughSlotsDraw(showSlots)
+    ? () => updateReaderPaperShowThroughLayer(
+      ensureReaderPaperShowThroughLayer(),
+      showSlots,
+      settings,
+      view.renderer,
+      index,
+      null,
+      flowMode,
+      showDirection,
+      decorationGeometry,
+    )
+    : null)
 }
 
 const PassiveRootFontFaceStyleId = 'navic-passive-root-font-face'
@@ -561,6 +611,8 @@ export class ProductionRasterFoliateSessionCore {
           `${Math.floor(Number(target.chapterPageIndex))}` : '')
       if (result?.status !== 'committed' ||
           validateRenderedDestinationCommit.call(renderer, result.receipt) !== true) continue
+      await renderPassiveShowThrough(this.view)
+      throwIfOperationAborted(signal)
       lastOutcome = 'unobserved'
       let previousKey = null
       let stableFrames = 0

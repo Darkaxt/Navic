@@ -1,6 +1,8 @@
 package paige.navic.ui.screens.reader
 
 import android.graphics.Bitmap
+import android.graphics.BlendMode
+import android.graphics.Paint
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -8,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import paige.navic.reader.ReaderWhispersyncAnchorReceipt
+import paige.navic.reader.ReaderWhispersyncHighlightPaint
 import paige.navic.util.core.Logger
 
 private const val ReaderPageInlineRasterShieldTimeoutMillis = 1_000L
@@ -143,7 +146,7 @@ internal class ReaderPageInlineRasterShield(
 
 	fun setWhispersyncOverlay(
 		receipt: ReaderWhispersyncAnchorReceipt?,
-		colorArgb: Int
+		highlight: ReaderWhispersyncHighlightPaint
 	): Boolean {
 		clearWhispersyncOverlay()
 		if (receipt == null) return true
@@ -158,9 +161,11 @@ internal class ReaderPageInlineRasterShield(
 			receipt = receipt,
 			bitmapWidth = snapshot.bitmap.width,
 			bitmapHeight = snapshot.bitmap.height,
-			colorArgb = colorArgb
+			colorArgb = highlight.colorArgb,
+			shape = highlight.shape
 		) ?: return false
 		ownedWhispersyncOverlay = overlay
+		applyWhispersyncOverlayBlend(highlight.multiply)
 		overlayView.setImageBitmap(overlay)
 		overlayView.visibility = View.VISIBLE
 		overlayView.invalidate()
@@ -351,6 +356,15 @@ internal class ReaderPageInlineRasterShield(
 		if (!effectivePresentation) clearPresentation()
 		onOwnershipMutated()
 		callback?.invoke(effectivePresentation)
+	}
+
+	// Multiply tints the raster beneath like ink (API 29+ blend modes); older devices draw it normally.
+	private fun applyWhispersyncOverlayBlend(multiply: Boolean) {
+		if (multiply && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+			overlayView.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { blendMode = BlendMode.MULTIPLY })
+		} else if (overlayView.layerType != View.LAYER_TYPE_NONE) {
+			overlayView.setLayerType(View.LAYER_TYPE_NONE, null)
+		}
 	}
 
 	private fun clearWhispersyncOverlay() {

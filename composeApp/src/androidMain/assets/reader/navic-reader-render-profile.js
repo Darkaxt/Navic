@@ -22,6 +22,7 @@ import {
 import { stableHash } from './navic-reader-identity.js'
 import { readerPaperPlanDigest } from './navic-reader-paper-plan.js'
 import { readerPaperPlanPaintsSettled } from './navic-reader-paper-plan-paint.js'
+import { readerPaperShowThroughPaintsSettled } from './navic-reader-paper-show-through.js'
 import { readerExtractedByteWordStartPoint } from './navic-reader-wordsync-provenance.js'
 import {
   ReaderFlowScrolled,
@@ -33,7 +34,7 @@ import {
 
 // Bump when the content render changes pixels for the same settings, so cached rasters retire.
 // Mirrored in pageTurnRasterDescriptor (navic-reader-page-turn-preview.js).
-export const ReaderContentRenderRevision = 14
+export const ReaderContentRenderRevision = 15
 const originalPublicationDirections = new WeakMap()
 const RasterDecorationSelectors = Object.freeze([
   '[data-navic-surface-paper-texture-layer="true"]',
@@ -43,10 +44,13 @@ const RasterDecorationSelectors = Object.freeze([
   '[data-navic-surface-spread-gutter-overlay-layer="true"]',
   '[data-navic-paper-plan-under-layer="true"]',
   '[data-navic-paper-plan-over-layer="true"]',
+  '[data-navic-paper-show-through-layer="true"]',
 ])
-// Paper canvases still painting (7b stock, 7d plan): a raster taken now would miss their pixels.
+// Paper canvases still painting (7b stock, 7d plan, 7e show-through): a raster taken now would
+// miss their pixels.
 const PendingPaperCanvasSelector =
-  'canvas[data-navic-paper-stock-state="pending"],canvas[data-navic-paper-plan-state="pending"]'
+  'canvas[data-navic-paper-stock-state="pending"],canvas[data-navic-paper-plan-state="pending"],' +
+  'canvas[data-navic-paper-show-through-state="pending"]'
 const loadedRasterAssets = new WeakMap()
 const rasterAssetVerificationRequests = new WeakMap()
 
@@ -770,6 +774,7 @@ export const waitForReaderRasterAssets = async (root = document) => {
   rasterAssetVerificationRequests.set(root, request)
   const results = await Promise.all(urls.map(loadRasterImage))
   await readerPaperPlanPaintsSettled()
+  await readerPaperShowThroughPaintsSettled()
   if (rasterAssetVerificationRequests.get(root) !== request) return false
   if (!rasterAssetUrlsEqual(readerRasterDecorationAssetUrls(root), urls)) return false
   if (results.some(loaded => !loaded)) {

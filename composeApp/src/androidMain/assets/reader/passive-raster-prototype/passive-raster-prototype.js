@@ -24,16 +24,20 @@ export const boundedStatus = () => Object.freeze({
   sessionReady: session != null,
 })
 
-// #58 paper/text split: the paper layers (every data-navic-*-layer except page numbers) identify
-// the shared paper; hiding the page text and numbers lets the host capture that paper alone.
+// #58 paper/text split: the paper layers (every data-navic-*-layer except the ink ones: page
+// numbers and the show-through text, 7e) identify the shared paper; hiding the page text and that
+// ink lets the host capture the paper alone, so pages keep sharing it.
+const paperSplitInkLayers = Object.freeze(['navicPageNumberLayer', 'navicPaperShowThroughLayer'])
+
 const paperSplitTextTargets = view => [
   ...(view.renderer?.getContents?.() || []).map(content => content?.doc?.documentElement),
   document.querySelector('[data-navic-page-number-layer="true"]'),
+  document.querySelector('[data-navic-paper-show-through-layer="true"]'),
 ].filter(Boolean)
 
 const paperSplitLayers = () => Array.from(document.querySelectorAll('*')).filter(element =>
   Object.keys(element.dataset || {}).some(name =>
-    name.startsWith('navic') && name.endsWith('Layer') && name !== 'navicPageNumberLayer'))
+    name.startsWith('navic') && name.endsWith('Layer') && !paperSplitInkLayers.includes(name)))
 
 // A split stores one coverage plane, so any picture on the page would lose its colour (#58): the
 // soft-colour plates fit the residual check and were stored monochrome. Such pages stay full PNGs.

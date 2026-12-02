@@ -137,6 +137,24 @@ These replace the matching task text below.
   - Two DOM layers instead of three: `under` (multiply, under the text) holds the liquids, marks and the burn scorch (multiply commutes with the text); `over` (normal, above the text) holds the wear with the scorch multiplied into it, the rim, all kept to the surviving sheet, and the below-stack in the cut pixels.
   - Below-stack leaves are composited at half size with their own stock paper (`plan|p` key), offset outwards (fore-edge and tail) by 0.006 x page width per step; the top sheet is not set back. Where every leaf is cut too, the gap shows the lab stage colour #15171a (the charred board when the page burns).
   - Plan canvases are CSS-pixel sized like the stock canvas; templates are decoded once per page size under a 128 MB budget. Raster capture waits for plan paints (up to 6 s) and refuses while a stock or plan canvas is pending. The plan digest is in the issued and preview decoration fingerprints; render revision 14.
+- **Task 7e, as implemented (2026-12-02):**
+  - Show-through is rebuilt from the same section's laid-out text (real words, positions, fonts and ink colour from the iframe), not from prepared raster images: rasters are captured in order, so a page and its reverse would each wait on the other, and the live and baked pages must match for validation.
+  - The reverse is the other page of the same leaf: odd p backs onto p + 1, even p onto p - 1 (the lab's p + 1 is only right for odd pages); page 0 backs onto the cover. Thin stocks (vellum 0.07, rag 0.04, pulp 0.04) draw it mirrored about the page box with a 1.1 px blur; polymer ghosts p - 1 unmirrored at 0.05 with a 0.6 px blur. When the source page lies in another section, before page 0 or past the book, nothing is drawn (never faked). Paginated horizontal flows only; scrolled and vertical flows draw nothing.
+  - Page geometry: the pagination profile's `chapterPageIndex` is foliate's text page within the section, so section column c = page - section start (two per spread); columns have pitch `renderer.size / columnCount` (right to left in RTL) inside the centred container.
+  - One fixed multiply layer (z 2147483631, `data-navic-paper-show-through-layer`) per slot, painted only when its signature (page, stock, layout, box) changes; gated on the paper texture switch. Paper-split treats it as ink, so shared paper captures stay clean. Passive capture paints it only after a validated commit (the section is not laid out before), and capture waits for it (up to 6 s). Render revision 15.
+  - Match paper: `whispersyncHighlightMatchPaper` travels in the settings payload. While it is on, the stock's `paperHighlightStyle` (colour, multiply blend, shape) replaces the marker/selection style in the JS overlay. The native curl overlay and the inline raster shield also use it: they draw underline as a strip, backlight blurred and wash/bar/glow as rects, with MULTIPLY on API 29+. With Match paper off, nothing changes.
+  - Emulator-verified (2026-12-02):
+    - I Am Legend (pulp):
+      - ready show-through canvases in the live reader (p56–61) and the passive bake (p33), alpha ≤ 8/255;
+      - the mirrored text is the leaf's other page on both sides (p59 shows p60's text, the next spread's left page; p58 shows p57);
+      - no canvas on p0;
+      - no RasterMismatch.
+    - A Secret Vice (vellum): stronger ghosts (≤ 14/255) are faintly visible in paragraph gaps.
+    - The overlayer's `mix-blend-mode: multiply` reaches the page: a red wash keeps paper grain and dark text, so it is not isolated.
+  - Not yet covered:
+    - the "highlight never hides a seeped word" rule;
+    - Bindery highlight overrides;
+    - native highlight shapes on a real WordSync session.
 
 ### Task 1: Shared paper-effects module (pure JS)
 

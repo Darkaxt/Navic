@@ -26,6 +26,7 @@ import paige.navic.reader.ReaderPageTurnDirection
 import paige.navic.reader.ReaderPageTurnLeafGeometry
 import paige.navic.reader.ReaderPageTurnPixelRect
 import paige.navic.reader.ReaderWhispersyncAnchorReceipt
+import paige.navic.reader.ReaderWhispersyncHighlightPaint
 import paige.navic.reader.ReaderWhispersyncPageLocalRect
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -167,12 +168,14 @@ class ReaderPageInlineRasterShieldTest {
 			assertTrue(
 				fixture.shield.setWhispersyncOverlay(
 					receipt = receipt,
-					colorArgb = color
+					highlight = ReaderWhispersyncHighlightPaint(color)
 				)
 			)
 			assertTrue(fixture.shield.hasWhispersyncOverlayPresentation)
 
-			assertTrue(fixture.shield.setWhispersyncOverlay(receipt = null, colorArgb = 0))
+			assertTrue(
+				fixture.shield.setWhispersyncOverlay(receipt = null, highlight = ReaderWhispersyncHighlightPaint(0))
+			)
 			assertFalse(fixture.shield.hasWhispersyncOverlayPresentation)
 		} finally {
 			fixture.close()

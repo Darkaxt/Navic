@@ -62,6 +62,7 @@ import paige.navic.reader.ReaderPageRendererReadinessState
 import paige.navic.reader.ReaderPageTurnSettlementAck
 import paige.navic.reader.ReaderTextureDeckState
 import paige.navic.reader.ReaderWhispersyncAnchorReceipt
+import paige.navic.reader.ReaderWhispersyncHighlightPaint
 import paige.navic.reader.ReaderWhispersyncPageLocalRect
 import paige.navic.reader.ReaderPageCurlTurnPhase
 import paige.navic.reader.ReaderPageTurnDirection
@@ -91,7 +92,7 @@ internal fun readerRenderFailureOwnsCurrentPresentation(
 private data class ReaderWhispersyncOverlayPublication(
 	val proof: ReaderWhispersyncNativePresentationProof,
 	val pageLocalRects: List<ReaderWhispersyncPageLocalRect>,
-	val colorArgb: Int
+	val highlight: ReaderWhispersyncHighlightPaint
 )
 
 private data class FailedLivePresentationGeneration(
@@ -1100,13 +1101,13 @@ internal class ReaderPlayLikeCurlFoliateController(
 		ReaderConfirmedDecklessPassiveAuthority()
 	private var latestWhispersyncAnchorReceipt: ReaderWhispersyncAnchorReceipt? = null
 	private var latestWhispersyncPresentationProof: ReaderWhispersyncNativePresentationProof? = null
-	private var whispersyncHighlightColorArgb = DefaultReaderWhispersyncHighlightColorArgb
+	private var whispersyncHighlight = ReaderWhispersyncHighlightPaint(DefaultReaderWhispersyncHighlightColorArgb)
 	private var whispersyncOverlayClearPending = false
 	private var publishedWhispersyncOverlay: ReaderWhispersyncOverlayPublication? = null
 	// The audio clock of the current WordSync word; the renderer sweeps that word's mask in.
 	private var whispersyncFlowClock: ReaderWordSyncFlowClock? = null
 	private var whispersyncFlowFrameScheduled = false
-	private var sentWhispersyncFlow: Triple<Long, Int, Float>? = null
+	private var sentWhispersyncFlow: Triple<Long, ReaderWhispersyncHighlightPaint, Float>? = null
 	private val whispersyncFlowFrame = Choreographer.FrameCallback {
 		whispersyncFlowFrameScheduled = false
 		pushWhispersyncFlowHead(force = false)
@@ -1850,7 +1851,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 
 	fun setWhispersyncOverlay(
 		receipt: ReaderWhispersyncAnchorReceipt?,
-		highlightColorArgb: Int
+		highlight: ReaderWhispersyncHighlightPaint
 	) {
 		if (receipt != null && receipt.foliateSessionId != currentFoliateSessionId) return
 		val current = latestWhispersyncAnchorReceipt
@@ -1866,10 +1867,10 @@ internal class ReaderPlayLikeCurlFoliateController(
 				)
 			) return
 		}
-		if (receipt == current && highlightColorArgb == whispersyncHighlightColorArgb) return
+		if (receipt == current && highlight == whispersyncHighlight) return
 		latestWhispersyncAnchorReceipt = receipt
 		latestWhispersyncPresentationProof = receipt?.nativePresentationProof()
-		whispersyncHighlightColorArgb = highlightColorArgb
+		whispersyncHighlight = highlight
 		publishLatestWhispersyncOverlayIfIdle()
 	}
 
@@ -1896,11 +1897,17 @@ internal class ReaderPlayLikeCurlFoliateController(
 			!force &&
 			sent != null &&
 			sent.first == sequence &&
-			sent.second == whispersyncHighlightColorArgb &&
+			sent.second == whispersyncHighlight &&
 			kotlin.math.abs(sent.third - head) < 0.005f
 		) return
-		surfaceView.setPageOverlayFlow(true, whispersyncHighlightColorArgb, sequence, head)
-		sentWhispersyncFlow = Triple(sequence, whispersyncHighlightColorArgb, head)
+		surfaceView.setPageOverlayFlow(
+			true,
+			whispersyncHighlight.colorArgb,
+			whispersyncHighlight.multiply,
+			sequence,
+			head
+		)
+		sentWhispersyncFlow = Triple(sequence, whispersyncHighlight, head)
 	}
 
 	private fun scheduleWhispersyncFlowFrameIfAnimating() {
@@ -5229,7 +5236,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 						"textureMatches=${presentationProof?.textureGeneration == generationId}"
 				)
 			}
-			inlineRasterShield.setWhispersyncOverlay(receipt = null, colorArgb = 0)
+			inlineRasterShield.setWhispersyncOverlay(receipt = null, highlight = whispersyncHighlight)
 			clearWhispersyncOverlayIfNeeded(generationId)
 			return
 		}
@@ -5237,7 +5244,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 			inlineRasterShield.ownsPresentation() &&
 			!inlineRasterShield.setWhispersyncOverlay(
 				receipt = receipt,
-				colorArgb = whispersyncHighlightColorArgb
+				highlight = whispersyncHighlight
 			)
 		) {
 			clearWhispersyncOverlayIfNeeded(generationId)
@@ -5252,7 +5259,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 		val publication = ReaderWhispersyncOverlayPublication(
 			proof = acceptedPresentationProof,
 			pageLocalRects = receipt.pageLocalRects,
-			colorArgb = whispersyncHighlightColorArgb
+			highlight = whispersyncHighlight
 		)
 		if (publication == publishedWhispersyncOverlay) return
 
@@ -5264,7 +5271,8 @@ internal class ReaderPlayLikeCurlFoliateController(
 				receipt = receipt,
 				target = target,
 				bitmapWidth = image.bitmap.width,
-				bitmapHeight = image.bitmap.height
+				bitmapHeight = image.bitmap.height,
+				shape = whispersyncHighlight.shape
 			) ?: return@all false
 			overlays += PageOverlayImage(
 				generationId,
@@ -5300,7 +5308,8 @@ internal class ReaderPlayLikeCurlFoliateController(
 					ReaderPlayLikeCurlFoliateControllerTag,
 					"WordSync native overlay state=accepted reason=surface " +
 						"targets=${targets.size} masks=${overlays.size} " +
-						"colorVisible=${(whispersyncHighlightColorArgb ushr 24) != 0} " +
+						"colorVisible=${(whispersyncHighlight.colorArgb ushr 24) != 0} " +
+						"shape=${whispersyncHighlight.shape.value} multiply=${whispersyncHighlight.multiply} " +
 						"shield=${inlineRasterShield.ownsPresentation()} " +
 						"surfaceVisible=${surfaceView.alpha > 0f}"
 				)

@@ -58,6 +58,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "uniform float uOverlayFlow;\n"
                     + "uniform vec4 uOverlayFlowColor;\n"
                     + "uniform float uOverlayFlowHead;\n"
+                    + "uniform float uOverlayMultiply;\n"
                     + "uniform float uIsFiller;\n"
                     + "uniform vec4 uFillerColor;\n"
                     + "uniform vec4 uReversePaperColor;\n"
@@ -81,7 +82,12 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "      float shown = clamp((uOverlayFlowHead + 0.04 - order) / 0.04, 0.0, 1.0);\n"
                     + "      overlay = uOverlayFlowColor * (overlay.a * shown);\n"
                     + "    }\n"
-                    + "    frontColor = mix(base, overlay + base * (1.0 - overlay.a), uHasOverlay);\n"
+                    + "    vec4 covered = overlay + base * (1.0 - overlay.a);\n"
+                    // Premultiplied multiply: tints the paper like ink and leaves the text dark.
+                    + "    vec4 multiplied = vec4(overlay.rgb * (1.0 - base.a)"
+                    + " + base.rgb * (1.0 - overlay.a) + overlay.rgb * base.rgb,"
+                    + " overlay.a + base.a * (1.0 - overlay.a));\n"
+                    + "    frontColor = mix(base, mix(covered, multiplied, uOverlayMultiply), uHasOverlay);\n"
                     + "  }\n"
                     + "  float hingeS = mix(vTextureCoordinate.x, 1.0 - vTextureCoordinate.x, uHingeMirrored);\n"
                     + "  float hingeSlope = clamp(uHingeAngle + uHingeFlex * (hingeS * hingeS - 0.33333), 0.0, 1.5708);\n"
@@ -174,10 +180,12 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
     private int overlayFlowUniform;
     private int overlayFlowColorUniform;
     private int overlayFlowHeadUniform;
+    private int overlayMultiplyUniform;
     // Flow-mask mode for dynamic overlays: red/alpha encodes reading order (0 = already read),
     // the head uniform reveals the current word progressively. GL thread only.
     private boolean overlayFlowEnabled;
     private int overlayFlowColorArgb;
+    private boolean overlayFlowMultiply;
     private long overlayFlowBoundaryGeneration = -1L;
     private float overlayFlowHead = 1f;
     private int isFillerUniform;
@@ -698,6 +706,8 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     GLES20.glGetUniformLocation(program, "uOverlayFlowColor");
             overlayFlowHeadUniform =
                     GLES20.glGetUniformLocation(program, "uOverlayFlowHead");
+            overlayMultiplyUniform =
+                    GLES20.glGetUniformLocation(program, "uOverlayMultiply");
             isFillerUniform = GLES20.glGetUniformLocation(program, "uIsFiller");
             fillerColorUniform = GLES20.glGetUniformLocation(program, "uFillerColor");
             reversePaperColorUniform =
@@ -1726,10 +1736,12 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
     void setPageOverlayFlow(
             boolean enabled,
             int colorArgb,
+            boolean multiply,
             long boundaryGeneration,
             float head) {
         overlayFlowEnabled = enabled;
         overlayFlowColorArgb = colorArgb;
+        overlayFlowMultiply = multiply;
         overlayFlowBoundaryGeneration = boundaryGeneration;
         overlayFlowHead = Math.max(0f, Math.min(1f, head));
     }
@@ -1741,6 +1753,9 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         boolean flow = overlayFlowEnabled
                 && overlayTexture instanceof DynamicPageOverlayTexture;
         GLES20.glUniform1f(overlayFlowUniform, flow ? 1f : 0f);
+        if (overlayMultiplyUniform >= 0) {
+            GLES20.glUniform1f(overlayMultiplyUniform, flow && overlayFlowMultiply ? 1f : 0f);
+        }
         if (!flow) {
             return;
         }

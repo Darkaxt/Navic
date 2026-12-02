@@ -42,7 +42,8 @@ class ReaderSettingsImpactTest {
 			current.copy(paperStock = "pulp"),
 			current.copy(paperTextureEnabled = !checkNotNull(current.paperTextureEnabled)),
 			current.copy(tapZone = ReaderTapZoneKindle),
-			current.copy(whispersyncHighlightColorArgb = 0x66112233)
+			current.copy(whispersyncHighlightColorArgb = 0x66112233),
+			current.copy(whispersyncHighlightMatchPaper = false)
 		)
 
 		updates.forEach { updated ->

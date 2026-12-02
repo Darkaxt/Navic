@@ -262,6 +262,7 @@ class KomikkuReaderNativeFrameHostTest {
 			base.copy(paperTextureEnabled = false),
 			base.copy(whispersyncHighlightStyle = "marker"),
 			base.copy(whispersyncHighlightColorArgb = 0x112233),
+			base.copy(whispersyncHighlightMatchPaper = false),
 			base.copy(whispersyncPageBoundary = "turn-page-automatically")
 		)) {
 			kotlin.test.assertEquals(layout, visual.readerPageLayoutKey())

@@ -239,7 +239,19 @@ class ReaderWhispersyncProgressHighlightSourceTest {
 		assertContains(overlayMethods, "readerMediaOverlayHighlightColor(settings = this.readerSettings)")
 		assertContains(overlayMethods, "readerMediaOverlayHighlightDraw(settings = this.readerSettings)")
 		assertContains(overlayMethods, "readerMediaOverlayPersistentPlayed(settings = this.readerSettings)")
-		assertContains(overlayMethods, "readerDrawMediaOverlayMarker")
+		assertContains(overlayMethods, "return readerMediaOverlayHighlightColorForSettings(settings)")
+		assertContains(overlayMethods, "return readerMediaOverlayHighlightDrawForSettings(settings)")
+		val paintRuntime = sourceFile(
+			"composeApp/src/androidMain/assets/reader/navic-reader-overlay-paint.js"
+		).readText()
+		val drawChoice = paintRuntime
+			.substringAfter("export const readerMediaOverlayHighlightDrawForSettings = settings => {")
+			.substringBefore("\nexport const ")
+		// "Match paper" takes the stock's shape; otherwise the chosen marker/selection style.
+		assertContains(drawChoice, "readerDrawMediaOverlayPaperHighlight(rects, { ...options, shape: paper.shape, blend: paper.blend })")
+		assertContains(drawChoice, "readerDrawMediaOverlayMarker")
+		assertContains(drawChoice, "readerDrawMediaOverlaySelection")
+		assertContains(paintRuntime, "settings?.whispersyncHighlightMatchPaper === true")
 
 		val activePainter = runtime
 			.substringAfter("paintActiveMediaOverlayFragment(fragment) {")

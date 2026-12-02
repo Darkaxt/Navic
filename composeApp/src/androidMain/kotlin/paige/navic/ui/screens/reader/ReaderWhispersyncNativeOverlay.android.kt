@@ -1,17 +1,20 @@
 package paige.navic.ui.screens.reader
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.Shader
 import paige.navic.reader.ReaderPageTurnCaptureGeometry
 import paige.navic.reader.ReaderPageTurnLayoutMode
 import paige.navic.reader.ReaderPageTurnPageRole
 import paige.navic.reader.ReaderPageTurnPixelRect
 import paige.navic.reader.ReaderWhispersyncAnchorReceipt
+import paige.navic.reader.ReaderWhispersyncHighlightShape
 
 internal data class ReaderWhispersyncNativePresentationProof(
 	val foliateSessionId: String,
@@ -158,12 +161,14 @@ internal fun readerWhispersyncViewportHighlightMask(
 	receipt: ReaderWhispersyncAnchorReceipt,
 	bitmapWidth: Int,
 	bitmapHeight: Int,
-	colorArgb: Int
+	colorArgb: Int,
+	shape: ReaderWhispersyncHighlightShape = ReaderWhispersyncHighlightShape.Wash
 ): Bitmap? = readerWhispersyncMaskBitmap(
 	rects = receipt.surfaceMaskRects(bitmapWidth, bitmapHeight),
 	bitmapWidth = bitmapWidth,
 	bitmapHeight = bitmapHeight,
-	colorArgb = colorArgb
+	colorArgb = colorArgb,
+	shape = shape
 )
 
 /** Reading order of the first sliver of the current word; 0 is reserved for already-read text. */
@@ -177,19 +182,22 @@ internal fun readerWhispersyncFlowHead(progress: Float): Float =
  * The flow-encoded page mask: opaque alpha marks highlighted text, red over alpha its reading
  * order. Already-read text is order 0 (always shown); the current word ramps from
  * [ReaderWhispersyncFlowOrderStart] to 1 left to right, so the renderer's head uniform sweeps
- * it in over the word's audio time. The highlight colour comes from the renderer uniform.
+ * it in over the word's audio time. The highlight colour comes from the renderer uniform;
+ * [shape] is the paper highlight's shape (a blurred backlight keeps red over alpha intact).
  */
 internal fun readerWhispersyncHighlightMask(
 	receipt: ReaderWhispersyncAnchorReceipt,
 	target: ReaderWhispersyncNativeOverlayTarget,
 	bitmapWidth: Int,
-	bitmapHeight: Int
+	bitmapHeight: Int,
+	shape: ReaderWhispersyncHighlightShape = ReaderWhispersyncHighlightShape.Wash
 ): Bitmap? {
 	val bitmap = readerWhispersyncMaskBitmap(
 		rects = receipt.maskRectsFor(target.role, bitmapWidth, bitmapHeight),
 		bitmapWidth = bitmapWidth,
 		bitmapHeight = bitmapHeight,
-		colorArgb = ReaderWhispersyncFlowReadColorArgb
+		colorArgb = ReaderWhispersyncFlowReadColorArgb,
+		shape = shape
 	) ?: return null
 	val heads = receipt.headMaskSpansFor(target.role, bitmapWidth, bitmapHeight)
 	if (heads.isEmpty()) return bitmap
@@ -210,13 +218,7 @@ internal fun readerWhispersyncHighlightMask(
 			readerWhispersyncFlowOrderColor(head.endFraction),
 			Shader.TileMode.CLAMP
 		)
-		canvas.drawRect(
-			rect.left.toFloat(),
-			rect.top.toFloat(),
-			rect.right.toFloat(),
-			rect.bottom.toFloat(),
-			paint
-		)
+		paint.drawWhispersyncShape(canvas, rect, shape)
 	}
 	return bitmap
 }
@@ -229,11 +231,45 @@ private fun readerWhispersyncFlowOrderColor(fraction: Double): Int {
 	return (0xFF shl 24) or ((order * 255f).toInt().coerceIn(1, 255) shl 16)
 }
 
+/**
+ * One text box in the paper highlight's shape, as the web runtime's readerDrawMediaOverlayPaperHighlight:
+ * underline is a thin strip on the box's foot, backlight a blurred pill a little wider than the
+ * word. Wash, bar and glow stay the plain box (no rounding, padding or glow natively).
+ */
+private fun Paint.drawWhispersyncShape(
+	canvas: Canvas,
+	rect: ReaderPageTurnPixelRect,
+	shape: ReaderWhispersyncHighlightShape
+) {
+	val left = rect.left.toFloat()
+	val top = rect.top.toFloat()
+	val right = rect.right.toFloat()
+	val bottom = rect.bottom.toFloat()
+	val height = bottom - top
+	when (shape) {
+		ReaderWhispersyncHighlightShape.Underline -> {
+			val thickness = maxOf(2f, height * 0.14f)
+			maskFilter = null
+			canvas.drawRect(left, bottom - thickness / 2f, right, bottom + thickness / 2f, this)
+		}
+		ReaderWhispersyncHighlightShape.Backlight -> {
+			maskFilter = BlurMaskFilter(maxOf(2f, height * 0.45f), BlurMaskFilter.Blur.NORMAL)
+			val pad = height / 4f
+			canvas.drawRoundRect(RectF(left - pad, top, right + pad, bottom), height / 2f, height / 2f, this)
+		}
+		else -> {
+			maskFilter = null
+			canvas.drawRect(left, top, right, bottom, this)
+		}
+	}
+}
+
 private fun readerWhispersyncMaskBitmap(
 	rects: List<ReaderPageTurnPixelRect>,
 	bitmapWidth: Int,
 	bitmapHeight: Int,
-	colorArgb: Int
+	colorArgb: Int,
+	shape: ReaderWhispersyncHighlightShape
 ): Bitmap? {
 	if (rects.isEmpty()) return null
 	return Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888).also { bitmap ->
@@ -245,14 +281,6 @@ private fun readerWhispersyncMaskBitmap(
 			isAntiAlias = false
 		}
 		val canvas = Canvas(bitmap)
-		rects.forEach { rect ->
-			canvas.drawRect(
-				rect.left.toFloat(),
-				rect.top.toFloat(),
-				rect.right.toFloat(),
-				rect.bottom.toFloat(),
-				paint
-			)
-		}
+		rects.forEach { rect -> paint.drawWhispersyncShape(canvas, rect, shape) }
 	}
 }

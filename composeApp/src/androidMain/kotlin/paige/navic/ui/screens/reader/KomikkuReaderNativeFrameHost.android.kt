@@ -82,6 +82,7 @@ import paige.navic.reader.ReaderWhispersyncAnchorReceipt
 import paige.navic.reader.ReaderWordSyncFlowClock
 import paige.navic.reader.ReaderWhispersyncCueMapHoldOutcome
 import paige.navic.reader.ReaderWhispersyncCueMapState
+import paige.navic.reader.ReaderWhispersyncHighlightPaint
 import paige.navic.reader.normalizeReaderPageBitmapQuality
 import paige.navic.reader.readerNativeReaderSwipeAction
 import paige.navic.reader.readerPageGestureShouldShowBusyFeedback
@@ -372,7 +373,7 @@ actual fun KomikkuReaderNativeFrameHost(
 	whispersyncOverlayActive: Boolean,
 	whispersyncAnchorReceipt: ReaderWhispersyncAnchorReceipt?,
 	whispersyncFlowClock: ReaderWordSyncFlowClock?,
-	whispersyncHighlightColorArgb: Int,
+	whispersyncHighlight: ReaderWhispersyncHighlightPaint,
 	whispersyncCueMapState: ReaderWhispersyncCueMapState,
 	onWhispersyncCueMapHoldOutcome: (Int, ReaderWhispersyncCueMapHoldOutcome) -> Unit,
 	onWhispersyncCueMapSeekRequested: (Int) -> Unit,
@@ -529,7 +530,7 @@ actual fun KomikkuReaderNativeFrameHost(
 					setWhispersyncOverlay(
 						whispersyncOverlayActive,
 						whispersyncAnchorReceipt,
-						whispersyncHighlightColorArgb
+						whispersyncHighlight
 					)
 					setWhispersyncFlowClock(whispersyncFlowClock)
 					setWhispersyncCueMap(
@@ -587,7 +588,7 @@ actual fun KomikkuReaderNativeFrameHost(
 				root.setWhispersyncOverlay(
 					whispersyncOverlayActive,
 					whispersyncAnchorReceipt,
-					whispersyncHighlightColorArgb
+					whispersyncHighlight
 				)
 				root.setWhispersyncFlowClock(whispersyncFlowClock)
 				root.setWhispersyncCueMap(
@@ -880,9 +881,9 @@ private class KomikkuReaderNativeFrameRoot(context: Context) : FrameLayout(conte
 	fun setWhispersyncOverlay(
 		active: Boolean,
 		receipt: ReaderWhispersyncAnchorReceipt?,
-		highlightColorArgb: Int
+		highlight: ReaderWhispersyncHighlightPaint
 	) {
-		viewerContainer.setWhispersyncOverlay(active, receipt, highlightColorArgb)
+		viewerContainer.setWhispersyncOverlay(active, receipt, highlight)
 	}
 
 	fun setWhispersyncFlowClock(clock: ReaderWordSyncFlowClock?) {
@@ -2367,7 +2368,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	fun setWhispersyncOverlay(
 		active: Boolean,
 		receipt: ReaderWhispersyncAnchorReceipt?,
-		highlightColorArgb: Int
+		highlight: ReaderWhispersyncHighlightPaint
 	) {
 		val anchorAvailable = receipt != null
 		val requestAuthority = readerWhispersyncAuthorityRestorationRequested(
@@ -2380,7 +2381,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		whispersyncAnchorAvailable = anchorAvailable
 		playLikeCurlController.setWhispersyncOverlay(
 			receipt,
-			highlightColorArgb
+			highlight
 		)
 		if (requestAuthority) {
 			playLikeCurlController.onWhispersyncOverlayAnchorUnavailable()

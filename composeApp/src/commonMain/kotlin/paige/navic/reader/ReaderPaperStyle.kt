@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import kotlin.math.roundToInt
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.repositories.BinderyPropertyBag
 import paige.navic.domain.repositories.BinderyPropertyValue
@@ -120,4 +121,62 @@ fun effectiveReaderHighlightMatchesPaper(storedMatchPaper: String, colorArgb: In
 		"true" -> true
 		"false" -> false
 		else -> colorArgb == DefaultReaderWhispersyncHighlightColorArgb
+	}
+
+/** The WordSync highlight's shape (assets/reader/navic-reader-paper-effects.js `highlight.shape`). */
+enum class ReaderWhispersyncHighlightShape(val value: String) {
+	Wash("wash"),
+	Underline("underline"),
+	Bar("bar"),
+	Glow("glow"),
+	Backlight("backlight")
+}
+
+/** How the WordSync highlight paints over the page: [multiply] tints the paper like ink, under the text. */
+data class ReaderWhispersyncHighlightPaint(
+	val colorArgb: Int,
+	val multiply: Boolean = false,
+	val shape: ReaderWhispersyncHighlightShape = ReaderWhispersyncHighlightShape.Wash
+)
+
+private fun readerPaperHighlight(
+	red: Int,
+	green: Int,
+	blue: Int,
+	lightAlpha: Double,
+	multiply: Boolean,
+	shape: ReaderWhispersyncHighlightShape
+): ReaderWhispersyncHighlightPaint =
+	ReaderWhispersyncHighlightPaint(
+		colorArgb = ((lightAlpha * 255).roundToInt() shl 24) or (red shl 16) or (green shl 8) or blue,
+		multiply = multiply,
+		shape = shape
+	)
+
+/**
+ * Each stock's light-paper highlight: `PaperDefaultParams.stocks[stock].highlight` (rgb, alpha.light,
+ * blend, shape) in navic-reader-paper-effects.js. Keep in step with it (a host test checks parity).
+ */
+val ReaderPaperStockHighlights: Map<String, ReaderWhispersyncHighlightPaint> = mapOf(
+	"vellum" to readerPaperHighlight(140, 46, 30, 0.24, multiply = true, shape = ReaderWhispersyncHighlightShape.Wash),
+	"rag" to readerPaperHighlight(92, 74, 58, 0.5, multiply = true, shape = ReaderWhispersyncHighlightShape.Underline),
+	"pulp" to readerPaperHighlight(236, 196, 52, 0.38, multiply = true, shape = ReaderWhispersyncHighlightShape.Wash),
+	"modern" to readerPaperHighlight(246, 195, 67, 0.4, multiply = false, shape = ReaderWhispersyncHighlightShape.Wash),
+	"polymer" to readerPaperHighlight(139, 92, 246, 0.5, multiply = false, shape = ReaderWhispersyncHighlightShape.Backlight),
+	"austerity" to readerPaperHighlight(110, 110, 110, 0.3, multiply = true, shape = ReaderWhispersyncHighlightShape.Bar)
+)
+
+/**
+ * The WordSync highlight the native page rasters draw: the paper stock's while "Match paper" is on
+ * (as the web runtime's readerWhispersyncPaperHighlight), otherwise the picked colour as a plain wash.
+ */
+fun readerEffectiveWhispersyncHighlight(
+	matchPaper: Boolean?,
+	paperStock: String?,
+	colorArgb: Int
+): ReaderWhispersyncHighlightPaint =
+	if (matchPaper == true) {
+		ReaderPaperStockHighlights.getValue(normalizeReaderPaperStock(paperStock))
+	} else {
+		ReaderWhispersyncHighlightPaint(colorArgb)
 	}

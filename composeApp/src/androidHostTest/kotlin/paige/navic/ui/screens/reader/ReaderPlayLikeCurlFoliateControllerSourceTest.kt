@@ -1103,7 +1103,10 @@ class ReaderPlayLikeCurlFoliateControllerSourceTest {
 
 		assertContains(publication, "inlineRasterShield.setWhispersyncOverlay(")
 		assertContains(publication, "receipt = receipt")
-		assertContains(publication, "colorArgb = whispersyncHighlightColorArgb")
+		assertContains(publication, "highlight = whispersyncHighlight")
+		// The paper highlight's shape reaches the curl masks and its blend the renderer.
+		assertContains(publication, "shape = whispersyncHighlight.shape")
+		assertContains(source, "whispersyncHighlight.multiply,")
 		assertContains(startupPresentation, "publishLatestWhispersyncOverlayIfIdle()")
 	}
 

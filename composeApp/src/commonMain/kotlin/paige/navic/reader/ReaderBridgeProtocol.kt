@@ -1636,6 +1636,7 @@ private fun ReaderSettings.toJsonObject(): JsonObject =
 		readaloudSyncEnabled?.let { put("readaloudSyncEnabled", it) }
 		whispersyncHighlightLeadMs?.let { put("whispersyncHighlightLeadMs", it) }
 		whispersyncHighlightColorArgb?.let { put("whispersyncHighlightColorArgb", it) }
+		whispersyncHighlightMatchPaper?.let { put("whispersyncHighlightMatchPaper", it) }
 		whispersyncHighlightLoading?.let { put("whispersyncHighlightLoading", it) }
 		whispersyncHighlightStyle?.let { put("whispersyncHighlightStyle", it) }
 		volumeKeyPageTurns?.let { put("volumeKeyPageTurns", it) }
