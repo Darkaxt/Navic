@@ -126,12 +126,21 @@ const presets = {
 // The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), as a share of the cover width.
 const bookThicknessFraction = pages => Math.min(60, Math.max(6, 6 * (pages > 0 ? pages : 300) / 100)) / 100
 
+// Each material's surface, sized in screen px so it stays visible on the narrow rim.
 const clothImage = material => ({
-  cloth: 'repeating-linear-gradient(0deg, rgba(255,255,255,.18) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.25) 0 1px, transparent 1px 3px)',
-  leather: 'radial-gradient(circle at 20% 30%, rgba(255,255,255,.25), transparent 35%), repeating-radial-gradient(circle at 37% 61%, rgba(0,0,0,.35) 0 1px, transparent 1px 4px), repeating-radial-gradient(circle at 71% 23%, rgba(255,255,255,.18) 0 1px, transparent 1px 5px)',
-  paper: 'repeating-linear-gradient(115deg, rgba(0,0,0,.08) 0 2px, transparent 2px 7px)',
-  plain: 'none',
+  cloth: 'repeating-linear-gradient(0deg, rgba(255,255,255,.35) 0 1px, transparent 1px 2px), repeating-linear-gradient(90deg, rgba(0,0,0,.45) 0 1px, transparent 1px 2px)',
+  leather: 'linear-gradient(160deg, rgba(255,255,255,.45), transparent 30%, transparent 70%, rgba(255,255,255,.25)), repeating-radial-gradient(circle at 37% 61%, rgba(0,0,0,.55) 0 1px, transparent 1px 3px)',
+  paper: 'linear-gradient(90deg, rgba(255,255,255,.25), rgba(0,0,0,.1)), repeating-linear-gradient(115deg, rgba(0,0,0,.18) 0 1px, transparent 1px 4px)',
+  plain: 'linear-gradient(180deg, rgba(255,255,255,.12), rgba(0,0,0,.25))',
 }[material] || 'none')
+
+// Picking a material sets its own colour, texture, corners and edge wear (adjustable afterwards).
+const materials = {
+  cloth: { board: '#5a1f1b', cloth: 60, radius: 5, boardEdge: 14 },
+  leather: { board: '#4a2c17', cloth: 80, radius: 9, boardEdge: 30 },
+  paper: { board: '#c9b48a', cloth: 45, radius: 2, boardEdge: 8 },
+  plain: { board: '#23272c', cloth: 70, radius: 3, boardEdge: 4 },
+}
 
 const val = id => {
   const el = $(id)
@@ -256,6 +265,10 @@ function applyPreset(name) {
 
 document.querySelectorAll('aside input, aside select').forEach(el => el.addEventListener('input', render))
 document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)))
+$('material').addEventListener('change', () => {
+  for (const [id, value] of Object.entries(materials[val('material')] || {})) $(id).value = value
+  render()
+})
 $('shot').addEventListener('change', () => {
   const file = $('shot').files[0]
   if (shotUrl) URL.revokeObjectURL(shotUrl)
