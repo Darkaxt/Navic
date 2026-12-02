@@ -289,6 +289,37 @@ class ReaderRuntimeNavigationFlowTest {
 	}
 
 	@Test
+	fun androidReaderLocatesPlatePagesByTheGapTheirPlateFills() {
+		val paginator = readerAssetRoot()
+			.resolve("vendor/foliate-js/paginator.js")
+			.readText()
+		val visibleRange = paginator
+			.substringAfter("const getVisibleRange = (doc, start, end, mapRect) => {")
+			.substringBefore("\nconst getDirection")
+		val gapRange = paginator
+			.substringAfter("const navicPlateGapRange = (doc, plate) => {")
+			.substringBefore("\nexport const navicPlateAnchor")
+		val scrollToAnchor = paginator
+			.substringAfter("async #scrollToAnchor(anchor, reason = 'anchor') {")
+			.substringBefore("// if anchor is a fraction")
+
+		// Plates are CFI-inert: a range inside one collapses to the section start.
+		assertContains(visibleRange, "const textNodes = nodes.filter(node => !navicPlateOf(node))")
+		assertContains(visibleRange, "return navicPlateGapRange(doc, plate)")
+		assertTrue(
+			visibleRange.indexOf("return navicPlateGapRange(doc, plate)") <
+				visibleRange.indexOf("const from = nodes[0] ?? doc.body"),
+			"A plate-only page must be located before the first-node range is built."
+		)
+		assertContains(gapRange, "range.setStart(before, before.nodeValue.length)")
+		assertContains(gapRange, "range.setEnd(after, 0)")
+		// The gap range's first visible rect is the previous paragraph's trailing space; restore
+		// must scroll to the plate it holds instead.
+		assertContains(scrollToAnchor, "anchorClientRect(navicPlateAnchor(anchor) ?? anchor)")
+		assertContains(paginator, "anchor.collapsed || anchor.toString().trim()) return null")
+	}
+
+	@Test
 	fun androidReaderDoesNotClampCommittedFixedLayoutPageTurnsAgainstStaleDisplayState() {
 		val bridgeText = readerBridgeText()
 		val committedPageTurnPosition = bridgeText

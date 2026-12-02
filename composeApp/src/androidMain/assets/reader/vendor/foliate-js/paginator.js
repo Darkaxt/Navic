@@ -141,6 +141,43 @@ const getBoundingClientRect = target => {
     return new DOMRect(left, top, right - left, bottom - top)
 }
 
+// Navic plates (navic-reader-render-profile.js) are injected figures that CFIs skip, so a
+// range inside one has no path and collapses to the section start: a position saved on a
+// plate page reopened at the chapter's first page. A plate-only page is located instead by
+// the gap the plate fills in the book text (end of the text before it to the start of the
+// text after it); restoring a text-free range that holds a plate scrolls to the plate.
+const navicPlateOf = node =>
+    (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.('[data-navic-illustration]') ?? null
+
+const navicPlateGapRange = (doc, plate) => {
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+        acceptNode: node => node.nodeValue.trim() && !navicPlateOf(node)
+            ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    })
+    let before = null
+    let after = null
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const position = plate.compareDocumentPosition(node)
+        if (position & Node.DOCUMENT_POSITION_PRECEDING) before = node
+        else if (position & Node.DOCUMENT_POSITION_FOLLOWING) { after = node; break }
+    }
+    const range = doc.createRange()
+    if (before) range.setStart(before, before.nodeValue.length)
+    else range.setStart(doc.body, 0)
+    if (after) range.setEnd(after, 0)
+    else range.setEnd(doc.body, doc.body.childNodes.length)
+    return range
+}
+
+export const navicPlateAnchor = anchor => {
+    if (!anchor?.commonAncestorContainer || anchor.collapsed || anchor.toString().trim()) return null
+    const root = anchor.commonAncestorContainer
+    const element = root.nodeType === 1 ? root : root.parentElement
+    const plates = element?.querySelectorAll?.('figure[data-navic-illustration]') ?? []
+    return Array.from(plates).find(plate =>
+        anchor.intersectsNode(plate) && plate.getClientRects().length > 0) ?? null
+}
+
 const getVisibleRange = (doc, start, end, mapRect) => {
     // first get all visible nodes
     const acceptNode = node => {
@@ -174,6 +211,15 @@ const getVisibleRange = (doc, start, end, mapRect) => {
     const nodes = []
     for (let node = walker.nextNode(); node; node = walker.nextNode())
         nodes.push(node)
+
+    // Navic: plates carry no CFI path; locate a page by its book text, or a plate-only page
+    // by the gap its plate fills.
+    const textNodes = nodes.filter(node => !navicPlateOf(node))
+    if (nodes.length && !textNodes.length) {
+        const plate = navicPlateOf(nodes[0])
+        if (nodes.every(node => navicPlateOf(node) === plate)) return navicPlateGapRange(doc, plate)
+    }
+    if (textNodes.length) nodes.splice(0, nodes.length, ...textNodes)
 
     // we're only interested in the first and last visible nodes
     const from = nodes[0] ?? doc.body
@@ -1524,7 +1570,7 @@ export class Paginator extends HTMLElement {
             await this.#scrollToPage(exactTextPageIndex + 1, reason)
             return
         }
-        const rect = anchorClientRect(anchor)
+        const rect = anchorClientRect(navicPlateAnchor(anchor) ?? anchor)
         // if anchor is an element or a range
         if (rect !== undefined) {
             if (!rect) return
