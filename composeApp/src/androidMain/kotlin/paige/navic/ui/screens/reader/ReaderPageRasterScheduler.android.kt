@@ -206,6 +206,15 @@ internal class ReaderPageRasterCacheStore<T : Any>(
 	fun aliasedKey(issuedDigest: String, token: String): ReaderPageRasterKey? =
 		withOpen<ReaderPageRasterKey?>(null) { cache.aliasedKey(issuedDigest, token) }
 
+	/** The split header of a stored raster (its paper reference), read without decoding it. */
+	fun paperSplitHeader(key: ReaderPageRasterKey): ReaderPaperSplitHeader? =
+		withOpen<ReaderPaperSplitHeader?>(null) {
+			val file = cache.pathFor(key)
+			runCatching {
+				file.takeIf(File::isFile)?.inputStream()?.buffered(1024)?.use(::readerPaperSplitReadHeader)
+			}.getOrNull()
+		}
+
 	fun recordAlias(
 		realizedKey: ReaderPageRasterKey,
 		issuedDigest: String,

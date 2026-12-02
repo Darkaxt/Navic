@@ -383,6 +383,12 @@ These replace the matching task text below.
 - [ ] **Steps 2–5:** Run and expect FAIL, implement (plan in common, bitmap composition in androidMain, built once per prepared page and cached alongside the raster), run and expect PASS, then commit.
 - [ ] **Step 6:** Owned-emulator curl check. Mid-curl, the back shows the mirrored text and stains. Then check the frame time against today's curl with the existing render-profile log.
 
+**Task 8, as implemented (2026-12-02 revision of the steps above).** The plan predates v5 (7d bakes each page's own paper, marks and seep into its own raster), so `ReaderReverseFacePlan` and a composed reverse bitmap per bundle were dropped:
+- Landscape spreads already meet the contract by construction: the rising leaf shows its own raster, its back shows the real next-left raster and the page below stays flat with its own raster.
+- Portrait: the moving page used to fade to a flat `uReversePaperColor`. It now fades to the leaf's own back: its #58 split paper (every paper layer, no text) sampled mirrored, mixed with a 0.06 ghost of its own text (`REVERSE_TEXT_GHOST`). The paper is cropped like the leaf, kept at half resolution beside the leaf bitmap (`ReaderPlayLikeCurlReversePapers`) and handed to the renderer by logical page id at turn admission (`putPageReverses`, texture unit 3), like the living plates. Pages without a split paper (media pages, PNG fallbacks) keep the flat colour.
+- The leaf finds its paper through the raster's paper reference, which must survive every way a page raster arrives: a decoded split raster attaches `header.reference`; a disk-hydrated copy carries it; the page shown at launch (a live snapshot whose durable split raster sits under an alias key, #62) adopts the alias entry's reference (`adoptAliasPaperReference`). A reference that arrives after the leaf was copied still builds the reverse (a pending map keyed by source bitmap). Emulator-verified 2026-12-02: forward pages and the launch page log `curl reverse papers recorded pages=2` and the leaf shows its own paper.
+- Cut regions: the 2026-12-01 owner decision bakes filled cuts (leaves below) into the cached page, so in a curl they ride the leaf. Making them a static layer needs transparent cuts through the opaque curl pipeline; this conflicts with that later decision and is raised with the owner rather than built.
+
 ### Task 9: Release and tablet acceptance
 
 - [ ] Bump the versionCode and version name, commit, tag and push. Verify the CI run, the sha256 and the signing cert.

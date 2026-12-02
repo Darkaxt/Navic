@@ -105,7 +105,12 @@ public class Gles2RendererSourceTest {
                 "PageReverseMaterialMix.fromCurlPosition(state.getCurlPosition())"));
         assertTrue(textures.contains(
                 "GLES20.glUniform1f(reverseMaterialMixUniform, reverseMaterialMix)"));
-        assertTrue(source.contains("mix(frontColor, uReversePaperColor, uReverseMaterialMix)"));
+        // Task 8: the back is the leaf's own reverse paper mirrored, else the flat reverse colour.
+        assertTrue(source.contains("vec4 reverseColor = uReversePaperColor;"));
+        assertTrue(source.contains("vec2 back = vec2(1.0 - vTextureCoordinate.x, vTextureCoordinate.y);"));
+        assertTrue(source.contains("mix(texture2D(uReverseTexture, back),"));
+        assertTrue(source.contains("mix(frontColor, reverseColor, uReverseMaterialMix)"));
+        assertTrue(textures.contains("reverseMaterialMix > 0f ? reverseTexture(resource) : null"));
         // Hinged spread leaves shade along their flex; every other page keeps uHingeShade at 0.
         assertTrue(source.contains("frontColor.rgb *= 1.0 - uHingeShade * hingeSin * hingeSin"));
         assertTrue(page.contains(

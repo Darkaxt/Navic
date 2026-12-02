@@ -2845,7 +2845,12 @@ internal class ReaderPageTurnBundleSource(
 						injectedStore.readCopy(key)
 					} else {
 						productionStore?.readCopy(key) { cached ->
-							cached.copy(Bitmap.Config.ARGB_8888, false)
+							// The copy keeps the page's paper reference (Task 8 curl reverse).
+							cached.copy(Bitmap.Config.ARGB_8888, false)?.also { copy ->
+								ReaderPagePaperRegistry.referenceFor(cached)?.let {
+									ReaderPagePaperRegistry.attach(copy, it)
+								}
+							}
 						}
 					}
 				} catch (failure: Throwable) {
@@ -2884,6 +2889,20 @@ internal class ReaderPageTurnBundleSource(
 		return withContext(NonCancellable + Dispatchers.IO) {
 			store.aliasedKey(issuedDigest, rasterAliasInstallToken(webView))
 		}
+	}
+
+	/**
+	 * Task 8: a live page whose passive split raster is durable takes that raster's paper
+	 * reference, so the curl leaf cut from it finds its own paper for the reverse face.
+	 */
+	private suspend fun adoptAliasPaperReference(aliasKey: ReaderPageRasterKey, bitmap: Bitmap) {
+		if (ReaderPagePaperRegistry.referenceFor(bitmap) != null) return
+		val store = persistentStore ?: return
+		val header = withContext(NonCancellable + Dispatchers.IO) { store.paperSplitHeader(aliasKey) }
+			?: return
+		if (header.width != bitmap.width || header.height != bitmap.height) return
+		ReaderPagePaperRegistry.attach(bitmap, header.reference)
+		withContext(Dispatchers.Default) { ReaderPlayLikeCurlReversePapers.onReferenceAttached(bitmap) }
 	}
 
 	private suspend fun recordPersistentRasterAlias(
@@ -3891,10 +3910,13 @@ internal class ReaderPageTurnBundleSource(
 						}
 						// #62: the passive split raster for this live page is already durable under
 						// its own key; writing the live snapshot again would duplicate it as a PNG.
-						if (
-							expectedDescriptor == null &&
-							persistentRasterAliasKey(webView, key.digest) != null
-						) {
+						val aliasKey = if (expectedDescriptor == null) {
+							persistentRasterAliasKey(webView, key.digest)
+						} else {
+							null
+						}
+						if (aliasKey != null) {
+							adoptAliasPaperReference(aliasKey, snapshot.bitmap)
 							rasterPersistenceSkipped(pageIndex, "aliased-passive-raster", generation)
 							onPersisted(
 								ReaderPageRasterPublicationCompletion(

@@ -71,6 +71,55 @@ class ReaderPlayLikeCurlFoliateControllerSourceTest {
 	private val readerAssetRoot = File("src/androidMain/assets/reader")
 
 	@Test
+	fun portraitTurnsCarryTheLeafsOwnReversePaper() {
+		val source = controllerFile.readText()
+		// Both turn admissions record the reverse papers right after the living plates.
+		assertEquals(2, Regex("""recordLivingPlatesForTurn\(\)
+		recordReversePapersForTurn\(\)""").findAll(source).count())
+		val record = requiredFoliateSourceSlice(
+			source,
+			"private fun recordReversePapersForTurn() {",
+			"/** The layout changed or living plates went off"
+		)
+		assertContains(record, "pages.profile.orientation != ReaderPlayLikeCurlOrientation.Portrait) return")
+		assertContains(record, "listOf(currentOrdinal, currentOrdinal - 1)")
+		assertContains(record, "sentReversePapers[id] === image.bitmap")
+		assertContains(record, "ReaderPlayLikeCurlReversePapers.copyFor(image.bitmap)")
+		assertContains(record, "surfaceView.putPageReverses(reverses)")
+		val raster = File(
+			"src/androidMain/kotlin/paige/navic/ui/screens/reader/" +
+				"ReaderPlayLikeCurlFoliateRasterSource.android.kt"
+		).readText()
+		// The reverse is the leaf's own split paper (no text), cropped like the leaf itself.
+		assertContains(raster, "ReaderPagePaperRegistry.referenceFor(source) ?: run {")
+		assertContains(raster, "readerPlayLikeCurlFlattenLeafOverPaper(paper, sourceRect, paperColorArgb)")
+		assertContains(raster, "ReaderPlayLikeCurlReversePapers.prepare(snapshot.bitmap, target, sourceRect, paperColorArgb)")
+		// A leaf cut before its source's paper is known gets its reverse once the reference arrives.
+		assertContains(raster, "fun onReferenceAttached(source: Bitmap)")
+		assertContains(raster, "pending.getOrPut(source) { mutableListOf() }")
+		val split = File(
+			"src/androidMain/kotlin/paige/navic/ui/screens/reader/ReaderPagePaperSplit.android.kt"
+		).readText()
+		assertContains(split, "ReaderPagePaperRegistry.attach(bitmap, header.reference)")
+		// Hydrated (disk) rasters are copies: the copy keeps the decoded raster's paper reference.
+		val hydration = File(
+			"src/androidMain/kotlin/paige/navic/ui/screens/reader/ReaderPageTurnBundleSource.android.kt"
+		).readText().substringAfter("productionStore?.readCopy(key) { cached ->").substringBefore("} catch")
+		assertContains(hydration, "ReaderPagePaperRegistry.referenceFor(cached)")
+		assertContains(hydration, "ReaderPagePaperRegistry.attach(copy, it)")
+		// A live page aliased to its durable passive split raster takes that raster's paper.
+		val bundle = File(
+			"src/androidMain/kotlin/paige/navic/ui/screens/reader/ReaderPageTurnBundleSource.android.kt"
+		).readText()
+		assertContains(bundle, "adoptAliasPaperReference(aliasKey, snapshot.bitmap)")
+		val adopt = bundle.substringAfter("private suspend fun adoptAliasPaperReference(")
+			.substringBefore("private suspend fun recordPersistentRasterAlias(")
+		assertContains(adopt, "store.paperSplitHeader(aliasKey)")
+		assertContains(adopt, "header.width != bitmap.width || header.height != bitmap.height")
+		assertContains(adopt, "ReaderPlayLikeCurlReversePapers.onReferenceAttached(bitmap)")
+	}
+
+	@Test
 	fun theClosedBookEndpointHandsOffToTheShellCoverWithAnEscapeHatch() {
 		val source = controllerFile.readText()
 		val completed = source

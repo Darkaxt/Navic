@@ -2329,6 +2329,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 			return ReaderPageCurlDispatchResult.Accepted
 		}
 		recordLivingPlatesForTurn()
+		recordReversePapersForTurn()
 		activeGestureId = gestureId
 		if (!isAvailable || metadata == null) {
 			val detail = ReaderPageGestureTerminalDetail.TouchRejected(event.actionMasked)
@@ -2486,6 +2487,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 		releaseInitialLivePresentationAuthority()
 		restartBrowseIdleRelocationDispatch()
 		recordLivingPlatesForTurn()
+		recordReversePapersForTurn()
 		activeGestureId = gestureId
 		val metadata = relocationMetadata(gestureId)
 		if (!isAvailable || metadata == null) {
@@ -5153,6 +5155,48 @@ internal class ReaderPlayLikeCurlFoliateController(
 	fun setLivingPlateStills(renderer: ((android.graphics.Rect, Int, Int) -> Bitmap?)?) {
 		livingPlateStills = renderer
 		if (renderer == null) forgetLivingPlateRecordings()
+	}
+
+	// Task 8: leaf bitmaps whose reverse paper the renderer holds, by logical page id.
+	private val sentReversePapers = HashMap<String, Bitmap>()
+	private var sentReversePapersFor: PreparedPages? = null
+
+	/**
+	 * Main thread, before the turn is admitted (Task 8). In portrait the turning leaf fades to its
+	 * back as it leaves; the renderer shows there the leaf's own paper and marks, mirrored. Both
+	 * leaves that can turn (forward: the current page, back: the previous one) get theirs, once
+	 * per leaf bitmap. Landscape turns show the real next page on the back and need none.
+	 */
+	private fun recordReversePapersForTurn() {
+		if (destroyed || !enabled || !attached) return
+		if (activeGestureId != null || surfaceView.isSettlementRunning) return
+		val pages = activePages ?: return
+		if (pages.profile.orientation != ReaderPlayLikeCurlOrientation.Portrait) return
+		if (sentReversePapersFor !== pages) {
+			sentReversePapers.clear()
+			sentReversePapersFor = pages
+		}
+		val reverses = LinkedHashMap<String, Bitmap>()
+		val missing = ArrayList<String>()
+		for (ordinal in listOf(currentOrdinal, currentOrdinal - 1)) {
+			if (ordinal !in 0 until pages.profile.pageCount) continue
+			val image = pages.deck.value(ordinal) ?: run { missing += "$ordinal:no-image"; null } ?: continue
+			val id = readerPlayLikeCurlLogicalPageId(pages.profile, ordinal)
+			if (sentReversePapers[id] === image.bitmap) continue
+			val reverse = ReaderPlayLikeCurlReversePapers.copyFor(image.bitmap)
+				?: run { missing += "$ordinal:no-paper"; null } ?: continue
+			reverses[id] = reverse
+			sentReversePapers[id] = image.bitmap
+		}
+		if (missing.isNotEmpty()) {
+			Logger.i(ReaderPlayLikeCurlFoliateControllerTag, "curl reverse papers missing ${missing.joinToString(",")}")
+		}
+		if (reverses.isEmpty()) return
+		surfaceView.putPageReverses(reverses)
+		Logger.i(
+			ReaderPlayLikeCurlFoliateControllerTag,
+			"curl reverse papers recorded pages=${reverses.keys.size}"
+		)
 	}
 
 	/** The layout changed or living plates went off: no page carries an old recording. */

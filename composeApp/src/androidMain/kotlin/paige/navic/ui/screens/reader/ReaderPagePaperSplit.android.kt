@@ -411,6 +411,7 @@ internal class ReaderSplitPageRasterCodec(
 				return null
 			}
 			ReaderPagePaperRegistry.markSplitDecoded(bitmap)
+			ReaderPagePaperRegistry.attach(bitmap, header.reference)
 			return bitmap
 		}
 	}

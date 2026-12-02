@@ -48,6 +48,11 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "  vTextureCoordinate = aTextureCoordinate;\n"
                     + "}\n";
 
+    /**
+     * Task 8: how much of a leaf's own text shows, mirrored, on its back (paper show-through).
+     */
+    static final String REVERSE_TEXT_GHOST = "0.06";
+
     private static final String FRAGMENT_SHADER =
             "precision mediump float;\n"
                     + "uniform sampler2D uTexture;\n"
@@ -63,6 +68,8 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "uniform vec4 uFillerColor;\n"
                     + "uniform vec4 uReversePaperColor;\n"
                     + "uniform float uReverseMaterialMix;\n"
+                    + "uniform sampler2D uReverseTexture;\n"
+                    + "uniform float uHasReverse;\n"
                     + "uniform float uHingeAngle;\n"
                     + "uniform float uHingeFlex;\n"
                     + "uniform float uHingeShade;\n"
@@ -93,7 +100,13 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "  float hingeSlope = clamp(uHingeAngle + uHingeFlex * (hingeS * hingeS - 0.33333), 0.0, 1.5708);\n"
                     + "  float hingeSin = sin(hingeSlope);\n"
                     + "  frontColor.rgb *= 1.0 - uHingeShade * hingeSin * hingeSin;\n"
-                    + "  gl_FragColor = mix(frontColor, uReversePaperColor, uReverseMaterialMix);\n"
+                    + "  vec4 reverseColor = uReversePaperColor;\n"
+                    + "  if (uHasReverse > 0.5) {\n"
+                    + "    vec2 back = vec2(1.0 - vTextureCoordinate.x, vTextureCoordinate.y);\n"
+                    + "    reverseColor = mix(texture2D(uReverseTexture, back),"
+                    + " texture2D(uTexture, back), " + REVERSE_TEXT_GHOST + ");\n"
+                    + "  }\n"
+                    + "  gl_FragColor = mix(frontColor, reverseColor, uReverseMaterialMix);\n"
                     + "}\n";
 
     private static final String SHADOW_VERTEX_SHADER =
@@ -177,6 +190,11 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
     /** Pages whose living plate recording is kept for turning back to them. */
     static final int MAX_PAGE_PLATES = 8;
     private final Map<String, PlateTexture> pagePlates = new LinkedHashMap<>();
+    /** Pages whose reverse paper (paper and marks without text) is kept for the curl's back. */
+    static final int MAX_PAGE_REVERSES = 6;
+    private final Map<String, PlateTexture> pageReverses = new LinkedHashMap<>();
+    private int reverseTextureUniform = -1;
+    private int hasReverseUniform = -1;
     private int overlayFlowUniform;
     private int overlayFlowColorUniform;
     private int overlayFlowHeadUniform;
@@ -582,6 +600,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         DisposalFailure failure = new DisposalFailure();
         failure.capture(dynamicPageOverlays::clear);
         failure.capture(this::clearPagePlates);
+        failure.capture(this::clearPageReverses);
         glReady = false;
 
         List<GpuTexture> textures =
@@ -687,6 +706,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         glReady = false;
         dynamicPageOverlays.clear();
         pagePlates.clear();
+        pageReverses.clear();
         orphanedTextureIds.clear();
         deckUploadPending = false;
         try {
@@ -701,6 +721,8 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
             hasOverlayUniform = GLES20.glGetUniformLocation(program, "uHasOverlay");
             plateTextureUniform = GLES20.glGetUniformLocation(program, "uPlateTexture");
             hasPlateUniform = GLES20.glGetUniformLocation(program, "uHasPlate");
+            reverseTextureUniform = GLES20.glGetUniformLocation(program, "uReverseTexture");
+            hasReverseUniform = GLES20.glGetUniformLocation(program, "uHasReverse");
             overlayFlowUniform = GLES20.glGetUniformLocation(program, "uOverlayFlow");
             overlayFlowColorUniform =
                     GLES20.glGetUniformLocation(program, "uOverlayFlowColor");
@@ -811,6 +833,9 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
             GLES20.glUniform1i(overlayTextureUniform, 1);
             if (plateTextureUniform >= 0) {
                 GLES20.glUniform1i(plateTextureUniform, 2);
+            }
+            if (reverseTextureUniform >= 0) {
+                GLES20.glUniform1i(reverseTextureUniform, 3);
             }
 
             if (landscapeSpreadModel != null) {
@@ -1603,6 +1628,9 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         if (plateTextureUniform >= 0) {
             GLES20.glUniform1i(plateTextureUniform, 2);
         }
+        if (reverseTextureUniform >= 0) {
+            GLES20.glUniform1i(reverseTextureUniform, 3);
+        }
     }
 
     private void preloadSpreadWindow() {
@@ -1715,6 +1743,15 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                 plateTexture == null ? 0 : plateTexture.textureId);
         if (hasPlateUniform >= 0) {
             GLES20.glUniform1f(hasPlateUniform, plateTexture == null ? 0f : 1f);
+        }
+        // Only a leaf that turns away shows its back; others skip the reverse texture.
+        PlateTexture reverseTexture = reverseMaterialMix > 0f ? reverseTexture(resource) : null;
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3);
+        GLES20.glBindTexture(
+                GLES20.GL_TEXTURE_2D,
+                reverseTexture == null ? 0 : reverseTexture.textureId);
+        if (hasReverseUniform >= 0) {
+            GLES20.glUniform1f(hasReverseUniform, reverseTexture == null ? 0f : 1f);
         }
         applyOverlayFlow(overlayTexture);
         if (resource.isFiller()) {
@@ -1837,6 +1874,65 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
             texture.deleteGl();
         }
         pagePlates.clear();
+    }
+
+    /**
+     * GL thread (Task 8): stores each page's reverse paper, keyed by logical page id: the page's
+     * own paper and marks without its text, sampled mirrored for the back of the turning leaf.
+     * A newer one replaces the older; the least recently stored beyond {@link #MAX_PAGE_REVERSES}
+     * are dropped. Pages without one keep the flat reverse colour. The bitmaps are recycled here.
+     */
+    void putPageReverses(Map<String, Bitmap> reverses) {
+        try {
+            if (disposed || !glReady || !glContextCurrent()) {
+                return;
+            }
+            for (Map.Entry<String, Bitmap> entry : reverses.entrySet()) {
+                Bitmap bitmap = entry.getValue();
+                if (entry.getKey() == null || bitmap == null || bitmap.isRecycled()) {
+                    continue;
+                }
+                PlateTexture texture = new PlateTexture();
+                try {
+                    texture.upload(bitmap);
+                } catch (RuntimeException failure) {
+                    texture.deleteGl();
+                    continue;
+                }
+                PlateTexture previous = pageReverses.remove(entry.getKey());
+                if (previous != null) {
+                    previous.deleteGl();
+                }
+                pageReverses.put(entry.getKey(), texture);
+            }
+            Iterator<PlateTexture> oldest = pageReverses.values().iterator();
+            while (pageReverses.size() > MAX_PAGE_REVERSES && oldest.hasNext()) {
+                oldest.next().deleteGl();
+                oldest.remove();
+            }
+        } finally {
+            for (Bitmap bitmap : reverses.values()) {
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
+            }
+        }
+    }
+
+    /** GL thread: forgets every stored reverse paper (layout replaced, disposal). */
+    void clearPageReverses() {
+        for (PlateTexture texture : pageReverses.values()) {
+            texture.deleteGl();
+        }
+        pageReverses.clear();
+    }
+
+    private PlateTexture reverseTexture(PageImage<Bitmap> page) {
+        if (page == null || page.isFiller() || pageReverses.isEmpty()) {
+            return null;
+        }
+        PlateTexture texture = pageReverses.get(page.getLogicalPageId());
+        return texture != null && texture.textureId != 0 ? texture : null;
     }
 
     private PlateTexture plateTexture(PageImage<Bitmap> page) {

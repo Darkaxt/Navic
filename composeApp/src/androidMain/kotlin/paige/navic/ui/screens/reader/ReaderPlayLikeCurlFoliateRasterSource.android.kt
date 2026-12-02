@@ -449,6 +449,100 @@ private fun readerPlayLikeCurlFlattenLeafOverPaper(
 }
 
 /**
+ * Task 8: the back of a turning leaf is the reverse of the same leaf, its own paper and marks
+ * (the #58 split paper: every paper layer, no text), mirrored by the renderer. Kept at half the
+ * leaf's resolution beside the leaf bitmap; pages without a split paper keep the flat reverse.
+ */
+internal object ReaderPlayLikeCurlReversePapers {
+	private val reverses = java.util.WeakHashMap<Bitmap, Bitmap>()
+
+	private class Pending(
+		val leaf: java.lang.ref.WeakReference<Bitmap>,
+		val sourceWidth: Int,
+		val sourceHeight: Int,
+		val sourceRect: ReaderPageTurnPixelRect,
+		val paperColorArgb: Int
+	)
+
+	// Leaves cut from a source whose paper reference was not known yet, by source bitmap.
+	private val pending = java.util.WeakHashMap<Bitmap, MutableList<Pending>>()
+
+	@Synchronized
+	fun attach(leaf: Bitmap, reverse: Bitmap) {
+		reverses[leaf] = reverse
+	}
+
+	/** Builds the reverse of [leaf] cut from [source], now or once the source's paper is known. */
+	fun prepare(source: Bitmap, leaf: Bitmap, sourceRect: ReaderPageTurnPixelRect, paperColorArgb: Int) {
+		val reference = synchronized(this) {
+			ReaderPagePaperRegistry.referenceFor(source) ?: run {
+				pending.getOrPut(source) { mutableListOf() } += Pending(
+					java.lang.ref.WeakReference(leaf),
+					source.width,
+					source.height,
+					sourceRect,
+					paperColorArgb
+				)
+				null
+			}
+		} ?: return
+		readerPlayLikeCurlReversePaper(reference, source.width, source.height, sourceRect, paperColorArgb)
+			?.let { reverse -> attach(leaf, reverse) }
+	}
+
+	/** [source] just received its paper reference: leaves already cut from it get their reverse. */
+	fun onReferenceAttached(source: Bitmap) {
+		val waiting = synchronized(this) { pending.remove(source) } ?: return
+		val reference = ReaderPagePaperRegistry.referenceFor(source) ?: return
+		for (entry in waiting) {
+			val leaf = entry.leaf.get()?.takeUnless { it.isRecycled } ?: continue
+			readerPlayLikeCurlReversePaper(
+				reference,
+				entry.sourceWidth,
+				entry.sourceHeight,
+				entry.sourceRect,
+				entry.paperColorArgb
+			)?.let { reverse -> attach(leaf, reverse) }
+		}
+	}
+
+	/** A copy the caller owns (the renderer recycles what it is given), or null. */
+	@Synchronized
+	fun copyFor(leaf: Bitmap): Bitmap? =
+		reverses[leaf]?.takeUnless { it.isRecycled }?.let { runCatching { it.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
+}
+
+private const val ReaderPlayLikeCurlReversePaperTag = "ReaderCurlReversePaper"
+
+private fun readerPlayLikeCurlReversePaper(
+	reference: ReaderPagePaperReference,
+	sourceWidth: Int,
+	sourceHeight: Int,
+	sourceRect: ReaderPageTurnPixelRect,
+	paperColorArgb: Int
+): Bitmap? {
+	val paper = ReaderPagePaperStore.current()?.load(reference.paperKey) ?: run {
+		Logger.i(ReaderPlayLikeCurlReversePaperTag, "paper missing key=${reference.paperKey}")
+		return null
+	}
+	if (paper.width != sourceWidth || paper.height != sourceHeight || paper.isRecycled) {
+		Logger.i(
+			ReaderPlayLikeCurlReversePaperTag,
+			"paper size ${paper.width}x${paper.height} != leaf source ${sourceWidth}x$sourceHeight"
+		)
+		return null
+	}
+	return runCatching {
+		val full = readerPlayLikeCurlFlattenLeafOverPaper(paper, sourceRect, paperColorArgb)
+		val width = (full.width / 2).coerceAtLeast(1)
+		val height = (full.height / 2).coerceAtLeast(1)
+		val half = Bitmap.createScaledBitmap(full, width, height, true)
+		if (half !== full) full.recycle()
+		half
+	}.getOrNull()
+}
+
+/**
  * Converts one retained Foliate snapshot into a PlayLikeCurl-owned independent page bitmap.
  * The retained snapshot is always released before this function returns.
  */
@@ -486,6 +580,7 @@ internal fun readerPlayLikeCurlCopyRetainedFoliateLeaf(
 	} else {
 		readerPlayLikeCurlCopyOpaqueLeaf(snapshot.bitmap, sourceRect)
 	}
+	ReaderPlayLikeCurlReversePapers.prepare(snapshot.bitmap, target, sourceRect, paperColorArgb)
 	ReaderPlayLikeCurlRasterImage(
 		bitmap = target,
 		paperColorArgb = paperColorArgb,

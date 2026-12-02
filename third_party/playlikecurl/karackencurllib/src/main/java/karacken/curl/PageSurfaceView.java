@@ -605,6 +605,34 @@ public class PageSurfaceView extends GLSurfaceView {
         requestRender();
     }
 
+    /**
+     * Task 8: stores the reverse paper of pages, keyed by {@link PageImage#getLogicalPageId()}:
+     * the page's own paper and marks without text, shown mirrored on the back of the turning
+     * leaf. Bitmap ownership passes to the renderer.
+     */
+    public void putPageReverses(Map<String, Bitmap> reverses) {
+        requireMainThread();
+        Map<String, Bitmap> owned = new LinkedHashMap<>(reverses);
+        if (disposed) {
+            for (Bitmap bitmap : owned.values()) {
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
+            }
+            return;
+        }
+        queueEvent(() -> renderer.putPageReverses(owned));
+    }
+
+    /** Forgets every stored reverse paper (layout replaced). */
+    public void clearPageReverses() {
+        requireMainThread();
+        if (disposed) {
+            return;
+        }
+        queueEvent(renderer::clearPageReverses);
+    }
+
     /** Forgets every recorded living plate (living plates off, layout replaced). */
     public void clearPagePlates() {
         requireMainThread();
