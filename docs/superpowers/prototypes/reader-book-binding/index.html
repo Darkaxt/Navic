@@ -32,11 +32,16 @@
     background: var(--cloth-image); mix-blend-mode: overlay; }
   /* Turn-ins: the cover material wrapped round the board edge (a lit bevel) and folded in, ending in a
      crease line just inside. */
-  .turnin { pointer-events: none; border-radius: var(--board-radius);
-    box-shadow: inset 0 0 0 calc(var(--fold-bevel) * 1px) rgba(255,255,255,calc(var(--fold) * .22)); }
-  .turnin::after { content: ''; position: absolute; inset: calc(var(--fold-inset-y) * 1px) calc(var(--fold-inset-x) * 1px); border-radius: inherit;
-    border: 1px solid rgba(0,0,0,calc(var(--fold) * .55));
-    box-shadow: 0 0 0 1px rgba(255,255,255,calc(var(--fold) * .14)); }
+  .turnin { pointer-events: none;
+    box-shadow: inset 0 0 0 calc(var(--fold-bevel) * 1px) rgba(255,255,255,calc(var(--fold) * .30)),
+      inset 0 0 calc(var(--fold-bevel) * 4px) rgba(0,0,0,calc(var(--fold) * .45)); }
+  /* The folded-in material is a slightly raised band (lighter), ending in a crease with a shadow. */
+  .turnin::before { content: ''; position: absolute; inset: 0;
+    border-style: solid; border-color: rgba(255,255,255,calc(var(--fold) * .07));
+    border-width: calc(var(--fold-inset-y) * 1px) calc(var(--fold-inset-x) * 1px); }
+  .turnin::after { content: ''; position: absolute; inset: calc(var(--fold-inset-y) * 1px) calc(var(--fold-inset-x) * 1px);
+    border: 1.5px solid rgba(0,0,0,calc(var(--fold) * .6));
+    box-shadow: 0 0 0 1px rgba(255,255,255,calc(var(--fold) * .18)), inset 0 1px 3px rgba(0,0,0,calc(var(--fold) * .35)); }
   /* Spine hinge: the case's centre crease between the boards. */
   .hinge { background: linear-gradient(90deg, transparent, rgba(0,0,0,.45) 40%, rgba(255,255,255,.07) 50%, rgba(0,0,0,.45) 60%, transparent); }
 
@@ -95,7 +100,7 @@
   <label>Edge wear <input type="range" id="boardEdge" min="0" max="60" value="18"><output></output></label>
   <label>Drop shadow <input type="range" id="shadow" min="0" max="100" value="45"><output></output></label>
   <label>Turn-in line <input type="range" id="fold" min="0" max="100" value="60"><output></output></label>
-  <label>Turn-in px <input type="range" id="foldInset" min="1" max="30" value="8"><output></output></label>
+  <label>Turn-in px <input type="range" id="foldInset" min="1" max="60" value="24"><output></output></label>
 
   <h2>Page block</h2>
   <label class="check"><span><input type="checkbox" id="stackOn" checked> Show leaf edges</span></label>
@@ -126,10 +131,10 @@ let shotUrl = ''
 // One binding per Bindery paper material (plan v5 `material`): paper | pulp | sized | polymer.
 const presets = {
   none: { boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0, squaresV: 0 },
-  paper: { boardOn: true, fold: 60, foldInset: 8, material: 'cloth', board: '#5a1f1b', squares: 14, squaresV: 4, radius: 5, cloth: 55, boardEdge: 14, shadow: 40, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 55, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 24 },
-  pulp: { boardOn: true, fold: 0, foldInset: 6, material: 'paper', board: '#c9b48a', squares: 0, squaresV: 0, radius: 2, cloth: 25, boardEdge: 10, shadow: 30, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 45, bulge: 20, hbOn: false, inset: 18 },
-  sized: { boardOn: true, fold: 75, foldInset: 10, material: 'leather', board: '#4a2c17', squares: 18, squaresV: 6, radius: 9, cloth: 70, boardEdge: 30, shadow: 55, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 60, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 28 },
-  polymer: { boardOn: true, fold: 35, foldInset: 6, material: 'plain', board: '#23272c', squares: 8, squaresV: 2, radius: 3, cloth: 0, boardEdge: 4, shadow: 45, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 35, bulge: 15, hbOn: false, inset: 18 },
+  paper: { boardOn: true, fold: 70, foldInset: 24, material: 'cloth', board: '#5a1f1b', squares: 14, squaresV: 4, radius: 5, cloth: 55, boardEdge: 14, shadow: 40, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 55, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 24 },
+  pulp: { boardOn: true, fold: 0, foldInset: 16, material: 'paper', board: '#c9b48a', squares: 0, squaresV: 0, radius: 2, cloth: 25, boardEdge: 10, shadow: 30, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 45, bulge: 20, hbOn: false, inset: 18 },
+  sized: { boardOn: true, fold: 80, foldInset: 28, material: 'leather', board: '#4a2c17', squares: 18, squaresV: 6, radius: 9, cloth: 70, boardEdge: 30, shadow: 55, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 60, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 28 },
+  polymer: { boardOn: true, fold: 45, foldInset: 16, material: 'plain', board: '#23272c', squares: 8, squaresV: 2, radius: 3, cloth: 0, boardEdge: 4, shadow: 45, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 35, bulge: 15, hbOn: false, inset: 18 },
 }
 
 // The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), as a share of the cover width.
@@ -145,10 +150,10 @@ const clothImage = material => ({
 
 // Picking a material sets its own colour, texture, corners and edge wear (adjustable afterwards).
 const materials = {
-  cloth: { board: '#5a1f1b', cloth: 60, radius: 5, boardEdge: 14, fold: 60, foldInset: 8 },
-  leather: { board: '#4a2c17', cloth: 80, radius: 9, boardEdge: 30, fold: 75, foldInset: 10 },
-  paper: { board: '#c9b48a', cloth: 45, radius: 2, boardEdge: 8, fold: 0, foldInset: 6 },
-  plain: { board: '#23272c', cloth: 70, radius: 3, boardEdge: 4, fold: 35, foldInset: 6 },
+  cloth: { board: '#5a1f1b', cloth: 60, radius: 5, boardEdge: 14, fold: 70, foldInset: 24 },
+  leather: { board: '#4a2c17', cloth: 80, radius: 9, boardEdge: 30, fold: 80, foldInset: 28 },
+  paper: { board: '#c9b48a', cloth: 45, radius: 2, boardEdge: 8, fold: 0, foldInset: 16 },
+  plain: { board: '#23272c', cloth: 70, radius: 3, boardEdge: 4, fold: 45, foldInset: 16 },
 }
 
 const val = id => {
@@ -213,9 +218,10 @@ function render() {
   const right = W - 20 - p.pageInsetPx - rightBlock - sq
   const pageH = bottomEdge - bottomBlock - top - sqV
   const spine = Math.max(12, thickness)
-  // The turn-in crease stays within the visible squares on every side.
-  st.setProperty('--fold-inset-x', Math.max(1, Math.min(p.boards.turnInPx, sq * 0.6) * s).toFixed(2))
-  st.setProperty('--fold-inset-y', Math.max(1, Math.min(p.boards.turnInPx, sqV * 0.6) * s).toFixed(2))
+  // The back cover's turn-in crease, measured from the screen edge, stays within the visible cover.
+  const coverX = left - leftBlock - sq, coverY = top - sqV
+  st.setProperty('--fold-inset-x', Math.max(1, Math.min(p.boards.turnInPx, coverX * 0.75) * s).toFixed(2))
+  st.setProperty('--fold-inset-y', Math.max(1, Math.min(p.boards.turnInPx, coverY * 0.75) * s).toFixed(2))
   const mid = W / 2
 
   const nodes = []
@@ -241,9 +247,9 @@ function render() {
     el.append(text, number)
   }
 
+  if (p.boards.turnIn > 0) box('turnin', 0, 0, W, H)
   if (p.boards.show) {
     box('board', left - leftBlock - sq, top - sqV, right + rightBlock + sq - (left - leftBlock - sq), pageH + bottomBlock + sqV * 2)
-    box('turnin', left - leftBlock - sq, top - sqV, right + rightBlock + sq - (left - leftBlock - sq), pageH + bottomBlock + sqV * 2)
     box('hinge', mid - spine / 2, top - sqV, spine, pageH + bottomBlock + sqV * 2)
   }
   if (p.pageBlock.show) {
