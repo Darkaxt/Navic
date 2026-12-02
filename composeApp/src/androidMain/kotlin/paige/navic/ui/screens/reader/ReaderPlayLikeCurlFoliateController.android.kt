@@ -4572,6 +4572,9 @@ internal class ReaderPlayLikeCurlFoliateController(
 						"pages=${pageIndices.joinToString(",")} " +
 						"elapsedMillis=${elapsedMillis(startedAtNanos)}"
 				)
+				val rebuildInteraction = activeDeckRebuildInteractionState(
+					storedRelocation = storedPageRelocationOrdinal == centerOrdinal
+				)
 				activePages?.let { previous ->
 					previous.obsolete = true
 					closeIfUnused(previous)
@@ -4580,14 +4583,9 @@ internal class ReaderPlayLikeCurlFoliateController(
 				preparedPageSets += pages
 				activePages = pages
 				currentOrdinal = centerOrdinal.coerceIn(0, profile.pageCount - 1)
-				val storedRelocation = storedPageRelocationOrdinal == centerOrdinal
 				updateReadiness(
 					textureDeck = ReaderTextureDeckState.Preparing,
-					interaction = if (storedRelocation) {
-						ReaderPageInteractionState.RefillingWorkingSet
-					} else {
-						blockingPreparationState()
-					},
+					interaction = rebuildInteraction,
 					reason = "deck-submitting:$request"
 				)
 					activeDeckPreparationGeneration = null
@@ -5071,7 +5069,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 				ReaderDeckSubmissionRole.Active -> updateReadiness(
 					textureDeck = ReaderTextureDeckState.Preparing,
 					pendingTextureDeck = ReaderTextureDeckState.Empty,
-					interaction = blockingPreparationState(),
+					interaction = activeDeckRebuildInteractionState(),
 					reason = "deck-recovery-preparing-active:${state.generationId}"
 				)
 				ReaderDeckSubmissionRole.Pending -> updateReadiness(
@@ -7347,6 +7345,18 @@ internal class ReaderPlayLikeCurlFoliateController(
 			ReaderPageInteractionState.BackgroundPrefetch
 		} else {
 			ReaderPageInteractionState.Ready
+		}
+
+	/**
+	 * Replacing the active deck while a usable one of the same profile is on screen (a late page
+	 * repair, a refresh after a jump) keeps the page readable. The preparation screen is only for
+	 * when no usable deck exists: a few frames of it over a readable page is a glitch (tablet v1.6.77).
+	 */
+	private fun activeDeckRebuildInteractionState(storedRelocation: Boolean = false): ReaderPageInteractionState =
+		if (storedRelocation || hasUsablePreparedActiveDeck()) {
+			ReaderPageInteractionState.RefillingWorkingSet
+		} else {
+			blockingPreparationState()
 		}
 
 	private fun blockingPreparationState(): ReaderPageInteractionState =

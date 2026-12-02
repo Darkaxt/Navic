@@ -30,6 +30,11 @@ class ReaderPlayLikeCurlFoliateRasterSourceTest {
 		val sepia = 0xFFF3EAD7.toInt()
 		val body = assertNotNull(readerPlayLikeCurlBackCoverColorArgb("#46A07C", sepia))
 		assertEquals(listOf(92, 160, 128), listOf(body ushr 16 and 0xFF, body ushr 8 and 0xFF, body and 0xFF))
+		// A dark grey-green cover (I Am Legend) keeps its dominant colour, not a saturated teal.
+		val dark = assertNotNull(readerPlayLikeCurlBackCoverColorArgb("#2A2E27", paper))
+		val channels = listOf(dark ushr 16 and 0xFF, dark ushr 8 and 0xFF, dark and 0xFF)
+		assertTrue(channels.max() - channels.min() < 20, "grey cover stays grey: $channels")
+		assertTrue(channels.max() < 90, "dark cover stays dark: $channels")
 	}
 
 	@Test

@@ -800,8 +800,8 @@ internal fun readerPlayLikeCurlBackCoverColorArgb(tint: String?, paperColorArgb:
 	val sourceLightness = (maximum + minimum) / 2.0
 	val sourceSaturation =
 		if (delta <= 0.0) 0.0 else delta / (1.0 - kotlin.math.abs(2.0 * sourceLightness - 1.0))
-	val lightness = sourceLightness.coerceIn(0.22, 0.46)
-	val saturation = sourceSaturation.coerceIn(0.38, 0.72)
+	val lightness = sourceLightness.coerceIn(0.14, 0.62)
+	val saturation = sourceSaturation.coerceAtMost(0.72)
 	val q = if (lightness < 0.5) {
 		lightness * (1 + saturation)
 	} else {

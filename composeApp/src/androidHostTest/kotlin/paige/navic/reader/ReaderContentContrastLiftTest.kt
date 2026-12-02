@@ -43,8 +43,8 @@ class ReaderContentContrastLiftTest {
 		// Revision 12/13: pictures print into the paper (Task 7c); 13 once page-turn previews await the print.
 		// Revision 14: the Bindery paper plan (Task 7d) draws liquids, wear and burn into the page.
 		// Revision 15: thin stocks show their reverse side's text through the page (Task 7e).
-		// Revision 16: paper canvases are CPU-backed, so live page captures keep their paper.
-		assertTrue(revision == "16", "CPU-backed paper canvases must retire paperless live captures")
+		// Revision 17: back-cover strips keep the cover's dominant colour (16: CPU-backed paper canvases).
+		assertTrue(revision == "17", "Back-cover strips baked with the old tint clamp must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")

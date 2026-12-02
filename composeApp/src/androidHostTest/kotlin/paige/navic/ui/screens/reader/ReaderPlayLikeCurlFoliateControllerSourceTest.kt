@@ -1552,6 +1552,28 @@ class ReaderPlayLikeCurlFoliateControllerSourceTest {
 	}
 
 	@Test
+	fun rebuildingAUsableActiveDeckNeverBringsBackThePreparationScreen() {
+		val source = controllerFile.readText()
+		val helper = source
+			.substringAfter("private fun activeDeckRebuildInteractionState(")
+			.substringBefore("private fun blockingPreparationState()")
+		assertContains(helper, "storedRelocation || hasUsablePreparedActiveDeck()")
+		assertContains(helper, "ReaderPageInteractionState.RefillingWorkingSet")
+		// A late repair recovering the active deck (tablet v1.6.77: cache screen for a few frames).
+		val recovery = source
+			.substringAfter("is ReaderPageDeckRecoveryState.WaitingForPreparation -> when (state.role) {")
+			.substringBefore("ReaderDeckSubmissionRole.Pending -> updateReadiness(")
+		assertContains(recovery, "interaction = activeDeckRebuildInteractionState()")
+		assertFalse(recovery.contains("blockingPreparationState()"))
+		// A refresh: usability is judged before the previous deck is marked obsolete.
+		val load = source.substringBefore("reason = \"deck-submitting:\$request\"")
+		val loadTail = load.substring(load.lastIndexOf("event = \"deck-load-completed\""))
+		assertTrue(
+			loadTail.indexOf("activeDeckRebuildInteractionState(") in 0 until loadTail.indexOf("previous.obsolete = true")
+		)
+	}
+
+	@Test
 	fun preparedInitialDeckEstablishesFreshLivePresentationAuthority() {
 		val source = controllerFile.readText()
 		val deckPrepared = source

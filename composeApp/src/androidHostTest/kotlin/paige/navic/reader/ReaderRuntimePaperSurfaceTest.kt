@@ -305,8 +305,11 @@ class ReaderRuntimePaperSurfaceTest {
 				.contains("readerDesaturatedColorChannels(geometry.coverTint"),
 			"Orientation-specific back-cover gradients must not independently desaturate the sampled cover hue."
 		)
-		assertContains(helperText, "const minimumLightness = 0.22")
-		assertContains(helperText, "const minimumSaturation = 0.38")
+		assertContains(helperText, "const minimumLightness = 0.14")
+		assertContains(helperText, "const maximumLightness = 0.62")
+		// The board keeps the cover's own saturation: no floor that turns a grey cover teal.
+		assertContains(helperText, "const saturation = Math.min(0.72, sourceSaturation)")
+		assertFalse(helperText.contains("minimumSaturation"))
 		assertContains(helperText, "readerRgba(coverPalette.highlight, 0.72)")
 		assertContains(helperText, "readerRgba(coverPalette.edge, 0.96)")
 		assertContains(helperText, "readerRgba(coverPalette.base, 0.90)")

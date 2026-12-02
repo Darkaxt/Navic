@@ -178,10 +178,12 @@ export const readerReadableCoverTintChannels = value => {
   const sourceSaturation = delta === 0
     ? 0
     : delta / (1 - Math.abs(2 * sourceLightness - 1))
-  const minimumLightness = 0.22
-  const minimumSaturation = 0.38
-  const lightness = Math.min(0.46, Math.max(minimumLightness, sourceLightness))
-  const saturation = Math.min(0.72, Math.max(minimumSaturation, sourceSaturation))
+  // The board takes the cover's dominant colour: its own hue and saturation, lightness kept
+  // just off black and below the paper so the strip still reads as a cover.
+  const minimumLightness = 0.14
+  const maximumLightness = 0.62
+  const lightness = Math.min(maximumLightness, Math.max(minimumLightness, sourceLightness))
+  const saturation = Math.min(0.72, sourceSaturation)
   const q = lightness < 0.5
     ? lightness * (1 + saturation)
     : lightness + saturation - lightness * saturation
