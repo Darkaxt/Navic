@@ -102,6 +102,34 @@ class BinderyReaderOpenPolicyTest {
 		assertEquals("Minotauro \u00b7 EPUB", binderyEditionLabel(spanish))
 	}
 
+	@Test
+	fun editionLabelsArePublisherAndFormatNotTheFileName() {
+		assertEquals("HarperCollins", "HarperCollins e-books - Sold by HarperCollins Publishers".compactPublisherName())
+		assertEquals("Houghton Mifflin Harcourt", "Houghton Mifflin Harcourt".compactPublisherName())
+		assertEquals("Del Rey", "Del Rey, Inc.".compactPublisherName())
+		assertEquals(
+			"Illustrated Edition by Alan Lee",
+			"01 - The Hobbit The Hobbit (illustrated Edition by Alan Lee)".editionNoteLabel()
+		)
+		assertNull("The Hobbit (z-lib.org)".editionNoteLabel())
+		assertNull("The Hobbit".editionNoteLabel())
+		val named = english.copy(title = "01 - The Hobbit The Hobbit (illustrated)", editionName = "HarperCollins")
+		assertEquals("HarperCollins · EPUB", binderyEditionLabel(named))
+		assertEquals("EPUB", binderyEditionLabel(named.copy(editionName = "EPUB")))
+	}
+
+	@Test
+	fun repeatedEditionLabelsAreToldApart() {
+		val a = english.copy(id = "a", editionName = "HarperCollins", pageCount = 310)
+		val b = english.copy(id = "b", editionName = "HarperCollins", pageCount = 366)
+		val c = english.copy(id = "c", editionName = "HarperCollins", pageCount = 366)
+		val d = english.copy(id = "d", editionName = "Mariner")
+		assertEquals(
+			listOf("HarperCollins · EPUB · 310 p", "HarperCollins · EPUB #1", "HarperCollins · EPUB #2", "Mariner · EPUB"),
+			binderyEditionLabels(listOf(a, b, c, d))
+		)
+	}
+
 	private fun edition(id: String, title: String, language: String) =
 		BinderyBookVersionRow(id = id, kind = BinderyBookVersionKind.Ebook, title = title, subtitle = null, language = language)
 

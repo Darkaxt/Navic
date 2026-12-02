@@ -130,6 +130,9 @@ fun BinderyHubScreen() {
 	var continueReadingSheetTargetAspectRatio by remember {
 		mutableStateOf<Double?>(null)
 	}
+	var bookActionsTarget by remember {
+		mutableStateOf<BinderyBookActionsTarget?>(null)
+	}
 	BackToTopScrollHandler(viewModel.gridState)
 
 	LaunchedEffect(
@@ -262,7 +265,8 @@ fun BinderyHubScreen() {
 											platformContext.clickSound()
 											continueReadingSheetTargetAspectRatio = readerLaunchTargetAspectRatio
 											continueReadingSheetItem = item
-										}
+										},
+										onLongPress = { target -> bookActionsTarget = target }
 									)
 									binderyHubDiscoveryRows(
 										state = data,
@@ -306,7 +310,8 @@ fun BinderyHubScreen() {
 											platformContext.clickSound()
 											continueReadingSheetTargetAspectRatio = readerLaunchTargetAspectRatio
 											continueReadingSheetItem = item
-										}
+										},
+										onLongPress = { target -> bookActionsTarget = target }
 									)
 									binderyHubDiscoveryRows(
 										state = data,
@@ -346,7 +351,8 @@ fun BinderyHubScreen() {
 										platformContext.clickSound()
 										continueReadingSheetTargetAspectRatio = readerLaunchTargetAspectRatio
 										continueReadingSheetItem = item
-									}
+									},
+									onLongPress = { target -> bookActionsTarget = target }
 								)
 								binderyHubDiscoveryRows(
 									state = state.data,
@@ -393,6 +399,17 @@ fun BinderyHubScreen() {
 		onClearError = { viewModel.clearError() }
 	)
 
+	bookActionsTarget?.let { target ->
+		BinderyBookActionsSheet(
+			target = target,
+			onDismissRequest = { bookActionsTarget = null },
+			onRemoveFromHistory = {
+				bookActionsTarget = null
+				viewModel.removeFromHistory(target.bookId)
+			}
+		)
+	}
+
 	continueReadingSheetItem?.let { item ->
 		BinderyReaderOpenSheet(
 			bookId = item.bookId,
@@ -422,21 +439,24 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyContinueR
 	imageRequestHeaders: Map<String, String>,
 	bookGridColumns: Int,
 	onOpenListening: (BinderyContinueListeningItem) -> Unit,
-	onOpenReading: (BinderyContinueReadingItem) -> Unit
+	onOpenReading: (BinderyContinueReadingItem) -> Unit,
+	onLongPress: (BinderyBookActionsTarget) -> Unit
 ) {
 	binderyContinueListeningRow(
 		items = continueListening,
 		baseUrl = baseUrl,
 		imageRequestHeaders = imageRequestHeaders,
 		bookGridColumns = bookGridColumns,
-		onOpen = onOpenListening
+		onOpen = onOpenListening,
+		onLongPress = onLongPress
 	)
 	binderyContinueReadingRow(
 		items = continueReading,
 		baseUrl = baseUrl,
 		imageRequestHeaders = imageRequestHeaders,
 		bookGridColumns = bookGridColumns,
-		onOpen = onOpenReading
+		onOpen = onOpenReading,
+		onLongPress = onLongPress
 	)
 }
 
@@ -445,7 +465,8 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyContinueL
 	baseUrl: String,
 	imageRequestHeaders: Map<String, String>,
 	bookGridColumns: Int,
-	onOpen: (BinderyContinueListeningItem) -> Unit
+	onOpen: (BinderyContinueListeningItem) -> Unit,
+	onLongPress: (BinderyBookActionsTarget) -> Unit
 ) {
 	if (items.isEmpty()) return
 	horizontalSectionWithAvailableWidth(
@@ -465,6 +486,17 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyContinueL
 		ArtGridItem(
 			modifier = Modifier.animateItem().width(cardWidth),
 			onClick = { onOpen(item) },
+			onLongClick = {
+				onLongPress(
+					BinderyBookActionsTarget(
+						key = item.key,
+						bookId = item.bookId,
+						title = item.title,
+						imageUrl = item.imageHref?.let { binderyEndpoint(baseUrl, it) },
+						row = null
+					)
+				)
+			},
 			coverArtId = null,
 			imageUrl = item.imageHref?.let { binderyEndpoint(baseUrl, it) },
 			imageRequestHeaders = imageRequestHeaders,
@@ -490,7 +522,8 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyContinueR
 	baseUrl: String,
 	imageRequestHeaders: Map<String, String>,
 	bookGridColumns: Int,
-	onOpen: (BinderyContinueReadingItem) -> Unit
+	onOpen: (BinderyContinueReadingItem) -> Unit,
+	onLongPress: (BinderyBookActionsTarget) -> Unit
 ) {
 	if (items.isEmpty()) return
 	horizontalSectionWithAvailableWidth(
@@ -507,6 +540,17 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyContinueR
 		ArtGridItem(
 			modifier = Modifier.animateItem().width(cardWidth),
 			onClick = { onOpen(item) },
+			onLongClick = {
+				onLongPress(
+					BinderyBookActionsTarget(
+						key = item.key,
+						bookId = item.bookId,
+						title = item.title,
+						imageUrl = item.imageHref?.let { binderyEndpoint(baseUrl, it) },
+						row = item.row
+					)
+				)
+			},
 			coverArtId = null,
 			imageUrl = item.imageHref?.let { binderyEndpoint(baseUrl, it) },
 			imageRequestHeaders = imageRequestHeaders,

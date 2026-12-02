@@ -193,11 +193,32 @@ fun binderyLanguageFilterToggled(filter: String, language: String): String {
 		.ifEmpty { "all" }
 }
 
-/** "Minotauro Ediciones · EPUB": tells editions of one language apart in the open sheet. */
+/**
+ * "Minotauro · EPUB": publisher (or the file's edition note) and format, never the whole file name.
+ * Rows built without an [BinderyBookVersionRow.editionName] fall back to their title.
+ */
 fun binderyEditionLabel(row: BinderyBookVersionRow): String {
 	val format = row.format.name.uppercase()
-	val title = row.title.trim()
-	return if (title.isEmpty() || title.equals(format, ignoreCase = true)) format else "$title · $format"
+	val name = (row.editionName ?: row.title).trim()
+	return if (name.isEmpty() || name.equals(format, ignoreCase = true)) format else "$name · $format"
+}
+
+/** [binderyEditionLabel] for each row; labels that would repeat add the page count, else a number. */
+fun binderyEditionLabels(rows: List<BinderyBookVersionRow>): List<String> {
+	val labels = rows.map(::binderyEditionLabel)
+	val counts = labels.groupingBy { it }.eachCount()
+	val seen = mutableMapOf<String, Int>()
+	return rows.mapIndexed { index, row ->
+		val label = labels[index]
+		if ((counts[label] ?: 0) < 2) return@mapIndexed label
+		val pagesShared = rows.indices.any { other ->
+			other != index && labels[other] == label && rows[other].pageCount == row.pageCount
+		}
+		if (row.pageCount != null && !pagesShared) return@mapIndexed "$label · ${row.pageCount} p"
+		val ordinal = (seen[label] ?: 0) + 1
+		seen[label] = ordinal
+		"$label #$ordinal"
+	}
 }
 
 /** Editions in [language], the most recently read first, then EPUBs. */

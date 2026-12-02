@@ -554,3 +554,12 @@ private fun Map<String, String>.firstNonBlankValue(vararg keys: String): String?
 			entryKey.equals(key, ignoreCase = true) && value.isNotBlank()
 		}?.value
 	}
+
+/** The audiobook progress store without any entry of [bookId] (the book removed from the listening history). */
+fun binderyAudiobookProgressJsonWithoutBook(json: String, bookId: String): String =
+	BinderyAudiobookProgressJson.encodeToString(
+		BinderyAudiobookPlaybackProgressStore(
+			entries = decodeBinderyAudiobookProgressStore(json).entries
+				.filterNot { entry -> entry.bookId.trim() == bookId.trim() }
+		)
+	)

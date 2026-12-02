@@ -11,6 +11,8 @@ import paige.navic.domain.repositories.BinderyReadingProgress
 import paige.navic.domain.repositories.BinderyReadingProgressKind
 import paige.navic.domain.repositories.BinderyResourceCatalog
 import paige.navic.reader.canonicalReaderResourceHref
+import paige.navic.reader.decodeReaderReadingProgress
+import paige.navic.reader.encodeReaderReadingProgress
 import paige.navic.reader.WhispersyncAudioSeekTarget
 import paige.navic.ui.navigation.Screen
 import kotlin.math.roundToInt
@@ -224,7 +226,7 @@ fun binderyContinueReadingItems(
 				resourceHref = resourceHref,
 				title = manifest.title,
 				subtitle = listOfNotNull(
-					row.title.trim().takeIf { it.isNotEmpty() && it != manifest.title },
+					(row.editionName ?: row.title).trim().takeIf { it.isNotEmpty() && it != manifest.title },
 					progress.progressPercentLabel()
 				).joinToString(separator = " / ").takeIf { it.isNotBlank() },
 				// The edition being read shows its own cover; the book's cover when it has none.
@@ -490,3 +492,18 @@ private fun shortDurationLabel(durationMs: Long): String {
 		if (hours == 0L && minutes == 0L) append("${seconds}s")
 	}
 }
+
+/** The Whispersync companion store without any entry of [bookId] (the book removed from the history). */
+fun binderyWhispersyncCompanionProgressJsonWithoutBook(json: String, bookId: String): String =
+	BinderyWhispersyncCompanionProgressJson.encodeToString(
+		BinderyWhispersyncCompanionProgressStore(
+			entries = decodeBinderyWhispersyncCompanionProgressStore(json).entries
+				.filterNot { entry -> entry.bookId.trim() == bookId.trim() }
+		)
+	)
+
+/** The reader's progress list without any entry of [bookId]. */
+fun binderyReadingProgressJsonWithoutBook(json: String, bookId: String): String =
+	encodeReaderReadingProgress(
+		decodeReaderReadingProgress(json).filterNot { progress -> progress.bookId.trim() == bookId.trim() }
+	)

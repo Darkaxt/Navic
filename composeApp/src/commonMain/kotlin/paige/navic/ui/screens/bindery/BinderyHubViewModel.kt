@@ -247,6 +247,27 @@ class BinderyHubViewModel(
 		)
 	}
 
+	/** Forgets every reading and listening position of [bookId] on this device and drops it from the shelves. */
+	fun removeFromHistory(bookId: String) {
+		preferenceManager.readerReadingProgressJson =
+			binderyReadingProgressJsonWithoutBook(preferenceManager.readerReadingProgressJson, bookId)
+		preferenceManager.binderyAudiobookProgressJson =
+			binderyAudiobookProgressJsonWithoutBook(preferenceManager.binderyAudiobookProgressJson, bookId)
+		preferenceManager.binderyWhispersyncCompanionProgressJson =
+			binderyWhispersyncCompanionProgressJsonWithoutBook(preferenceManager.binderyWhispersyncCompanionProgressJson, bookId)
+		val shown = _hubState.value
+		val data = shown.data ?: return
+		val trimmed = data.copy(
+			continueListening = data.continueListening.filterNot { item -> item.bookId.trim() == bookId.trim() },
+			continueReading = data.continueReading.filterNot { item -> item.bookId.trim() == bookId.trim() }
+		)
+		_hubState.value = when (shown) {
+			is UiState.Success -> UiState.Success(trimmed)
+			is UiState.Loading -> UiState.Loading(trimmed)
+			is UiState.Error -> UiState.Error(shown.error, trimmed)
+		}
+	}
+
 	fun clearError() {
 		_hubState.value = _hubState.value.data?.let { UiState.Success(it) }
 			?: UiState.Loading()

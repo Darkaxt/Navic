@@ -100,4 +100,66 @@ class BinderyIllustrationsTest {
 		assertTrue(path.startsWith("/opds/formats/ebook?illustrations=ready&"), path)
 		assertTrue("languages=" in path, path)
 	}
+
+	private fun num(value: Double) = BinderyPropertyValue.NumberValue(value, value.toString())
+
+	private fun progressManifest(state: String, stage: String?, progress: Double?, plates: Int?, living: Int?) =
+		BinderyManifest(
+			id = "42",
+			title = "Book",
+			propertyValues = BinderyPropertyBag(
+				mapOf(
+					"illustrations" to BinderyPropertyValue.ObjectValue(
+						buildMap {
+							plates?.let { put("plates", num(it.toDouble())) }
+							living?.let { put("living", num(it.toDouble())) }
+							put(
+								"request",
+								BinderyPropertyValue.ObjectValue(
+									buildMap {
+										put("state", BinderyPropertyValue.StringValue(state))
+										stage?.let { put("stage", BinderyPropertyValue.StringValue(it)) }
+										progress?.let { put("progress", num(it)) }
+									}
+								)
+							)
+						}
+					)
+				)
+			)
+		)
+
+	@Test
+	fun platesStageShowsItsPercentOnTheIllustrationsLine() {
+		val info = progressManifest("in_progress", "plates", 0.4, plates = null, living = null).illustrationsInfo("42")
+		assertEquals(BinderyArtworkStatus(BinderyArtworkState.Generating, progress = 0.4), info.platesStatus())
+		assertEquals(BinderyArtworkStatus(BinderyArtworkState.Requested), info.clipsStatus())
+	}
+
+	@Test
+	fun clipStageShowsItsPercentOnTheClipsLine() {
+		val info = progressManifest("in_progress", "clips", 0.25, plates = 24, living = 6).illustrationsInfo("42")
+		assertEquals(BinderyArtworkStatus(BinderyArtworkState.Generated, total = 24), info.platesStatus())
+		assertEquals(BinderyArtworkStatus(BinderyArtworkState.Generating, progress = 0.25), info.clipsStatus())
+	}
+
+	@Test
+	fun readyEditionCountsItsClips() {
+		val info = manifest(status = "ready", state = "done").illustrationsInfo("42")
+			.copy(plates = 24, livingPlates = 20)
+		assertEquals(BinderyArtworkStatus(BinderyArtworkState.Generated, total = 24), info.platesStatus())
+		assertEquals(BinderyArtworkStatus(BinderyArtworkState.Partial, done = 20, total = 24), info.clipsStatus())
+		assertEquals(BinderyArtworkState.None, BinderyIllustrationsInfo().clipsStatus().state)
+		assertEquals(BinderyArtworkState.None, BinderyIllustrationsInfo().platesStatus().state)
+	}
+
+	@Test
+	fun coverStateFollowsTheSidecarThenTheRequest() {
+		assertEquals(BinderyArtworkState.Generated, binderyCoverStatus("ready", "requested").state)
+		assertEquals(BinderyArtworkState.Generating, binderyCoverStatus("running", null).state)
+		assertEquals(BinderyArtworkState.Requested, binderyCoverStatus("pending", null).state)
+		assertEquals(BinderyArtworkState.Requested, binderyCoverStatus(null, "requested").state)
+		assertEquals(BinderyArtworkState.Failed, binderyCoverStatus("failed", null).state)
+		assertEquals(BinderyArtworkState.None, binderyCoverStatus(null, null).state)
+	}
 }

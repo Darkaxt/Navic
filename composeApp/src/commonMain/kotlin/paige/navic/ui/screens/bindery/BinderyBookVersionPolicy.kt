@@ -96,7 +96,13 @@ data class BinderyBookVersionRow(
 	/** This file's own cover (content-versioned); null when it has none worth showing. */
 	val coverHref: String? = null,
 	/** This file's page count (Bindery's text estimate), for the 3D book's thickness. */
-	val pageCount: Int? = null
+	val pageCount: Int? = null,
+	/** Short edition name for choosers: the publisher, else the file's "(… Edition)" note, else the format. */
+	val editionName: String? = null,
+	/** Bindery's landscape cover (CoverX) state for this file: its `expandedCover.status`. */
+	val coverxStatus: String? = null,
+	/** This file's cover request state (`coverRequest.state`), when Bindery reports one. */
+	val coverRequestState: String? = null
 )
 
 data class BinderyFullscreenCoverVariant(
@@ -663,9 +669,40 @@ private fun BinderyBookResource.toEbookVersionRow(
 		fullscreenCoverHref = propertyValues.expandedCoverObjectHref(),
 		language = properties.firstNonBlankValue("language")?.normalizedBinderyAvailabilityLanguage(),
 		coverHref = properties.firstNonBlankValue("coverHref", "coverUrl"),
-		pageCount = properties.firstNonBlankValue("numberOfPages")?.toDoubleOrNull()?.takeIf { it >= 1.0 }?.toInt()
+		pageCount = properties.firstNonBlankValue("numberOfPages")?.toDoubleOrNull()?.takeIf { it >= 1.0 }?.toInt(),
+		editionName = versionPublisherLabel()?.compactPublisherName()
+			?: displayName().fileNameStem()?.editionNoteLabel()
+			?: displayFormat()
+			?: "Ebook",
+		coverxStatus = propertyValues.objectBag("expandedCover")?.string("status")?.trim()?.lowercase()
+			?.takeIf { it.isNotEmpty() }
+			?: propertyValues.expandedCoverObjectHref()?.let { "ready" },
+		coverRequestState = propertyValues.objectBag("coverRequest")?.string("state")?.trim()?.lowercase()
+			?.takeIf { it.isNotEmpty() }
 	)
 }
+
+/**
+ * "HarperCollins e-books - Sold by HarperCollins Publishers" -> "HarperCollins": the name before any
+ * " - " tail, without a trailing "e-books" or company suffix.
+ */
+internal fun String.compactPublisherName(): String? =
+	split(" - ", " – ", " — ", " | ").first()
+		.replace(Regex("""(?i)[\s,]+(inc\.?|llc|ltd\.?|limited)$"""), "")
+		.replace(Regex("""(?i)\s+e-?books?$"""), "")
+		.trim()
+		.takeIf { it.isNotEmpty() }
+
+/** "The Hobbit (illustrated Edition by Alan Lee)" -> "Illustrated Edition by Alan Lee"; null without a trailing note. */
+internal fun String.editionNoteLabel(): String? =
+	Regex("""[(\[]([^()\[\]]{3,60})[)\]]\s*$""").find(trim())
+		?.groupValues?.get(1)?.trim()
+		?.takeUnless { note -> EditionNoteNoise.containsMatchIn(note) }
+		?.replaceFirstChar { it.uppercaseChar() }
+		?.takeIf { it.isNotEmpty() }
+
+// Download-site tags and bare format words say nothing about the edition.
+private val EditionNoteNoise = Regex("""(?i)z-?lib|libgen|anna's|\.(org|com|net)|^(epub|pdf|mobi|azw3|kepub|retail|ebook)$""")
 
 private fun BinderyBookResource.toReadaloudVersionRow(
 	findingByBookFileId: Map<String, BinderyCatalogCard.Finding>

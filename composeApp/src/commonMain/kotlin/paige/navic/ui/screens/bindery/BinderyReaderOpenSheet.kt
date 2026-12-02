@@ -27,13 +27,11 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,17 +45,6 @@ import navic.composeapp.generated.resources.action_reader_cache_this_chapter
 import navic.composeapp.generated.resources.action_reader_cache_whole_book
 import navic.composeapp.generated.resources.action_reader_open_read
 import navic.composeapp.generated.resources.action_reader_open_read_and_listen
-import navic.composeapp.generated.resources.action_illustrations_request
-import navic.composeapp.generated.resources.action_illustrations_withdraw
-import navic.composeapp.generated.resources.info_illustrations_declined
-import navic.composeapp.generated.resources.info_illustrations_failed
-import navic.composeapp.generated.resources.info_illustrations_in_progress
-import navic.composeapp.generated.resources.info_illustrations_none
-import navic.composeapp.generated.resources.info_illustrations_partial
-import navic.composeapp.generated.resources.info_illustrations_ready
-import navic.composeapp.generated.resources.info_illustrations_request_failed
-import navic.composeapp.generated.resources.info_illustrations_requested
-import navic.composeapp.generated.resources.label_reader_open_illustrations
 import navic.composeapp.generated.resources.ic_whispersync
 import navic.composeapp.generated.resources.info_reader_cache_coverage
 import navic.composeapp.generated.resources.info_reader_cache_coverage_none
@@ -77,13 +64,9 @@ import navic.composeapp.generated.resources.option_reader_open_audiobook
 import navic.composeapp.generated.resources.option_reader_open_ebook
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
 import paige.navic.domain.manager.PreferenceManager
-import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Book
 import paige.navic.reader.ReaderEngineCapability
@@ -96,6 +79,7 @@ import paige.navic.ui.components.common.CoverArt
 import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screens.reader.ReaderPageCacheCoverage
 import paige.navic.ui.screens.reader.rememberReaderPageCacheCoverage
+import paige.navic.util.core.Logger
 import kotlin.math.roundToInt
 
 /**
@@ -172,38 +156,8 @@ internal fun BinderyReaderOpenSheet(
 	val coverage = rememberReaderPageCacheCoverage(
 		listOfNotNull(ebookDestination) + matchDestinations.map { (_, target) -> target }
 	)
-	// #84: the book's illustrated edition and its request, straight from Bindery's manifest.
-	val binderyRepository = koinInject<BinderyRepository>()
-	val illustrationsScope = rememberCoroutineScope()
-	val binderyBookId = remember(bookId) { binderyBookRouteId(bookId) }
-	var illustrations by remember(bookId) { mutableStateOf<BinderyIllustrationsInfo?>(null) }
-	var illustrationsBusy by remember(bookId) { mutableStateOf(false) }
-	var illustrationsFailed by remember(bookId) { mutableStateOf(false) }
-	suspend fun loadIllustrations(cachedFirst: Boolean) {
-		if (cachedFirst) {
-			withContext(Dispatchers.IO) { binderyRepository.getCachedManifest(binderyBookId).getOrNull() }
-				?.let { manifest -> illustrations = manifest.illustrationsInfo(binderyBookId) }
-		}
-		withContext(Dispatchers.IO) { binderyRepository.getManifest(binderyBookId, forceRefresh = true).getOrNull() }
-			?.let { manifest -> illustrations = manifest.illustrationsInfo(binderyBookId) }
-	}
-	LaunchedEffect(binderyBookId) { loadIllustrations(cachedFirst = true) }
-
-	fun changeIllustrationsRequest(path: String, withdraw: Boolean) {
-		if (illustrationsBusy) return
-		illustrationsBusy = true
-		illustrationsFailed = false
-		illustrationsScope.launch {
-			val result = withContext(Dispatchers.IO) {
-				if (withdraw) binderyRepository.withdrawAction(path) else binderyRepository.performAction(path)
-			}
-			illustrationsFailed = result.isFailure
-			loadIllustrations(cachedFirst = false)
-			illustrationsBusy = false
-		}
-	}
-
 	fun open(target: Screen.Reader) {
+		Logger.i(BinderyReaderOpenSheetTag, "Read pressed bookId=$bookId row=${row.id} audiobook=$audiobook")
 		preferenceManager.binderyBookLanguageChoicesJson = binderyBookLanguageChoicesJsonWithUpdate(
 			json = preferenceManager.binderyBookLanguageChoicesJson,
 			bookId = bookId,
@@ -275,7 +229,7 @@ internal fun BinderyReaderOpenSheet(
 				if (languageEditions.size > 1) {
 					BinderyReaderOpenLine(stringResource(Res.string.label_reader_open_edition)) {
 						BinderyReaderOpenChips(
-							labels = languageEditions.map(::binderyEditionLabel),
+							labels = binderyEditionLabels(languageEditions),
 							selectedIndex = languageEditions.indexOfFirst { edition -> edition.id == row.id },
 							onSelect = { index ->
 								row = languageEditions[index]
@@ -333,20 +287,12 @@ internal fun BinderyReaderOpenSheet(
 					}
 				}
 				}
-				illustrations?.takeUnless { info -> info.isEmpty }?.let { info ->
-					BinderyReaderOpenLine(stringResource(Res.string.label_reader_open_illustrations)) {
-						BinderyReaderOpenIllustrations(
-							info = info,
-							busy = illustrationsBusy,
-							failed = illustrationsFailed,
-							onRequest = { path -> changeIllustrationsRequest(path, withdraw = false) },
-							onWithdraw = { path -> changeIllustrationsRequest(path, withdraw = true) }
-						)
-					}
-				}
 			}
 			Button(
-				onClick = { destination?.let(::open) },
+				onClick = {
+					Logger.i(BinderyReaderOpenSheetTag, "Read button clicked bookId=$bookId hasDestination=${destination != null}")
+					destination?.let(::open)
+				},
 				enabled = destination != null,
 				modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
 				contentPadding = ButtonDefaults.ButtonWithIconContentPadding
@@ -408,7 +354,7 @@ private fun BinderyReaderOpenHeader(
 			)
 			Text(
 				text = listOfNotNull(
-					row.title.trim().takeIf { it.isNotEmpty() },
+					binderyEditionLabel(row),
 					row.language?.let(::binderyLanguageFlagLabel)
 				).joinToString(" · "),
 				style = MaterialTheme.typography.bodyMedium,
@@ -493,62 +439,6 @@ private fun BinderyReaderOpenChips(
 	}
 }
 
-/** "Ready", "Not illustrated · Requested", with Request or Withdraw when Bindery allows it. */
-@Composable
-private fun BinderyReaderOpenIllustrations(
-	info: BinderyIllustrationsInfo,
-	busy: Boolean,
-	failed: Boolean,
-	onRequest: (String) -> Unit,
-	onWithdraw: (String) -> Unit
-) {
-	val status = stringResource(
-		when (info.status) {
-			BinderyIllustrationsStatus.Ready -> Res.string.info_illustrations_ready
-			BinderyIllustrationsStatus.Partial -> Res.string.info_illustrations_partial
-			BinderyIllustrationsStatus.Failed -> Res.string.info_illustrations_failed
-			null -> Res.string.info_illustrations_none
-		}
-	)
-	// Done and cancelled requests are history; the status already says what came of them.
-	val request = when (info.requestState) {
-		BinderyIllustrationsRequestState.Requested -> stringResource(Res.string.info_illustrations_requested)
-		BinderyIllustrationsRequestState.InProgress -> stringResource(Res.string.info_illustrations_in_progress)
-		BinderyIllustrationsRequestState.Declined -> stringResource(Res.string.info_illustrations_declined)
-		else -> null
-	}
-	Column {
-		Row(verticalAlignment = Alignment.CenterVertically) {
-			Text(
-				text = listOfNotNull(status, request).joinToString(" · "),
-				style = MaterialTheme.typography.bodyMedium,
-				color = if (info.status == BinderyIllustrationsStatus.Ready) {
-					MaterialTheme.colorScheme.tertiary
-				} else {
-					MaterialTheme.colorScheme.onSurfaceVariant
-				},
-				modifier = Modifier.weight(1f, fill = false)
-			)
-			info.withdrawPath?.let { path ->
-				TextButton(onClick = { onWithdraw(path) }, enabled = !busy) {
-					Text(stringResource(Res.string.action_illustrations_withdraw))
-				}
-			} ?: info.requestPath?.let { path ->
-				TextButton(onClick = { onRequest(path) }, enabled = !busy) {
-					Text(stringResource(Res.string.action_illustrations_request))
-				}
-			}
-		}
-		if (failed) {
-			Text(
-				text = stringResource(Res.string.info_illustrations_request_failed),
-				style = MaterialTheme.typography.bodySmall,
-				color = MaterialTheme.colorScheme.error
-			)
-		}
-	}
-}
-
 @Composable
 private fun BinderyReaderOpenCoverageLabel(coverage: ReaderPageCacheCoverage?) {
 	// The raster cache itself is the authority: the "prepared" preference outlives evicted pages.
@@ -566,5 +456,7 @@ private fun BinderyReaderOpenCoverageLabel(coverage: ReaderPageCacheCoverage?) {
 		color = if (fullyPrepared) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
 	)
 }
+
+private const val BinderyReaderOpenSheetTag = "BinderyReaderOpenSheet"
 
 private fun binderyPercentLabel(fraction: Double): String = "${(fraction * 100.0).roundToInt()}%"

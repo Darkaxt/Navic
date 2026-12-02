@@ -23,7 +23,13 @@ data class BinderyIllustrationsInfo(
 	val status: BinderyIllustrationsStatus? = null,
 	val requestState: BinderyIllustrationsRequestState? = null,
 	val requestPath: String? = null,
-	val withdrawPath: String? = null
+	val withdrawPath: String? = null,
+	/** Plates in the illustrated edition and how many of them have a living clip. */
+	val plates: Int? = null,
+	val livingPlates: Int? = null,
+	/** The active request's progress, 0..1, and which stage it is in ("plates" or "clips"). */
+	val requestProgress: Double? = null,
+	val requestStage: String? = null
 ) {
 	val isEmpty: Boolean
 		get() = status == null && requestState == null && requestPath == null
@@ -37,7 +43,8 @@ fun BinderyManifest.illustrationsInfo(bookId: String): BinderyIllustrationsInfo 
 		"failed" -> BinderyIllustrationsStatus.Failed
 		else -> null
 	}
-	val requestState = when (illustrations?.objectBag("request")?.string("state")?.trim()?.lowercase()) {
+	val request = illustrations?.objectBag("request")
+	val requestState = when (request?.string("state")?.trim()?.lowercase()) {
 		"requested" -> BinderyIllustrationsRequestState.Requested
 		"in_progress" -> BinderyIllustrationsRequestState.InProgress
 		"done" -> BinderyIllustrationsRequestState.Done
@@ -53,7 +60,16 @@ fun BinderyManifest.illustrationsInfo(bookId: String): BinderyIllustrationsInfo 
 	val withdrawPath = bookId.trim()
 		.takeIf { it.isNotEmpty() && requestState == BinderyIllustrationsRequestState.Requested }
 		?.let { id -> "/opds/books/${encodeUrlPathSegment(id)}/illustrations/request" }
-	return BinderyIllustrationsInfo(status, requestState, requestPath, withdrawPath)
+	return BinderyIllustrationsInfo(
+		status = status,
+		requestState = requestState,
+		requestPath = requestPath,
+		withdrawPath = withdrawPath,
+		plates = illustrations?.number("plates")?.toInt()?.takeIf { it >= 0 },
+		livingPlates = illustrations?.number("living")?.toInt()?.takeIf { it >= 0 },
+		requestProgress = request?.number("progress")?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0),
+		requestStage = request?.string("stage")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+	)
 }
 
 /** The illustrated-books feed path with the reader's language filter applied. */
@@ -80,3 +96,67 @@ fun BinderyHubState.illustratedBooks(): List<BinderyCatalogCard.Book> =
 		?.let { catalog -> binderyCatalogCards(catalog, BinderyCatalogTab.Books) }
 		.orEmpty()
 		.filterIsInstance<BinderyCatalogCard.Book>()
+
+/** What became of one piece of a book's generated artwork. */
+enum class BinderyArtworkState { Generated, Partial, Generating, Requested, Declined, Failed, None }
+
+/** One status line of the book's actions sheet: its state and, while generating, the progress 0..1. */
+data class BinderyArtworkStatus(
+	val state: BinderyArtworkState,
+	val progress: Double? = null,
+	/** "20 of 24" style counts, when known. */
+	val done: Int? = null,
+	val total: Int? = null
+)
+
+/** The landscape cover (CoverX) of one ebook file: Bindery's sidecar status, then its cover request. */
+fun binderyCoverStatus(coverxStatus: String?, coverRequestState: String?): BinderyArtworkStatus =
+	BinderyArtworkStatus(
+		when {
+			coverxStatus == "ready" -> BinderyArtworkState.Generated
+			coverxStatus == "running" || coverRequestState == "in_progress" -> BinderyArtworkState.Generating
+			coverxStatus == "pending" || coverRequestState == "requested" -> BinderyArtworkState.Requested
+			coverRequestState == "declined" -> BinderyArtworkState.Declined
+			coverxStatus == "failed" -> BinderyArtworkState.Failed
+			else -> BinderyArtworkState.None
+		}
+	)
+
+private fun BinderyIllustrationsInfo.activeState(): BinderyArtworkState? = when (requestState) {
+	BinderyIllustrationsRequestState.InProgress -> BinderyArtworkState.Generating
+	BinderyIllustrationsRequestState.Requested -> BinderyArtworkState.Requested
+	else -> null
+}
+
+/** The illustrated edition: an active request wins over an older partial or failed edition. */
+fun BinderyIllustrationsInfo.platesStatus(): BinderyArtworkStatus {
+	val active = activeState()
+	val inPlateStage = requestStage == null || requestStage == "plates"
+	return when {
+		status == BinderyIllustrationsStatus.Ready -> BinderyArtworkStatus(BinderyArtworkState.Generated, total = plates)
+		active == BinderyArtworkState.Generating && !inPlateStage ->
+			BinderyArtworkStatus(BinderyArtworkState.Generated, total = plates)
+		active != null -> BinderyArtworkStatus(active, progress = requestProgress.takeIf { inPlateStage })
+		requestState == BinderyIllustrationsRequestState.Declined -> BinderyArtworkStatus(BinderyArtworkState.Declined)
+		status == BinderyIllustrationsStatus.Partial -> BinderyArtworkStatus(BinderyArtworkState.Partial, total = plates)
+		status == BinderyIllustrationsStatus.Failed -> BinderyArtworkStatus(BinderyArtworkState.Failed)
+		else -> BinderyArtworkStatus(BinderyArtworkState.None)
+	}
+}
+
+/** The living clips of the plates: counted when Bindery reports them, generating in the request's clip stage. */
+fun BinderyIllustrationsInfo.clipsStatus(): BinderyArtworkStatus {
+	if (requestState == BinderyIllustrationsRequestState.InProgress && requestStage == "clips") {
+		return BinderyArtworkStatus(BinderyArtworkState.Generating, progress = requestProgress)
+	}
+	val living = livingPlates ?: 0
+	return when {
+		living > 0 -> BinderyArtworkStatus(
+			if (plates == null || living >= plates) BinderyArtworkState.Generated else BinderyArtworkState.Partial,
+			done = living,
+			total = plates
+		)
+		activeState() != null -> BinderyArtworkStatus(BinderyArtworkState.Requested)
+		else -> BinderyArtworkStatus(BinderyArtworkState.None)
+	}
+}
