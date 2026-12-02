@@ -42,6 +42,12 @@
   .turnin::after { content: ''; position: absolute; inset: calc(var(--fold-inset-y) * 1px) calc(var(--fold-inset-x) * 1px);
     border: 1.5px solid rgba(0,0,0,calc(var(--fold) * .6));
     box-shadow: 0 0 0 1px rgba(255,255,255,calc(var(--fold) * .18)), inset 0 1px 3px rgba(0,0,0,calc(var(--fold) * .35)); }
+  /* Mitred corners: where the head/tail turn-in folds over the side turn-in at each board corner. */
+  .mitre { pointer-events: none; overflow: visible; }
+  /* Sewing thread: visible in the fold only at a signature's centre, where the book opens flat. */
+  .thread { pointer-events: none; opacity: var(--thread);
+    background: repeating-linear-gradient(180deg, transparent 0 calc(var(--stitch-gap) * 1px), var(--thread-colour) calc(var(--stitch-gap) * 1px) calc((var(--stitch-gap) + var(--stitch-len)) * 1px), transparent calc((var(--stitch-gap) + var(--stitch-len)) * 1px) calc(var(--stitch-period) * 1px));
+    filter: drop-shadow(0 0 1px rgba(0,0,0,.5)); }
   /* Spine hinge: the case's centre crease between the boards. */
   .hinge { background: linear-gradient(90deg, transparent, rgba(0,0,0,.45) 40%, rgba(255,255,255,.07) 50%, rgba(0,0,0,.45) 60%, transparent); }
 
@@ -83,7 +89,8 @@
   <h2>Screen</h2>
   <label>Background <input type="color" id="bg" value="#2f5b53"><span></span></label>
   <label>Page inset <input type="range" id="inset" min="0" max="120" value="40"><output></output></label>
-  <label>Progress % <input type="range" id="progress" min="0" max="100" value="30"><output></output></label>
+  <label>Progress % <input type="range" id="progress" min="0" max="100" step="0.1" value="30"><output></output></label>
+  <div class="row"><button id="prevSpread">&larr; Spread</button><button id="nextSpread">Spread &rarr;</button><span id="spreadInfo"></span></div>
   <label>Book pages <input type="range" id="pages" min="40" max="1400" step="10" value="300"><output></output></label>
   <label>Screenshot <input type="file" id="shot" accept="image/*"><span></span></label>
 
@@ -100,7 +107,6 @@
   <label>Edge wear <input type="range" id="boardEdge" min="0" max="60" value="18"><output></output></label>
   <label>Drop shadow <input type="range" id="shadow" min="0" max="100" value="45"><output></output></label>
   <label>Turn-in line <input type="range" id="fold" min="0" max="100" value="60"><output></output></label>
-  <label>Turn-in px <input type="range" id="foldInset" min="1" max="60" value="24"><output></output></label>
 
   <h2>Page block</h2>
   <label class="check"><span><input type="checkbox" id="stackOn" checked> Show leaf edges</span></label>
@@ -111,9 +117,13 @@
   <label>Edge light <input type="range" id="stackLight" min="50" max="120" value="88"><output></output></label>
 
   <h2>Gutter</h2>
-  <label>Shadow <input type="range" id="gutter" min="0" max="100" value="55"><output></output></label>
+  <label>Shadow <input type="range" id="gutter" min="0" max="100" value="70"><output></output></label>
   <label>Width % <input type="range" id="gutterW" min="0" max="20" value="7"><output></output></label>
   <label>Bulge light <input type="range" id="bulge" min="0" max="100" value="35"><output></output></label>
+  <label>Pages per signature <input type="range" id="sigPages" min="4" max="48" step="4" value="16"><output></output></label>
+  <label>Flat at centre % <input type="range" id="flat" min="0" max="100" value="75"><output></output></label>
+  <label>Book-middle flat % <input type="range" id="midFlat" min="0" max="100" value="35"><output></output></label>
+  <label>Thread <input type="color" id="threadColour" value="#efe6cf"><input type="range" id="threadOn" min="0" max="100" value="85"><output></output></label>
   <label class="check"><span><input type="checkbox" id="hbOn" checked> Headband</span></label>
   <label>Headband <input type="color" id="hb1" value="#c9a24a"><input type="color" id="hb2" value="#7a2420"></label>
 
@@ -131,10 +141,10 @@ let shotUrl = ''
 // One binding per Bindery paper material (plan v5 `material`): paper | pulp | sized | polymer.
 const presets = {
   none: { boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0, squaresV: 0 },
-  paper: { boardOn: true, fold: 70, foldInset: 24, material: 'cloth', board: '#5a1f1b', squares: 14, squaresV: 4, radius: 5, cloth: 55, boardEdge: 14, shadow: 40, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 55, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 24 },
-  pulp: { boardOn: true, fold: 0, foldInset: 16, material: 'paper', board: '#c9b48a', squares: 0, squaresV: 0, radius: 2, cloth: 25, boardEdge: 10, shadow: 30, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 45, bulge: 20, hbOn: false, inset: 18 },
-  sized: { boardOn: true, fold: 80, foldInset: 28, material: 'leather', board: '#4a2c17', squares: 18, squaresV: 6, radius: 9, cloth: 70, boardEdge: 30, shadow: 55, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 60, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 28 },
-  polymer: { boardOn: true, fold: 45, foldInset: 16, material: 'plain', board: '#23272c', squares: 8, squaresV: 2, radius: 3, cloth: 0, boardEdge: 4, shadow: 45, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 35, bulge: 15, hbOn: false, inset: 18 },
+  paper: { boardOn: true, fold: 70, material: 'cloth', board: '#5a1f1b', squares: 14, squaresV: 4, radius: 5, cloth: 55, boardEdge: 14, shadow: 40, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 24 },
+  pulp: { boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 0, squaresV: 0, radius: 2, cloth: 25, boardEdge: 10, shadow: 30, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 18 },
+  sized: { boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 18, squaresV: 6, radius: 9, cloth: 70, boardEdge: 30, shadow: 55, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 28 },
+  polymer: { boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 8, squaresV: 2, radius: 3, cloth: 0, boardEdge: 4, shadow: 45, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 18 },
 }
 
 // The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), as a share of the cover width.
@@ -150,10 +160,10 @@ const clothImage = material => ({
 
 // Picking a material sets its own colour, texture, corners and edge wear (adjustable afterwards).
 const materials = {
-  cloth: { board: '#5a1f1b', cloth: 60, radius: 5, boardEdge: 14, fold: 70, foldInset: 24 },
-  leather: { board: '#4a2c17', cloth: 80, radius: 9, boardEdge: 30, fold: 80, foldInset: 28 },
-  paper: { board: '#c9b48a', cloth: 45, radius: 2, boardEdge: 8, fold: 0, foldInset: 16 },
-  plain: { board: '#23272c', cloth: 70, radius: 3, boardEdge: 4, fold: 45, foldInset: 16 },
+  cloth: { board: '#5a1f1b', cloth: 60, radius: 5, boardEdge: 14, fold: 70 },
+  leather: { board: '#4a2c17', cloth: 80, radius: 9, boardEdge: 30, fold: 80 },
+  paper: { board: '#c9b48a', cloth: 45, radius: 2, boardEdge: 8, fold: 0 },
+  plain: { board: '#23272c', cloth: 70, radius: 3, boardEdge: 4, fold: 45 },
 }
 
 const val = id => {
@@ -166,11 +176,42 @@ function params() {
     background: val('bg'), pageInsetPx: val('inset'), progress: val('progress') / 100, bookPages: val('pages'),
     boards: { show: val('boardOn'), material: val('material'), color: val('board'), squaresPx: val('squares'), headTailPx: val('squaresV'),
       cornerPx: val('radius'), texture: val('cloth') / 100, edgeWear: val('boardEdge'), dropShadow: val('shadow') / 100,
-      turnIn: val('fold') / 100, turnInPx: val('foldInset') },
+      turnIn: val('fold') / 100 },
     pageBlock: { show: val('stackOn'), screenScale: val('thickScale') / 100, minBlockPx: val('minBlock'), bottomPx: val('bottom'), leafLinePx: val('leafLine'), edgeLight: val('stackLight') / 100 },
     gutter: { shadow: val('gutter') / 100, widthPercent: val('gutterW'), bulgeLight: val('bulge') / 100,
+      pagesPerSignature: val('sigPages'), signatureCentreFlat: val('flat') / 100, bookMiddleFlat: val('midFlat') / 100,
+      thread: val('threadOn') / 100, threadColour: val('threadColour'),
       headband: val('hbOn') ? [val('hb1'), val('hb2')] : null },
   }
+}
+
+// One mitre per corner: the head/tail turn-in meets the side turn-in on the line from the cover's
+// corner to the board's corner. The head/tail flap lies on top (lit edge); the side flap under it
+// gets a soft shadow.
+function mitres(w, h, fx, fy, strength) {
+  const NS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('class', 'layer mitre')
+  svg.setAttribute('width', w)
+  svg.setAttribute('height', h)
+  Object.assign(svg.style, { left: '0px', top: '0px' })
+  const add = (parent, tag, attrs) => {
+    const el = document.createElementNS(NS, tag)
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+    parent.append(el)
+    return el
+  }
+  const a = v => (strength * v).toFixed(3)
+  const len = Math.hypot(fx, fy), nx = fy / len, ny = -fx / len
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const g = add(svg, 'g', { transform: `translate(${sx > 0 ? 0 : w} ${sy > 0 ? 0 : h}) scale(${sx} ${sy})` })
+    add(g, 'polygon', { points: `0,0 ${fx},${fy} ${fx},0`, fill: `rgba(255,255,255,${a(0.08)})` })
+    add(g, 'polygon', { points: `0,0 0,${fy} ${fx},${fy}`, fill: `rgba(0,0,0,${a(0.14)})` })
+    add(g, 'line', { x1: -nx * 1.5, y1: -ny * 1.5, x2: fx - nx * 1.5, y2: fy - ny * 1.5, stroke: `rgba(0,0,0,${a(0.3)})`, 'stroke-width': 2 })
+    add(g, 'line', { x1: 0, y1: 0, x2: fx, y2: fy, stroke: `rgba(0,0,0,${a(0.7)})`, 'stroke-width': 1.5, 'stroke-linecap': 'round' })
+    add(g, 'line', { x1: nx, y1: ny, x2: fx + nx, y2: fy + ny, stroke: `rgba(255,255,255,${a(0.35)})`, 'stroke-width': 1 })
+  }
+  return svg
 }
 
 function render() {
@@ -193,7 +234,21 @@ function render() {
   st.setProperty('--leaf-gap', '#a8977a')
   st.setProperty('--leaf-line', px(p.pageBlock.leafLinePx))
   st.setProperty('--stack-light', p.pageBlock.edgeLight)
-  st.setProperty('--gutter', p.gutter.shadow)
+  // Which spread is open: left page L (even) faces L + 1. In a sewn signature of S pages the centre
+  // spread is S/2 | S/2 + 1, where the thread shows and the leaves open flat. Elsewhere the leaves
+  // curve into the spine and the gutter is fully shaded. The book's middle opens a little flatter too.
+  const S = p.gutter.pagesPerSignature
+  const L = Math.max(2, 2 * Math.round(p.progress * p.bookPages / 2))
+  const inSig = ((L - 1) % S) + 1 // 1..S, page number within its signature
+  const spreadsFromCentre = Math.abs(inSig - S / 2) / 2
+  const sigFlat = Math.max(0, 1 - spreadsFromCentre * 0.6)
+  const midFlat = Math.max(0, 1 - Math.abs(p.progress - 0.5) / 0.15)
+  const flat = Math.max(sigFlat * p.gutter.signatureCentreFlat, midFlat * p.gutter.bookMiddleFlat)
+  st.setProperty('--gutter', p.gutter.shadow * (1 - flat))
+  st.setProperty('--thread', (spreadsFromCentre === 0 ? p.gutter.thread : 0).toFixed(2))
+  st.setProperty('--thread-colour', p.gutter.threadColour)
+  $('spreadInfo').textContent = `pages ${L}|${L + 1}, signature ${Math.ceil(L / S)} page ${inSig}/${S}` +
+    (spreadsFromCentre === 0 ? ' (centre)' : '') + `, gutter ${Math.round((1 - flat) * 100)}%`
   st.setProperty('--bulge', p.gutter.bulgeLight)
   st.setProperty('--font', px(34))
   if (p.gutter.headband) { st.setProperty('--hb1', p.gutter.headband[0]); st.setProperty('--hb2', p.gutter.headband[1]) }
@@ -220,8 +275,11 @@ function render() {
   const spine = Math.max(12, thickness)
   // The back cover's turn-in crease, measured from the screen edge, stays within the visible cover.
   const coverX = left - leftBlock - sq, coverY = top - sqV
-  st.setProperty('--fold-inset-x', Math.max(1, Math.min(p.boards.turnInPx, coverX * 0.75) * s).toFixed(2))
-  st.setProperty('--fold-inset-y', Math.max(1, Math.min(p.boards.turnInPx, coverY * 0.75) * s).toFixed(2))
+  // The turn-in fills the visible back cover: its crease is the board's edge, so the board sits
+  // exactly where the folded material ends.
+  const foldX = Math.max(1, coverX), foldY = Math.max(1, coverY)
+  st.setProperty('--fold-inset-x', (foldX * s).toFixed(2))
+  st.setProperty('--fold-inset-y', (foldY * s).toFixed(2))
   const mid = W / 2
 
   const nodes = []
@@ -247,7 +305,10 @@ function render() {
     el.append(text, number)
   }
 
-  if (p.boards.turnIn > 0) box('turnin', 0, 0, W, H)
+  if (p.boards.turnIn > 0) {
+    box('turnin', 0, 0, W, H)
+    nodes.push(mitres(W * s, H * s, foldX * s, foldY * s, p.boards.turnIn))
+  }
   if (p.boards.show) {
     box('board', left - leftBlock - sq, top - sqV, right + rightBlock + sq - (left - leftBlock - sq), pageH + bottomBlock + sqV * 2)
     box('hinge', mid - spine / 2, top - sqV, spine, pageH + bottomBlock + sqV * 2)
@@ -258,11 +319,17 @@ function render() {
     box('stack', right, top + 2, rightBlock, pageH + bottomBlock - 2)
     box('stack bottom', left - leftBlock * 0.5, top + pageH, right - left + (leftBlock + rightBlock) * 0.5, bottomBlock)
   }
-  page(left, mid - left, 34, '0 0')
-  page(mid, right - mid, 35, '100% 0')
+  page(left, mid - left, L, '0 0')
+  page(mid, right - mid, L + 1, '100% 0')
   const gw = (right - left) * p.gutter.widthPercent / 100
   box('gutter left', mid - gw, top, gw, pageH)
   box('gutter right', mid, top, gw, pageH)
+  // Sewing stations: kettle stitches near head and tail plus evenly spaced long stitches.
+  const period = pageH / 5
+  st.setProperty('--stitch-period', (period * s).toFixed(2))
+  st.setProperty('--stitch-len', (period * 0.55 * s).toFixed(2))
+  st.setProperty('--stitch-gap', (period * 0.225 * s).toFixed(2))
+  box('thread', mid - 1.5, top, 3, pageH)
   if (p.gutter.headband) {
     box('headband', mid - spine / 2, top - 6, spine, 7)
     box('headband', mid - spine / 2, top + pageH - 1, spine, 7)
@@ -287,6 +354,14 @@ function applyPreset(name) {
 
 document.querySelectorAll('aside input, aside select').forEach(el => el.addEventListener('input', render))
 document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)))
+// Step one spread (two pages) at a time, so a signature's centre can be reached exactly.
+const stepSpread = d => {
+  const pages = val('pages'), L = Math.max(2, 2 * Math.round(val('progress') / 100 * pages / 2)) + 2 * d
+  $('progress').value = Math.min(100, Math.max(0, L / pages * 100)).toFixed(1)
+  render()
+}
+$('prevSpread').addEventListener('click', () => stepSpread(-1))
+$('nextSpread').addEventListener('click', () => stepSpread(1))
 $('material').addEventListener('change', () => {
   for (const [id, value] of Object.entries(materials[val('material')] || {})) $(id).value = value
   render()

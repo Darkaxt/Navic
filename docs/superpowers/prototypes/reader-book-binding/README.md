@@ -18,8 +18,13 @@ python -m http.server 8765 --bind 127.0.0.1
 - **Book thickness:** the library 3D cover's `bookThicknessFraction` (6% of the cover width per
   100 pages, clamped 6-60%) times a screen scale. It sets the spine and headband width and the
   leaf-edge blocks; progress moves leaves from the right-hand block to the left-hand one.
+- **Back cover turn-ins:** the cover material folds over the board edge and fills the visible back
+  cover up to the board, so the board sits where the fold ends. Each corner has a mitre from the
+  cover corner to the board corner, with the head/tail flap lying over the side flap.
 - **Gutter:** the shadow where the pages curve into the spine, plus a bulge highlight and an optional
-  headband.
+  headband. Its depth depends on the open spread: full in most spreads, flat at a signature's centre
+  (pages per signature slider), where the sewing thread shows, and a little flatter at the book's
+  middle. The spread buttons step two pages at a time.
 - **Screenshot:** drop a tablet screenshot (2960×1848) to see real pages inside the binding.
 - **Export params:** copies the agreed values as JSON. Those values become the reader's defaults.
 
