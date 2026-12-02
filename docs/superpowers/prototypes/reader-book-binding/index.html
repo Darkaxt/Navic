@@ -177,8 +177,10 @@ function render() {
   // The inset and squares come mostly from the sides; head and tail stay narrow.
   const sq = p.boards.show ? p.boards.squaresPx : 0
   const sqV = p.boards.show ? p.boards.headTailPx : 0
-  const top = 40 + sqV + p.pageInsetPx * 0.15
-  const bottomEdge = H - 8 - p.pageInsetPx * 0.1
+  // Head and tail are symmetric (the reader is full screen: no status-bar allowance).
+  const headTail = 8 + p.pageInsetPx * 0.1
+  const top = headTail + sqV
+  const bottomEdge = H - headTail
   // Book thickness from its page count, as on the library card (a page is the cover's width).
   const thickness = bookThicknessFraction(p.bookPages) * (W / 2) * p.pageBlock.screenScale
   const block = p.pageBlock.show ? thickness : 0
