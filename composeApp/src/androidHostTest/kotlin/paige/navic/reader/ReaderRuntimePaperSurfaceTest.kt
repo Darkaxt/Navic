@@ -2327,6 +2327,9 @@ class ReaderRuntimePaperSurfaceTest {
 		val wearAndRim = paint.substringAfter("const drawWearAndRim = async").substringBefore("const burnTemplate")
 		// The toning is not cleared at the spine: that left a pale strip down the gutter.
 		assertFalse(wearAndRim.contains("clearSpine("), "wear toning must reach the spine")
+		assertContains(paint, "export const PlanSpineWearReach = 0.04")
+		assertContains(wearAndRim, "lctx.drawImage(wearTemplate, -reach, 0, width + reach, height)")
+		assertContains(paint, "if (wear) shadeSpine(ctx, width, height, mirrored)")
 		// Liquid and burn cuts are real damage and still reach the spine.
 		assertContains(paint, "for (const cut of cuts) apply(await pageTemplate(cut.url, 'cover', width, height), cut.flipY !== flipCuts)")
 	}

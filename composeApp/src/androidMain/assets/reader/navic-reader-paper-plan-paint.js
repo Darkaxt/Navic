@@ -157,6 +157,22 @@ const drawBurnScorch = async (ctx, burn, width, height, mirrored) => {
 // head and tail deckle resumes without a step).
 export const PlanSpineBound = 0.03
 export const PlanSpineFade = 0.12
+// The wear toning is drawn this much (of the page width) past the spine, so its own deckled outline
+// and rim fall off the page: otherwise a pale, untoned strip shows down the gutter.
+export const PlanSpineWearReach = 0.04
+// The hinge: a narrow multiply shade at the spine, so the fold is the paper's colour or a little darker.
+export const PlanSpineShade = 0.025
+const shadeSpine = (ctx, width, height, mirrored) => {
+  const spineX = mirrored ? width : 0
+  const gradient = ctx.createLinearGradient(spineX, 0, spineX + (mirrored ? -1 : 1) * PlanSpineShade * width, 0)
+  gradient.addColorStop(0, 'rgb(226,214,194)')
+  gradient.addColorStop(1, 'rgb(255,255,255)')
+  ctx.save()
+  ctx.globalCompositeOperation = 'multiply'
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, width, height)
+  ctx.restore()
+}
 // Clears lctx (page space) along the spine. The recto's spine is its left edge; a mirrored
 // (left-hand) page's is its right edge.
 const clearSpine = (lctx, width, height, mirrored) => {
@@ -208,8 +224,10 @@ const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored) => {
   if (wearTemplate) {
     const layer = canvasOf(ctx.canvas.width, ctx.canvas.height)
     const lctx = layer.getContext('2d', ReaderPaperCanvasContext)
-    // The wear toning reaches the spine: clearing it left a pale untoned strip down the gutter.
-    framed(lctx, width, height, mirrored, wear.flipY, () => lctx.drawImage(wearTemplate, 0, 0, width, height))
+    // The wear toning reaches the spine: clearing it left a pale untoned strip down the gutter. In
+    // plan space the spine is x = 0, so the template starts PlanSpineWearReach before it.
+    const reach = PlanSpineWearReach * width
+    framed(lctx, width, height, mirrored, wear.flipY, () => lctx.drawImage(wearTemplate, -reach, 0, width + reach, height))
     const burnTemplate = burn ? await pageTemplate(burn.url, 'stretch', width, height) : null
     if (burnTemplate) {
       // Multiply the scorch into the wear only: scorch over white, multiplied, kept to the wear.
@@ -233,6 +251,7 @@ const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored) => {
   }
   const rim = burn?.rim ? await pageTemplate(burn.rim, 'stretch', width, height) : null
   if (rim) framed(ctx, width, height, mirrored, burn.flipY, () => ctx.drawImage(rim, 0, 0, width, height))
+  if (wear) shadeSpine(ctx, width, height, mirrored)
 }
 
 // Leaves below: url|page|k|parts|size -> composited leaf (paper, wear, cuts, burn, shade).

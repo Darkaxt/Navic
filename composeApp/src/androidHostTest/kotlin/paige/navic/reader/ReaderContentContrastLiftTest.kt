@@ -45,7 +45,8 @@ class ReaderContentContrastLiftTest {
 		// Revision 15: thin stocks show their reverse side's text through the page (Task 7e).
 		// Revision 17: back-cover strips keep the cover's dominant colour (16: CPU-backed paper canvases).
 		// Revision 19: the wear cut keeps off the spine with a longer fade; the toning reaches it.
-		assertTrue(revision == "19", "Pages baked with an old tint clamp or a deckled spine must be retired")
+		// Revision 20: the toning runs past the spine (no pale strip) and the hinge is shaded.
+		assertTrue(revision == "20", "Pages baked with an old tint clamp or a deckled spine must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")
