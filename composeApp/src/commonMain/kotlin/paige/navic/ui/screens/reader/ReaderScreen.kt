@@ -257,11 +257,14 @@ fun ReaderScreen(reader: Screen.Reader) {
 			)
 		)
 	}
+	// The book opens only once its paper is resolved, so its first pages (and the #57 cache) carry it.
+	var paperResolved by remember(reader.bookId) { mutableStateOf(false) }
 	LaunchedEffect(reader.bookId, paperOverride) {
 		paperResolution = withContext(Dispatchers.IO) {
 			runCatching { paperStyleRepository.resolve(reader.bookId, paperOverride) }
 				.getOrElse { paperResolution }
 		}
+		paperResolved = true
 	}
 	// False at open (plates come from what is already on disk); true once the user turns them on here.
 	var illustrationsTurnedOnHere by remember(reader.bookId) { mutableStateOf(false) }
@@ -637,6 +640,20 @@ fun ReaderScreen(reader: Screen.Reader) {
 		applyCoordinatorStep(coordinator.dispatch { applySettings(normalized) })
 	}
 
+	// The reader keeps the settings it opened with: a paper resolved after that (a Paper menu choice)
+	// is applied to the open book here.
+	LaunchedEffect(paperResolution) {
+		val state = coordinator.controller.state
+		val current = state.chrome.settings
+		if (state.publication != null &&
+			(current.paperStock != paperResolution.stock || current.paperPlan != paperResolution.plan)
+		) {
+			applyCoordinatorStep(coordinator.dispatch {
+				applySettings(current.copy(paperStock = paperResolution.stock, paperPlan = paperResolution.plan))
+			})
+		}
+	}
+
 	fun applyReaderListeningSettings(nextSettings: ReaderListeningSettings) {
 		val normalized = nextSettings.normalizedReaderListeningSettings()
 		listeningSettings = normalized
@@ -711,8 +728,8 @@ fun ReaderScreen(reader: Screen.Reader) {
 		}
 	}
 
-	// Plates are resolved once before the book opens (late arrivals apply at the next open).
-	if (illustrationSet != null) {
+	// Plates and paper are resolved before the book opens (late plates apply at the next open).
+	if (illustrationSet != null && paperResolved) {
 		ReaderPublicationRuntimeHost(
 			reader = reader,
 			onPublicationReady = {
@@ -915,8 +932,8 @@ fun ReaderScreen(reader: Screen.Reader) {
 		)
 	}
 
-	// Plates are resolved once before the book opens (late arrivals apply at the next open).
-	if (illustrationSet != null) {
+	// Plates and paper are resolved before the book opens (late plates apply at the next open).
+	if (illustrationSet != null && paperResolved) {
 		ReaderReadaloudRuntimeHost(
 			reader = reader,
 			readaloudSyncEnabled = readaloudSyncEnabled,

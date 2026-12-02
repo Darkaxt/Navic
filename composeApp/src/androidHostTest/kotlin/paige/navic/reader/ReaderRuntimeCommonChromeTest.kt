@@ -3,6 +3,7 @@ package paige.navic.reader
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -1387,6 +1388,15 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(settingsSessionText, "settings.normalizedReaderSettings()")
 		assertContains(settingsSessionText, "setReaderBookSettings(bookId, normalized)")
 		assertContains(settingsSessionText, "clearReaderBookSettings(bookId)")
+	}
+
+	@Test
+	fun readerOpensWithItsResolvedPaperAndAppliesLaterPaper() {
+		val readerScreenText = readerScreenFile().readText()
+		// Opening before the resolve baked the first pages and the page cache on the default paper.
+		assertEquals(2, readerScreenText.split("if (illustrationSet != null && paperResolved) {").size - 1)
+		assertContains(readerScreenText, "paperResolved = true")
+		assertContains(readerScreenText, "applySettings(current.copy(paperStock = paperResolution.stock, paperPlan = paperResolution.plan))")
 	}
 
 	@Test
