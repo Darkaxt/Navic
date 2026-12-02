@@ -48,6 +48,8 @@
   .thread { pointer-events: none; opacity: var(--thread);
     background: repeating-linear-gradient(180deg, transparent 0 calc(var(--stitch-gap) * 1px), var(--thread-colour) calc(var(--stitch-gap) * 1px) calc((var(--stitch-gap) + var(--stitch-len)) * 1px), transparent calc((var(--stitch-gap) + var(--stitch-len)) * 1px) calc(var(--stitch-period) * 1px));
     filter: drop-shadow(0 0 1px rgba(0,0,0,.5)); }
+  /* Case kit: art cut from one open-case image. Corners and caps keep their size, edges stretch. */
+  .kit { border-style: solid; border-color: transparent; box-sizing: border-box; }
   /* Spine hinge: the case's centre crease between the boards. */
   .hinge { background: linear-gradient(90deg, transparent, rgba(0,0,0,.45) 40%, rgba(255,255,255,.07) 50%, rgba(0,0,0,.45) 60%, transparent); }
 
@@ -87,8 +89,10 @@
     <button data-preset="polymer">Polymer: slate</button>
   </div>
   <h2>Screen</h2>
-  <label>Background <input type="color" id="bg" value="#2f5b53"><span></span></label>
-  <label>Page inset <input type="range" id="inset" min="0" max="120" value="40"><output></output></label>
+  <label>Case art <select id="kit"><option value="">Drawn (CSS)</option><option value="cloth">Cloth (GPT)</option><option value="leather">Leather (GPT)</option></select><span></span></label>
+  <label>Cover colour <input type="color" id="tint" value="#2f5b53"><span></span></label>
+  <label>Tint % <input type="range" id="tintOn" min="0" max="100" value="100"><output></output></label>
+  <label>Pastedown gap <input type="range" id="inset" min="0" max="80" value="0"><output></output></label>
   <label>Progress % <input type="range" id="progress" min="0" max="100" step="0.1" value="30"><output></output></label>
   <div class="row"><button id="prevSpread">&larr; Spread</button><button id="nextSpread">Spread &rarr;</button><span id="spreadInfo"></span></div>
   <label>Book pages <input type="range" id="pages" min="40" max="1400" step="10" value="300"><output></output></label>
@@ -100,12 +104,10 @@
     <option value="cloth">Book cloth</option><option value="leather">Leather</option>
     <option value="paper">Paper over board</option><option value="plain">Plain</option></select><span></span></label>
   <label>Colour <input type="color" id="board" value="#5a1f1b"><span></span></label>
-  <label>Side squares px <input type="range" id="squares" min="0" max="60" value="14"><output></output></label>
-  <label>Head/tail px <input type="range" id="squaresV" min="0" max="30" value="4"><output></output></label>
+  <label>Frame px <input type="range" id="squares" min="0" max="90" value="40"><output></output></label>
   <label>Corner px <input type="range" id="radius" min="0" max="24" value="6"><output></output></label>
   <label>Texture <input type="range" id="cloth" min="0" max="100" value="55"><output></output></label>
   <label>Edge wear <input type="range" id="boardEdge" min="0" max="60" value="18"><output></output></label>
-  <label>Drop shadow <input type="range" id="shadow" min="0" max="100" value="45"><output></output></label>
   <label>Turn-in line <input type="range" id="fold" min="0" max="100" value="60"><output></output></label>
 
   <h2>Page block</h2>
@@ -140,11 +142,19 @@ let shotUrl = ''
 
 // One binding per Bindery paper material (plan v5 `material`): paper | pulp | sized | polymer.
 const presets = {
-  none: { boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0, squaresV: 0 },
-  paper: { boardOn: true, fold: 70, material: 'cloth', board: '#5a1f1b', squares: 14, squaresV: 4, radius: 5, cloth: 55, boardEdge: 14, shadow: 40, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 24 },
-  pulp: { boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 0, squaresV: 0, radius: 2, cloth: 25, boardEdge: 10, shadow: 30, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 18 },
-  sized: { boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 18, squaresV: 6, radius: 9, cloth: 70, boardEdge: 30, shadow: 55, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 28 },
-  polymer: { boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 8, squaresV: 2, radius: 3, cloth: 0, boardEdge: 4, shadow: 45, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 18 },
+  none: { kit: '', boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0 },
+  paper: { kit: 'cloth', boardOn: true, fold: 70, material: 'cloth', board: '#1f2f63', squares: 40, radius: 5, cloth: 55, boardEdge: 14, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 0 },
+  pulp: { kit: '', boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 6, radius: 2, cloth: 25, boardEdge: 10, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 0 },
+  sized: { kit: 'leather', boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 56, radius: 9, cloth: 70, boardEdge: 30, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 0 },
+  polymer: { kit: '', boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 24, radius: 3, cloth: 0, boardEdge: 4, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 0 },
+}
+
+// Case kits: an open, empty case (GPT) cut into left board, spine and right board, served from the
+// private donor folder (D:/Projects/Navic-paper-donors/binding, port 8766). Numbers are source px.
+const KIT_BASE = 'http://127.0.0.1:8766/kits/'
+const kits = {
+  cloth: { frame: 28, hinge: 10, cap: 34 },
+  leather: { frame: 40, hinge: 14, cap: 62 },
 }
 
 // The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), as a share of the cover width.
@@ -173,9 +183,9 @@ const val = id => {
 
 function params() {
   return {
-    background: val('bg'), pageInsetPx: val('inset'), progress: val('progress') / 100, bookPages: val('pages'),
-    boards: { show: val('boardOn'), material: val('material'), color: val('board'), squaresPx: val('squares'), headTailPx: val('squaresV'),
-      cornerPx: val('radius'), texture: val('cloth') / 100, edgeWear: val('boardEdge'), dropShadow: val('shadow') / 100,
+    kit: val('kit'), coverTint: val('tint'), tintStrength: val('tintOn') / 100, pageInsetPx: val('inset'), progress: val('progress') / 100, bookPages: val('pages'),
+    boards: { show: val('boardOn'), material: val('material'), color: val('board'), framePx: val('squares'),
+      cornerPx: val('radius'), texture: val('cloth') / 100, edgeWear: val('boardEdge'), 
       turnIn: val('fold') / 100 },
     pageBlock: { show: val('stackOn'), screenScale: val('thickScale') / 100, minBlockPx: val('minBlock'), bottomPx: val('bottom'), leafLinePx: val('leafLine'), edgeLight: val('stackLight') / 100 },
     gutter: { shadow: val('gutter') / 100, widthPercent: val('gutterW'), bulgeLight: val('bulge') / 100,
@@ -220,13 +230,13 @@ function render() {
   const s = screen.clientWidth / W // screen px per tablet px
   const px = v => `${(v * s).toFixed(2)}px`
   const st = screen.style
-  st.setProperty('--bg', p.background)
-  st.setProperty('--board', p.boards.color)
+  st.setProperty('--bg', '#0d0f12')
+  // The back cover keeps the reader's rule: the book cover's dominant colour (here picked by hand).
+  st.setProperty('--board', `color-mix(in srgb, ${p.coverTint} ${Math.round(p.tintStrength * 100)}%, ${p.boards.color})`)
   st.setProperty('--board-radius', px(p.boards.cornerPx))
   st.setProperty('--cloth', p.boards.texture)
   st.setProperty('--cloth-image', clothImage(p.boards.material))
   st.setProperty('--board-edge', p.boards.edgeWear * s)
-  st.setProperty('--shadow', p.boards.dropShadow)
   st.setProperty('--fold', p.boards.turnIn)
   st.setProperty('--fold-bevel', Math.max(1, s * 2).toFixed(2))
   st.setProperty('--paper', '#e8dcc1')
@@ -253,15 +263,11 @@ function render() {
   st.setProperty('--font', px(34))
   if (p.gutter.headband) { st.setProperty('--hb1', p.gutter.headband[0]); st.setProperty('--hb2', p.gutter.headband[1]) }
 
-  // Geometry in tablet px. Today the spread fills the screen below the status bar; the binding
-  // needs a little room, taken from the page inset.
-  // The inset and squares come mostly from the sides; head and tail stay narrow.
-  const sq = p.boards.show ? p.boards.squaresPx : 0
-  const sqV = p.boards.show ? p.boards.headTailPx : 0
-  // Head and tail are symmetric (the reader is full screen: no status-bar allowance).
-  const headTail = 8 + p.pageInsetPx * 0.1
-  const top = headTail + sqV
-  const bottomEdge = H - headTail
+  // Geometry in tablet px. The open case fills the screen; its turn-in shows as one frame width on all
+  // four sides (the squares), and the page block sits inside it, an optional pastedown gap at the sides.
+  const T = p.boards.show ? p.boards.framePx : 0
+  const top = T
+  const bottomEdge = H - T
   // Book thickness from its page count, as on the library card (a page is the cover's width).
   const thickness = bookThicknessFraction(p.bookPages) * (W / 2) * p.pageBlock.screenScale
   const block = p.pageBlock.show ? thickness : 0
@@ -269,17 +275,12 @@ function render() {
   const leftBlock = minBlock + (block - 2 * minBlock) * p.progress
   const rightBlock = minBlock + (block - 2 * minBlock) * (1 - p.progress)
   const bottomBlock = p.pageBlock.show ? p.pageBlock.bottomPx : 0
-  const left = 20 + p.pageInsetPx + leftBlock + sq
-  const right = W - 20 - p.pageInsetPx - rightBlock - sq
-  const pageH = bottomEdge - bottomBlock - top - sqV
+  const left = T + p.pageInsetPx + leftBlock
+  const right = W - T - p.pageInsetPx - rightBlock
+  const pageH = bottomEdge - bottomBlock - top
   const spine = Math.max(12, thickness)
-  // The back cover's turn-in crease, measured from the screen edge, stays within the visible cover.
-  const coverX = left - leftBlock - sq, coverY = top - sqV
-  // The turn-in fills the visible back cover: its crease is the board's edge, so the board sits
-  // exactly where the folded material ends.
-  const foldX = Math.max(1, coverX), foldY = Math.max(1, coverY)
-  st.setProperty('--fold-inset-x', (foldX * s).toFixed(2))
-  st.setProperty('--fold-inset-y', (foldY * s).toFixed(2))
+  st.setProperty('--fold-inset-x', (T * s).toFixed(2))
+  st.setProperty('--fold-inset-y', (T * s).toFixed(2))
   const mid = W / 2
 
   const nodes = []
@@ -305,13 +306,30 @@ function render() {
     el.append(text, number)
   }
 
-  if (p.boards.turnIn > 0) {
-    box('turnin', 0, 0, W, H)
-    nodes.push(mitres(W * s, H * s, foldX * s, foldY * s, p.boards.turnIn))
-  }
-  if (p.boards.show) {
-    box('board', left - leftBlock - sq, top - sqV, right + rightBlock + sq - (left - leftBlock - sq), pageH + bottomBlock + sqV * 2)
-    box('hinge', mid - spine / 2, top - sqV, spine, pageH + bottomBlock + sqV * 2)
+  const kit = p.boards.show && T > 0 ? kits[p.kit] : null
+  if (kit) {
+    // Scale so the kit's turn-in is T tablet px; corners, mitres and caps scale with it.
+    const k = T / kit.frame
+    // Each piece, then the book's cover colour laid over its cover material only (the piece's mask),
+    // keeping the art's light and grain (colour blend).
+    const piece = (x, w, name, t, r, b, l) => {
+      const widths = [t, r, b, l].map(v => px(v * k)).join(' ')
+      Object.assign(box('kit', x, 0, w, H).style, {
+        borderImage: `url("${KIT_BASE}${p.kit}/${name}.png") ${t} ${r} ${b} ${l} fill stretch`, borderWidth: widths })
+      if (p.tintStrength > 0) Object.assign(box('kit-tint', x, 0, w, H).style, {
+        backgroundColor: p.coverTint, opacity: p.tintStrength, mixBlendMode: 'color',
+        webkitMaskBoxImage: `url("${KIT_BASE}${p.kit}/${name}-mask.png") ${t} ${r} ${b} ${l} / ${widths} stretch` })
+    }
+    piece(0, mid - spine / 2, 'left', kit.frame, kit.hinge, kit.frame, kit.frame)
+    piece(mid + spine / 2, W - mid - spine / 2, 'right', kit.frame, kit.frame, kit.frame, kit.hinge)
+    piece(mid - spine / 2, spine, 'spine', kit.cap, 0, kit.cap, 0)
+  } else if (p.boards.show) {
+    box('board', 0, 0, W, H)
+    if (p.boards.turnIn > 0 && T > 0) {
+      box('turnin', 0, 0, W, H)
+      nodes.push(mitres(W * s, H * s, T * s, T * s, p.boards.turnIn))
+    }
+    box('hinge', mid - spine / 2, 0, spine, H)
   }
   if (p.pageBlock.show) {
     // Leaf edges step out from under each page: outer fore-edges and the tail (bottom).

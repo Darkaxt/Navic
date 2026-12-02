@@ -18,7 +18,14 @@ python -m http.server 8765 --bind 127.0.0.1
 - **Book thickness:** the library 3D cover's `bookThicknessFraction` (6% of the cover width per
   100 pages, clamped 6-60%) times a screen scale. It sets the spine and headband width and the
   leaf-edge blocks; progress moves leaves from the right-hand block to the left-hand one.
-- **Back cover turn-ins:** the cover material folds over the board edge and fills the visible back
+- **Case art (kits):** an open, empty case image (GPT) cut into left board, spine and right board,
+  drawn as 9-slices so corners, mitres and spine caps keep their size while the edges stretch. The kit
+  images stay private (D:/Projects/Navic-paper-donors/binding/kits, served on 127.0.0.1:8766 by
+  E:/Temp/navic-paper/binding/cors_server.py); each piece has a `-mask.png` of its cover material.
+- **Cover colour:** the reader's back-cover rule still applies: the book cover's dominant colour tints
+  the cover material only (colour blend over the mask, keeping the art's light and grain). The frame
+  is one width on all four sides.
+- **Back cover turn-ins (drawn mode):** the cover material folds over the board edge and fills the visible back
   cover up to the board, so the board sits where the fold ends. Each corner has a mitre from the
   cover corner to the board corner, with the head/tail flap lying over the side flap.
 - **Gutter:** the shadow where the pages curve into the spine, plus a bulge highlight and an optional
