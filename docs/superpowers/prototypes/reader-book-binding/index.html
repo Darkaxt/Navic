@@ -89,7 +89,7 @@
     <button data-preset="polymer">Polymer: slate</button>
   </div>
   <h2>Screen</h2>
-  <label>Case art <select id="kit"><option value="">Drawn (CSS)</option><option value="cloth">Cloth (GPT)</option><option value="leather">Leather (GPT)</option></select><span></span></label>
+  <label>Case art <select id="kit"><option value="">Drawn (CSS)</option><option value="cloth">Cloth (GPT)</option><option value="leather">Leather (GPT)</option><option value="paperback">Paperback (GPT)</option><option value="slate">Slate (GPT)</option></select><span></span></label>
   <label>Cover colour <input type="color" id="tint" value="#2f5b53"><span></span></label>
   <label>Tint % <input type="range" id="tintOn" min="0" max="100" value="100"><output></output></label>
   <label>Pastedown gap <input type="range" id="inset" min="0" max="80" value="0"><output></output></label>
@@ -144,9 +144,9 @@ let shotUrl = ''
 const presets = {
   none: { kit: '', boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0 },
   paper: { kit: 'cloth', boardOn: true, fold: 70, material: 'cloth', board: '#1f2f63', squares: 40, radius: 5, cloth: 55, boardEdge: 14, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 0 },
-  pulp: { kit: '', boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 6, radius: 2, cloth: 25, boardEdge: 10, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 0 },
+  pulp: { kit: 'paperback', boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 28, radius: 2, cloth: 25, boardEdge: 10, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 0 },
   sized: { kit: 'leather', boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 56, radius: 9, cloth: 70, boardEdge: 30, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 0 },
-  polymer: { kit: '', boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 24, radius: 3, cloth: 0, boardEdge: 4, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 0 },
+  polymer: { kit: 'slate', boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 32, radius: 3, cloth: 0, boardEdge: 4, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 0 },
 }
 
 // Case kits: an open, empty case (GPT) cut into left board, spine and right board, served from the
@@ -155,6 +155,8 @@ const KIT_BASE = 'http://127.0.0.1:8766/kits/'
 const kits = {
   cloth: { frame: 28, hinge: 10, cap: 34 },
   leather: { frame: 40, hinge: 14, cap: 62 },
+  paperback: { frame: 22, hinge: 8, cap: 32 },
+  slate: { frame: 30, hinge: 8, cap: 30 },
 }
 
 // The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), as a share of the cover width.
