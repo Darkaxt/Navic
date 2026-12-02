@@ -866,7 +866,7 @@ class PlaybackService : MediaSessionService(), KoinComponent {
 			val future = checkNotNull(playbackResumption).request(isForPlayback)
 			if (isForPlayback) {
 				val preparation = mediaButtonPreparation
-				Futures.addCallback(future, object : com.google.common.util.concurrent.FutureCallback<MediaSession.MediaItemsWithStartPosition> {
+				Futures.addCallback(future, object : com.google.common.util.concurrent.FutureCallback<MediaSession.MediaItemsWithStartPosition?> {
 					override fun onSuccess(result: MediaSession.MediaItemsWithStartPosition?) = Unit
 					override fun onFailure(error: Throwable) {
 						preparation?.close()

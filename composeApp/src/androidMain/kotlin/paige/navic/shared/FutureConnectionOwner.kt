@@ -26,7 +26,7 @@ internal class FutureConnectionOwner<T : Any>(
 
 		Futures.addCallback(
 			future,
-			object : FutureCallback<T> {
+			object : FutureCallback<T?> {
 				override fun onSuccess(result: T?) {
 					if (result == null) {
 						handleFailure(future, IllegalStateException("Connection completed without a value"))

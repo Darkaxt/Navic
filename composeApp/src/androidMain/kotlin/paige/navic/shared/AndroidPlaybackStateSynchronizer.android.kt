@@ -127,7 +127,7 @@ internal class DefaultAndroidPlaybackStateSynchronizer(
 		continuation.invokeOnCancellation { future.cancel(false) }
 		Futures.addCallback(
 			future,
-			object : FutureCallback<SessionResult> {
+			object : FutureCallback<SessionResult?> {
 				override fun onSuccess(result: SessionResult?) {
 					if (result?.resultCode != SessionResult.RESULT_SUCCESS) {
 						Logger.w("MediaPlayer", "Persisted shuffle order was rejected; using a new order")
