@@ -167,11 +167,13 @@ const kits = {
   slate: { frame: 32, hinge: 8, cap: 30, band: { t: 25, r: 28, b: 25, l: 29 } },
 }
 
-// Case wear: each material's own base (a new cloth case is clean, a paperback scuffs at once), raised
-// by the book's paper effects (plan v5 paperEffects). 0..1.
-const caseWearBase = { cloth: 0.15, leather: 0.2, paperback: 0.3, slate: 0.08, '': 0.15 }
-const caseWearLevel = p => Math.min(1, (caseWearBase[p.kit] ?? 0.15) + (p.caseWear.wear ? 0.35 : 0) +
-  (p.caseWear.liquid ? 0.15 : 0) + (p.caseWear.burn ? 0.25 : 0)) * p.caseWear.scale
+// Case wear comes only from the book's paper effects (plan v5 paperEffects): a book without them has a
+// new, clean case. Two separate amounts, 0..1: rub (handling: the worn art, rubbed light edges, grime)
+// from wear and liquid, and soot (dark scorch stains, never light marks) from burn.
+const caseWearLevel = p => ({
+  rub: Math.min(1, (p.caseWear.wear ? 0.6 : 0) + (p.caseWear.liquid ? 0.15 : 0)) * p.caseWear.scale,
+  soot: (p.caseWear.burn ? 1 : 0) * p.caseWear.scale,
+})
 // Fine grain for the grime (fractal noise, grey), as an SVG data URL.
 const NOISE = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="4" seed="7"/><feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.24  0 0 0 1.6 -0.55"/></filter><rect width="256" height="256" filter="url(#n)"/></svg>')}")`
 const SPECKS = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="turbulence" baseFrequency="0.9" numOctaves="1" seed="3"/><feColorMatrix values="0 0 0 0 0.2  0 0 0 0 0.16  0 0 0 0 0.12  0 0 0 -9 6.2"/></filter><rect width="160" height="160" filter="url(#n)"/></svg>')}")`
@@ -179,20 +181,29 @@ const SPECKS = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http:/
 // its own place so all pieces line up. `dark` multiplies (dirt, stains, scorch: shows on light covers);
 // `light` screens (scuffs, rubbed corners and edges, bleached tide marks: shows on dark covers).
 const caseWearLayers = (level, fx, w, h, drawn) => {
-  const a = v => (v * level).toFixed(3)
+  const a = v => (v * level.rub).toFixed(3), c = v => (v * level.soot).toFixed(3)
   const set = () => {
     const images = [], sizes = [], repeats = []
     const add = (image, size = `${w}px ${h}px`, repeat = 'no-repeat') => { images.push(image); sizes.push(size); repeats.push(repeat) }
     return { images, sizes, repeats, add }
   }
   const dark = set(), light = set()
-  if (fx.burn) dark.add(`radial-gradient(ellipse ${w * 0.22}px ${h * 0.3}px at 100% 100%, rgba(15,8,2,${a(1.1)}), rgba(40,20,5,${a(0.6)}) 45%, transparent 100%)`)
+  if (level.soot > 0) {
+    // Burn: dark soot only. A scorched corner, smoke-darkened outer and tail edges, irregular blotches.
+    dark.add(`radial-gradient(ellipse ${w * 0.22}px ${h * 0.3}px at 100% 100%, rgba(15,8,2,${c(0.95)}), rgba(40,20,5,${c(0.5)}) 45%, transparent 100%)`)
+    for (const [x, y, rx, ry, k] of [[0.03, 0.62, 0.05, 0.16, 0.75], [0.975, 0.33, 0.04, 0.12, 0.6], [0.56, 0.99, 0.12, 0.05, 0.65],
+      [0.28, 0.015, 0.08, 0.035, 0.5], [0.08, 0.97, 0.07, 0.06, 0.7]])
+      dark.add(`radial-gradient(ellipse ${w * rx}px ${h * ry}px at ${w * x}px ${h * y}px, rgba(20,10,4,${c(k)}), rgba(30,16,6,${c(k * 0.45)}) 55%, transparent 100%)`)
+    dark.add(`linear-gradient(90deg, rgba(25,12,4,${c(0.5)}), transparent 4%, transparent 96%, rgba(25,12,4,${c(0.5)}))`)
+    dark.add(`linear-gradient(180deg, transparent 93%, rgba(25,12,4,${c(0.45)}))`)
+  }
   if (fx.liquid) {
     dark.add(`radial-gradient(circle ${h * 0.09}px at ${w * 0.81}px ${h * 0.7}px, rgba(70,40,15,${a(0.25)}) 70%, rgba(70,40,15,${a(0.8)}) 92%, transparent 100%)`)
     light.add(`radial-gradient(circle ${h * 0.11}px at ${w * 0.17}px ${h * 0.27}px, transparent 84%, rgba(150,135,110,${a(0.5)}) 92%, transparent 100%)`)
   }
-  // Kit cases carry their own wear (the GPT worn art); the drawn case gets grime and rubs here.
-  if (!drawn) return { dark, light }
+  // Kit cases show rubbing through their worn art; the drawn case gets grime and rubs here.
+  if (level.soot > 0) dark.add(SPECKS, '160px 160px', 'repeat')
+  if (!drawn || level.rub <= 0) return { dark, light }
   // Handled corners and edges: grime a little in, rubbed lighter at the very edge.
   for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
     dark.add(`radial-gradient(circle ${h * 0.16}px at ${x}px ${y}px, rgba(30,20,10,${a(0.55)}) 20%, transparent 100%)`)
@@ -202,7 +213,7 @@ const caseWearLayers = (level, fx, w, h, drawn) => {
   dark.add(`linear-gradient(180deg, rgba(30,20,10,${a(0.35)}), transparent 8%, transparent 92%, rgba(30,20,10,${a(0.4)}))`)
   light.add(`linear-gradient(90deg, rgba(170,155,130,${a(0.45)}), transparent 0.8%, transparent 99.2%, rgba(170,155,130,${a(0.45)}))`)
   light.add(`linear-gradient(180deg, rgba(170,155,130,${a(0.4)}), transparent 1.2%, transparent 98.8%, rgba(170,155,130,${a(0.45)}))`)
-  dark.add(SPECKS, '160px 160px', 'repeat')
+  if (level.soot <= 0) dark.add(SPECKS, '160px 160px', 'repeat')
   dark.add(NOISE, '256px 256px', 'repeat')
   return { dark, light }
 }
@@ -357,12 +368,12 @@ function render() {
     el.append(text, number)
   }
 
-  const level = p.boards.show ? caseWearLevel(p) : 0
-  $('wearLevel').textContent = level.toFixed(2)
+  const level = p.boards.show ? caseWearLevel(p) : { rub: 0, soot: 0 }
+  $('wearLevel').textContent = `rub ${level.rub.toFixed(2)} · soot ${level.soot.toFixed(2)}`
   const kit = p.boards.show && T > 0 ? kits[p.kit] : null
   const wear = caseWearLayers(level, p.caseWear, W * s, H * s, !kit)
   const wearBox = (x, w, mask) => {
-    if (level <= 0) return
+    if (level.rub <= 0 && level.soot <= 0) return
     for (const [layers, blend] of [[wear.dark, 'multiply'], [wear.light, 'screen']]) {
       if (!layers.images.length) continue
       const el = box('case-wear', x, 0, w, H)
@@ -385,10 +396,10 @@ function render() {
       const widths = [t * kt, r * sx[0], b * kb, l * sx[1]].map(px).join(' ')
       Object.assign(box('kit', x, 0, w, H).style, {
         borderImage: `url("${KIT_BASE}${p.kit}/${name}.png") ${t} ${r} ${b} ${l} fill stretch`, borderWidth: widths })
-      // The same case, well used (a GPT edit of the clean art, same geometry), faded in by the wear.
-      if (level > 0) Object.assign(box('kit', x, 0, w, H).style, {
+      // The same case, well used (a GPT edit of the clean art, same geometry), faded in by the rubbing.
+      if (level.rub > 0) Object.assign(box('kit', x, 0, w, H).style, {
         borderImage: `url("${KIT_BASE}${p.kit}/${name}-worn.png") ${t} ${r} ${b} ${l} fill stretch`, borderWidth: widths,
-        opacity: Math.min(1, level).toFixed(2) })
+        opacity: Math.min(1, level.rub).toFixed(2) })
       if (p.tintStrength > 0) Object.assign(box('kit-tint', x, 0, w, H).style, {
         backgroundColor: p.coverTint, opacity: p.tintStrength, mixBlendMode: 'color',
         webkitMaskBoxImage: `url("${KIT_BASE}${p.kit}/${name}-mask.png") ${t} ${r} ${b} ${l} / ${widths} stretch` })
