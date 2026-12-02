@@ -153,9 +153,10 @@ const drawBurnScorch = async (ctx, burn, width, height, mirrored) => {
 
 // The spine edge is sewn into the binding: the wear cut deckles the head, tail and fore-edge only,
 // so the two pages of a spread meet at the gutter. Fully kept within PlanSpineBound of the page
-// width from the spine, fading back to the template's cut by PlanSpineFade.
+// width from the spine, fading back to the template's cut by PlanSpineFade (long enough that the
+// head and tail deckle resumes without a step).
 export const PlanSpineBound = 0.03
-export const PlanSpineFade = 0.06
+export const PlanSpineFade = 0.12
 // Clears lctx (page space) along the spine. The recto's spine is its left edge; a mirrored
 // (left-hand) page's is its right edge.
 const clearSpine = (lctx, width, height, mirrored) => {
@@ -207,9 +208,8 @@ const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored) => {
   if (wearTemplate) {
     const layer = canvasOf(ctx.canvas.width, ctx.canvas.height)
     const lctx = layer.getContext('2d', ReaderPaperCanvasContext)
+    // The wear toning reaches the spine: clearing it left a pale untoned strip down the gutter.
     framed(lctx, width, height, mirrored, wear.flipY, () => lctx.drawImage(wearTemplate, 0, 0, width, height))
-    // Nor is the spine edge toned like the free edges: no dark rim down the gutter.
-    clearSpine(lctx, width, height, mirrored)
     const burnTemplate = burn ? await pageTemplate(burn.url, 'stretch', width, height) : null
     if (burnTemplate) {
       // Multiply the scorch into the wear only: scorch over white, multiplied, kept to the wear.
