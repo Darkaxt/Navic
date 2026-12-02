@@ -357,6 +357,16 @@ internal class FakeBinderyApiClient(
 		actionHeaders += requestHeaders
 		actionPaths += path
 	}
+
+	val withdrawPaths = mutableListOf<String>()
+
+	override suspend fun withdrawAction(
+		baseUrl: String,
+		requestHeaders: Map<String, String>,
+		path: String
+	) {
+		withdrawPaths += path
+	}
 }
 
 internal class RecordingBinderyMetadataCache : BinderyMetadataCache {

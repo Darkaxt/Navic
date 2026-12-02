@@ -29,7 +29,9 @@ data class BinderyHubState(
 	val continueListening: List<BinderyContinueListeningItem> = emptyList(),
 	val continueReading: List<BinderyContinueReadingItem> = emptyList(),
 	/** Bindery's Whispersync-ready audiobooks (`whispersync=ready`), every page; null until loaded. */
-	val whispersync: BinderyCatalog? = null
+	val whispersync: BinderyCatalog? = null,
+	/** Bindery's books with a ready illustrated edition (`illustrations=ready`), every page; null until loaded. */
+	val illustrated: BinderyCatalog? = null
 )
 
 data class BinderyHubCatalogRow(
@@ -188,7 +190,9 @@ class BinderyHubViewModel(
 				is OptionalIntegrationResult.Stale -> result.data
 				else -> null
 			}
-			val pagedData = firstPages?.withWhispersyncCatalog(languageFilter, ::cachedCatalogPage)
+			val pagedData = firstPages
+				?.withWhispersyncCatalog(languageFilter, ::cachedCatalogPage)
+				?.withIllustratedCatalog(languageFilter, ::cachedCatalogPage)
 			when (result) {
 				is OptionalIntegrationResult.Available -> {
 					val state = pagedData ?: result.data
@@ -211,13 +215,16 @@ class BinderyHubViewModel(
 				}
 			}
 			if (firstPages != null && pagedData != null && result !is OptionalIntegrationResult.Stale) {
-				val livePaged = firstPages.withWhispersyncCatalog(languageFilter) { path ->
+				val liveFetch: suspend (String) -> BinderyCatalog? = { path ->
 					repository.getCatalog(path, forceRefresh = fullRefresh).getOrNull()
 				}
+				val livePaged = firstPages
+					.withWhispersyncCatalog(languageFilter, liveFetch)
+					.withIllustratedCatalog(languageFilter, liveFetch)
 				val shown = _hubState.value
 				// A failed live fetch keeps whatever the cache already showed.
 				if (
-					livePaged.whispersync != null &&
+					(livePaged.whispersync != null || livePaged.illustrated != null) &&
 					livePaged != pagedData &&
 					shown is UiState.Success && shown.data == pagedData
 				) {
@@ -271,6 +278,7 @@ class BinderyHubViewModel(
 				languageFilter = languageFilter
 			)
 		).withWhispersyncCatalog(languageFilter, ::cachedCatalogPage)
+			.withIllustratedCatalog(languageFilter, ::cachedCatalogPage)
 	}
 
 	private suspend fun cachedCatalogPage(path: String): BinderyCatalog? =

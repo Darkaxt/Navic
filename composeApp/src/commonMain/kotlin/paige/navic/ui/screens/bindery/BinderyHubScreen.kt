@@ -42,6 +42,7 @@ import navic.composeapp.generated.resources.title_audiobook_last_read
 import navic.composeapp.generated.resources.title_audiobook_most_popular
 import navic.composeapp.generated.resources.title_audiobook_recently_added
 import navic.composeapp.generated.resources.title_audiobook_whispersync_ready
+import navic.composeapp.generated.resources.title_bindery_illustrated_editions
 import navic.composeapp.generated.resources.title_audiobook_wanted
 import navic.composeapp.generated.resources.title_audiobooks
 import org.jetbrains.compose.resources.StringResource
@@ -534,8 +535,31 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyHubDiscov
 	onOpenCatalog: (BinderyCatalogCard.Link) -> Unit,
 	onOpenFinding: (BinderyCatalogCard.Finding) -> Unit
 ) {
-	binderyWhispersyncReadyAudiobookRow(
+	binderyFilteredBookRow(
+		title = Res.string.title_audiobook_whispersync_ready,
+		destination = Screen.Audiobooks,
+		keyPrefix = "whispersync-ready",
 		items = state.whispersyncReadyAudiobooks(languageFilter),
+		baseUrl = baseUrl,
+		imageRequestHeaders = imageRequestHeaders,
+		bookGridColumns = bookGridColumns,
+		languageFilter = languageFilter,
+		collectionArtworkByPath = collectionArtworkByPath,
+		onResolveCollectionArtwork = onResolveCollectionArtwork,
+		onOpenBook = onOpenBook,
+		onOpenCatalog = onOpenCatalog,
+		onOpenFinding = onOpenFinding
+	)
+	// #84: books whose illustrated edition is ready; See all opens the whole filtered eBook list.
+	binderyFilteredBookRow(
+		title = Res.string.title_bindery_illustrated_editions,
+		destination = Screen.BinderyCatalog(
+			path = BinderyIllustratedEbooksPath,
+			title = "Illustrated editions"
+		),
+		keyPrefix = "illustrated-ready",
+		items = state.illustratedBooks(),
+		seeAll = true,
 		baseUrl = baseUrl,
 		imageRequestHeaders = imageRequestHeaders,
 		bookGridColumns = bookGridColumns,
@@ -560,8 +584,12 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyHubDiscov
 	)
 }
 
-private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyWhispersyncReadyAudiobookRow(
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyFilteredBookRow(
+	title: StringResource,
+	destination: Screen,
+	keyPrefix: String,
 	items: List<BinderyCatalogCard.Book>,
+	seeAll: Boolean = false,
 	baseUrl: String,
 	imageRequestHeaders: Map<String, String>,
 	bookGridColumns: Int,
@@ -574,11 +602,11 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyWhispersy
 ) {
 	if (items.isEmpty()) return
 	horizontalSectionWithAvailableWidth(
-		title = Res.string.title_audiobook_whispersync_ready,
-		destination = Screen.Audiobooks,
+		title = title,
+		destination = destination,
 		state = UiState.Success(items),
-		key = { card -> "whispersync-ready-${card.id}" },
-		seeAll = false
+		key = { card -> "$keyPrefix-${card.id}" },
+		seeAll = seeAll
 	) { card, availableWidth ->
 		val cardWidth = binderyCarouselCardWidthDp(
 			columns = bookGridColumns,

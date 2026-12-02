@@ -684,11 +684,20 @@ class BinderyRepository(
 		}
 	}
 
-	suspend fun performAction(path: String): Result<Unit> {
+	suspend fun performAction(path: String): Result<Unit> = runAction(path, withdraw = false)
+
+	/** Withdraws a Bindery request (DELETE on the action route), then drops the book's cached metadata. */
+	suspend fun withdrawAction(path: String): Result<Unit> = runAction(path, withdraw = true)
+
+	private suspend fun runAction(path: String, withdraw: Boolean): Result<Unit> {
 		val label = readerPublicationResourceLogLabel(path)
-		Logger.i(TAG, "Bindery action request path=$label")
+		Logger.i(TAG, "Bindery action request path=$label withdraw=$withdraw")
 		return withConfiguredClient { baseUrl, headers ->
-			apiClient.performAction(baseUrl, headers, path)
+			if (withdraw) {
+				apiClient.withdrawAction(baseUrl, headers, path)
+			} else {
+				apiClient.performAction(baseUrl, headers, path)
+			}
 			invalidateBinderyAction(baseUrl, path)
 			Logger.i(TAG, "Bindery action completed path=$label")
 		}.onFailure { error ->

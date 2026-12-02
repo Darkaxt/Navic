@@ -248,6 +248,30 @@ class BinderyRepositoryTest {
 		)
 	}
 
+	@Test
+	fun withdrawActionDeletesTheRouteAndDropsTheBooksManifest() = runBlocking {
+		val apiClient = FakeBinderyApiClient()
+		val metadataCache = RecordingBinderyMetadataCache()
+		val repository = BinderyRepository(
+			preferenceManager = PreferenceManager(MapSettings()).apply {
+				binderyEnabled = true
+				binderyOpdsBaseUrl = "https://bindery.example.com/opds"
+				binderyApiKey = "secret"
+			},
+			apiClient = apiClient,
+			metadataCache = metadataCache
+		)
+
+		repository.withdrawAction("/opds/books/42/illustrations/request").getOrThrow()
+
+		assertEquals(listOf("/opds/books/42/illustrations/request"), apiClient.withdrawPaths)
+		assertEquals(emptyList(), apiClient.actionPaths)
+		assertTrue(
+			Triple("https://bindery.example.com/opds", BinderyMetadataPayloadType.Manifest, "42") in
+				metadataCache.clearedPayloads
+		)
+	}
+
 	private fun syncTestRecord(payloadType: String, path: String) = BinderyMetadataCacheRecord(
 		cacheKey = "$payloadType:$path",
 		baseUrl = "https://bindery.example.com/opds",

@@ -6,6 +6,7 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.accept
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.head
 import io.ktor.client.request.header
@@ -181,6 +182,15 @@ interface BinderyApiClient {
 		requestHeaders: Map<String, String>,
 		path: String
 	)
+
+	/** DELETE on a Bindery action route (withdrawing an illustrations request, #84). */
+	suspend fun withdrawAction(
+		baseUrl: String,
+		requestHeaders: Map<String, String>,
+		path: String
+	) {
+		throw UnsupportedOperationException("Bindery withdraw is not supported by this client.")
+	}
 }
 
 internal class KtorBinderyApiClient(
@@ -613,6 +623,22 @@ internal class KtorBinderyApiClient(
 		}
 		if (!response.status.isSuccess()) {
 			throw BinderyApiException(response.status, binderyHttpErrorMessage("Bindery OPDS action", response.status))
+		}
+	}
+
+	override suspend fun withdrawAction(
+		baseUrl: String,
+		requestHeaders: Map<String, String>,
+		path: String
+	) {
+		val safePath = path.trim().takeIf { it.isNotEmpty() }
+			?: throw IllegalStateException("Bindery action path is required.")
+		val response = client.delete(binderyEndpoint(baseUrl, safePath)) {
+			binderyJsonRequest(baseUrl, requestHeaders)
+			accept(ContentType.Application.Json)
+		}
+		if (!response.status.isSuccess()) {
+			throw BinderyApiException(response.status, binderyHttpErrorMessage("Bindery OPDS withdraw", response.status))
 		}
 	}
 }
