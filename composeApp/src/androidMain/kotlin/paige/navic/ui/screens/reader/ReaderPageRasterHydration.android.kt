@@ -42,7 +42,8 @@ internal fun readerPageRasterLeafGeometry(
 		fullLeafRect = full?.toPixelRect(),
 		leftLeafRect = left?.toPixelRect(),
 		gutterRect = gutter?.toPixelRect(),
-		rightLeafRect = right?.toPixelRect()
+		rightLeafRect = right?.toPixelRect(),
+		carriesCase = metadata.carriesCase
 	)
 }
 

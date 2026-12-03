@@ -4357,7 +4357,8 @@ internal class ReaderPageTurnBundleSource(
 		leftLeafRect = leafGeometry.leftLeafRect?.toRasterRect(),
 		gutterRect = leafGeometry.gutterRect?.toRasterRect(),
 		rightLeafRect = leafGeometry.rightLeafRect?.toRasterRect(),
-		reverseFaceColor = reverseFaceColor
+		reverseFaceColor = reverseFaceColor,
+		carriesCase = leafGeometry.carriesCase
 	)
 
 	private fun paige.navic.reader.ReaderPageTurnPixelRect.toRasterRect() = ReaderPageRasterRect(

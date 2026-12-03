@@ -74,6 +74,7 @@ export const readerSurfacePageDecorationGeometry = ({
   shellCoverVisible = false,
   coverTint = null,
   layoutProfile = null,
+  bookProgress = null,
 } = {}) => {
   const parsedGap = Number.parseFloat(String(foliateGap || ''))
   const gapPercent = spreadMode === 'spread' && Number.isFinite(parsedGap)
@@ -115,6 +116,8 @@ export const readerSurfacePageDecorationGeometry = ({
     paperStock: readerPaperStockKey(settings?.paperStock),
     coverTint,
     layoutProfile,
+    // Reading progress through the book (0..1), for the binding's page blocks; null when unknown.
+    bookProgress: Number.isFinite(Number(bookProgress)) && bookProgress !== null ? Math.min(1, Math.max(0, Number(bookProgress))) : null,
   }
 }
 

@@ -160,7 +160,8 @@ internal fun readerAlternateLayoutRaster(
 		leftLeafRect = leaf.leftLeafRect?.toAlternateRasterRect(),
 		gutterRect = leaf.gutterRect?.toAlternateRasterRect(),
 		rightLeafRect = leaf.rightLeafRect?.toAlternateRasterRect(),
-		reverseFaceColor = readerPageTurnOpaqueColor(layout.captureGeometry.reverseFaceColorArgb)
+		reverseFaceColor = readerPageTurnOpaqueColor(layout.captureGeometry.reverseFaceColorArgb),
+		carriesCase = leaf.carriesCase
 	)
 }
 

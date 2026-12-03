@@ -73,7 +73,9 @@ internal data class ReaderPlayLikeCurlRasterLayout(
 	val fullLeafRect: ReaderPlayLikeCurlPhysicalRect?,
 	val leftLeafRect: ReaderPlayLikeCurlPhysicalRect?,
 	val gutterRect: ReaderPlayLikeCurlPhysicalRect?,
-	val rightLeafRect: ReaderPlayLikeCurlPhysicalRect?
+	val rightLeafRect: ReaderPlayLikeCurlPhysicalRect?,
+	// The surface bitmap draws the book's case itself: no board strip beside the leaves.
+	val carriesCase: Boolean = false
 ) {
 	init {
 		require(surfaceRectInWindow.width > 0)
@@ -132,7 +134,7 @@ internal data class ReaderPlayLikeCurlRasterLayout(
 		rendererWidth: Int,
 		rendererHeight: Int
 	): PageDisplayRect? {
-		if (rendererWidth <= 0 || rendererHeight <= 0) return null
+		if (carriesCase || rendererWidth <= 0 || rendererHeight <= 0) return null
 		val page = physicalRect(leaf) ?: return null
 		val surfaceWidth = surfaceRectInWindow.width
 		val leftReveal = page.left
@@ -308,7 +310,8 @@ internal fun readerPlayLikeCurlRasterLayout(
 		fullLeafRect = full,
 		leftLeafRect = left,
 		gutterRect = gutter,
-		rightLeafRect = right
+		rightLeafRect = right,
+		carriesCase = geometry.carriesCase
 	)
 }
 

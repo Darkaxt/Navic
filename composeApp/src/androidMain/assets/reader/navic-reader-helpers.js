@@ -51,6 +51,7 @@ import {
   readerSurfaceBackCoverBackground,
   readerSurfacePageDecorationGeometry,
 } from './navic-reader-paper-surface.js'
+import { readerBindingKit, updateReaderBindingLayer } from './navic-reader-binding.js'
 import {
   ReaderPaperStockTextureAlpha,
   paintReaderPaperStockArtwork,
@@ -1083,7 +1084,17 @@ export const updateReaderStaticPaperBackingLayer = (layer, textureSlots, setting
   const heightPx = `${height}px`
   const palette = readerPaperPalette(settings?.paperStock)
   const backCoverVisible = decorationGeometry?.backCoverVisible === true
-  const backCoverBackground = readerSurfaceBackCoverBackground(settings, decorationGeometry)
+  // A plan with a case kit draws the open case (navic-reader-binding.js) in place of the board strip.
+  const binding = backCoverVisible && readerBindingKit(settings) != null && updateReaderBindingLayer(layer, {
+    settings,
+    width,
+    height,
+    spread: decorationGeometry?.boundedSpread === true,
+    progress: decorationGeometry?.bookProgress ?? 0,
+    coverTint: decorationGeometry?.coverTint || null,
+  })
+  if (!binding && layer.hasAttribute('data-navic-binding-kit')) updateReaderBindingLayer(layer, { settings: null })
+  const backCoverBackground = binding ? 'none' : readerSurfaceBackCoverBackground(settings, decorationGeometry)
   setStylesImportant(layer, {
     position: 'fixed',
     inset: '0px',

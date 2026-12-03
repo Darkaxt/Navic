@@ -9,6 +9,9 @@ import java.util.Objects;
  * transform its validated geometry, but it does not infer publication semantics.
  */
 public final class PageMaterial {
+    /** Uncovered background left fully transparent: the host view behind the surface shows there. */
+    public static final int TRANSPARENT_UNCOVERED_BACKGROUND = 0;
+
     private final long generationId;
     private final int frontPaperColorArgb;
     private final int reversePaperColorArgb;
@@ -37,7 +40,9 @@ public final class PageMaterial {
         requireOpaque(frontPaperColorArgb, "Front paper");
         requireOpaque(reversePaperColorArgb, "Reverse paper");
         requireOpaque(fixedBorderColorArgb, "Fixed border");
-        requireOpaque(uncoveredBackgroundColorArgb, "Uncovered background");
+        if (uncoveredBackgroundColorArgb != TRANSPARENT_UNCOVERED_BACKGROUND) {
+            requireOpaque(uncoveredBackgroundColorArgb, "Uncovered background");
+        }
         if (fixedBorderWidthPx <= 0) {
             throw new IllegalArgumentException("Fixed border width must be positive");
         }

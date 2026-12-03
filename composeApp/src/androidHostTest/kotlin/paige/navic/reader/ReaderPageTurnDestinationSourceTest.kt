@@ -1260,7 +1260,7 @@ class ReaderPageTurnDestinationSourceTest {
 		val runtime = readerAssetRoot().resolve("navic-reader.js").readText()
 		val preview = readerAssetRoot().resolve("navic-reader-page-turn-preview.js").readText()
 		val captureGeometry = preview
-			.substringAfter("function pageTurnCaptureGeometry() {")
+			.substringAfter("function pageTurnCaptureGeometry(visualPageOrdinal = null) {")
 			.substringBefore("\n}\n")
 
 		assertContains(runtime, "pageTurnCaptureGeometry: () => runtime.pageTurnCaptureGeometry()")

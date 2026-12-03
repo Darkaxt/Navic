@@ -1201,7 +1201,15 @@ internal fun readerPageTurnCaptureGeometry(
 					width = item["width"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null,
 					height = item["height"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
 				)
-			}
+			},
+		bounds = json["bounds"]?.let { runCatching { it.jsonObject }.getOrNull() }?.let { item ->
+			val left = item["left"]?.jsonPrimitive?.doubleOrNull?.takeIf(Double::isFinite)
+			val top = item["top"]?.jsonPrimitive?.doubleOrNull?.takeIf(Double::isFinite)
+			val width = item["width"]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() && it > 0.0 }
+			val height = item["height"]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() && it > 0.0 }
+			if (left == null || top == null || width == null || height == null) null
+			else ReaderPageTurnPageRect(ReaderPageTurnPageRole.Full, left, top, width, height)
+		}
 	)
 }.getOrNull()
 

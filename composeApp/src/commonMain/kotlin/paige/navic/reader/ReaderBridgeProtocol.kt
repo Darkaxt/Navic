@@ -1795,8 +1795,18 @@ private fun JsonObject.toWhispersyncCaptureGeometry(): ReaderPageTurnCaptureGeom
 		viewportWidth = viewportWidth,
 		viewportHeight = viewportHeight,
 		mode = mode,
-		pages = resolvedPages
+		pages = resolvedPages,
+		bounds = (get("bounds") as? JsonObject)?.toReaderPageTurnBounds()
 	)
+}
+
+/** The capture's surface around paper-only pages (a book with a case kit); role-less. */
+private fun JsonObject.toReaderPageTurnBounds(): ReaderPageTurnPageRect? {
+	val left = doubleValue("left")?.takeIf(Double::isFinite) ?: return null
+	val top = doubleValue("top")?.takeIf(Double::isFinite) ?: return null
+	val width = doubleValue("width")?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+	val height = doubleValue("height")?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+	return ReaderPageTurnPageRect(ReaderPageTurnPageRole.Full, left, top, width, height)
 }
 
 private fun JsonObject.toWhispersyncPageRect(): ReaderPageTurnPageRect? {

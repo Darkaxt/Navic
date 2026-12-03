@@ -626,4 +626,29 @@ class ReaderPlayLikeCurlFoliateRasterSourceTest {
 		}
 		error("Could not locate $relativePath from ${System.getProperty("user.dir")}")
 	}
+
+	@Test
+	fun aCaseCarryingRasterHasNoNativeBoardStrip() {
+		val layout = readerPlayLikeCurlRasterLayout(
+			geometry = paige.navic.reader.ReaderPageTurnLeafGeometry(
+				fullLeafRect = null,
+				leftLeafRect = paige.navic.reader.ReaderPageTurnPixelRect(40, 25, 500, 475),
+				gutterRect = paige.navic.reader.ReaderPageTurnPixelRect(500, 25, 500, 475),
+				rightLeafRect = paige.navic.reader.ReaderPageTurnPixelRect(500, 25, 960, 475),
+				carriesCase = true
+			),
+			bitmapWidth = 1_000,
+			bitmapHeight = 500,
+			surfaceLeftInWindow = 0,
+			surfaceTopInWindow = 0,
+			surfaceRightInWindow = 1_000,
+			surfaceBottomInWindow = 500
+		)!!
+
+		assertEquals(true, layout.carriesCase)
+		for (leaf in listOf(ReaderPlayLikeCurlFoliateLeaf.Left, ReaderPlayLikeCurlFoliateLeaf.Right)) {
+			assertNull(layout.pageBackingRect(leaf, 0, 0, 1_000, 500))
+		}
+		assertEquals(karacken.curl.PageDisplayRect(40, 25, 500, 475), layout.displayRect(ReaderPlayLikeCurlFoliateLeaf.Left))
+	}
 }

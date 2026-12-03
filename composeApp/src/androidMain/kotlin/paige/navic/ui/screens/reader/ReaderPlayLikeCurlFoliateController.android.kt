@@ -5680,7 +5680,8 @@ internal class ReaderPlayLikeCurlFoliateController(
 			image.material.frontPaperColorArgb,
 			image.material.reversePaperColorArgb,
 			image.material.fixedBorderColorArgb,
-			readerPlayLikeCurlBackCoverColorArgb(backCoverTint, image.paperColorArgb)
+			if (image.layout.carriesCase) PageMaterial.TRANSPARENT_UNCOVERED_BACKGROUND
+			else readerPlayLikeCurlBackCoverColorArgb(backCoverTint, image.paperColorArgb)
 				?: image.material.uncoveredBackgroundColorArgb,
 			image.leaf.pageLeafRole(),
 			displayRect,
@@ -5717,7 +5718,8 @@ internal class ReaderPlayLikeCurlFoliateController(
 			borrowed.material.frontPaperColorArgb,
 			borrowed.material.reversePaperColorArgb,
 			borrowed.material.fixedBorderColorArgb,
-			readerPlayLikeCurlBackCoverColorArgb(backCoverTint, borrowed.paperColorArgb)
+			if (borrowed.layout.carriesCase) PageMaterial.TRANSPARENT_UNCOVERED_BACKGROUND
+			else readerPlayLikeCurlBackCoverColorArgb(backCoverTint, borrowed.paperColorArgb)
 				?: borrowed.material.uncoveredBackgroundColorArgb,
 			foliateLeaf.pageLeafRole(),
 			displayRect,
@@ -5771,7 +5773,8 @@ internal class ReaderPlayLikeCurlFoliateController(
 			borrowed.material.frontPaperColorArgb,
 			borrowed.material.reversePaperColorArgb,
 			borrowed.material.fixedBorderColorArgb,
-			readerPlayLikeCurlBackCoverColorArgb(backCoverTint, borrowed.paperColorArgb)
+			if (borrowed.layout.carriesCase) PageMaterial.TRANSPARENT_UNCOVERED_BACKGROUND
+			else readerPlayLikeCurlBackCoverColorArgb(backCoverTint, borrowed.paperColorArgb)
 				?: borrowed.material.uncoveredBackgroundColorArgb,
 			foliateLeaf.pageLeafRole(),
 			displayRect,

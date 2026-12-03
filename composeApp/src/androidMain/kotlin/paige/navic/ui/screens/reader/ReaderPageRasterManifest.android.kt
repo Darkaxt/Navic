@@ -9,6 +9,7 @@ import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -123,7 +124,8 @@ internal data class ReaderPageRasterMetadata(
 	val leftLeafRect: ReaderPageRasterRect?,
 	val gutterRect: ReaderPageRasterRect?,
 	val rightLeafRect: ReaderPageRasterRect?,
-	val reverseFaceColor: Int
+	val reverseFaceColor: Int,
+	val carriesCase: Boolean = false
 )
 
 internal data class ReaderPageRasterManifestEntry(
@@ -291,6 +293,7 @@ private fun ReaderPageRasterMetadata.toJson(): JsonObject = buildJsonObject {
 	put("gutterRect", gutterRect?.toJson() ?: JsonNull)
 	put("rightLeafRect", rightLeafRect?.toJson() ?: JsonNull)
 	put("reverseFaceColor", reverseFaceColor)
+	if (carriesCase) put("carriesCase", true)
 }
 
 private fun ReaderPageRasterRect.toJson(): JsonObject = buildJsonObject {
@@ -336,7 +339,8 @@ private fun JsonObject.toRasterMetadata(): ReaderPageRasterMetadata = ReaderPage
 	leftLeafRect = optionalRect("leftLeafRect"),
 	gutterRect = optionalRect("gutterRect"),
 	rightLeafRect = optionalRect("rightLeafRect"),
-	reverseFaceColor = int("reverseFaceColor")
+	reverseFaceColor = int("reverseFaceColor"),
+	carriesCase = get("carriesCase")?.jsonPrimitive?.booleanOrNull == true
 )
 
 private fun JsonObject.optionalRect(name: String): ReaderPageRasterRect? =

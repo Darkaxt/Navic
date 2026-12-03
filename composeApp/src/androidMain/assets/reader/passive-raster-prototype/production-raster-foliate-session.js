@@ -184,6 +184,9 @@ const renderPassiveDecorations = (view, target) => {
     shellCoverVisible: false,
     coverTint: null,
     layoutProfile,
+    bookProgress: Number(target.bookPageCount) > 1 && Number.isFinite(Number(target.visualPageOrdinal))
+      ? Number(target.visualPageOrdinal) / (Number(target.bookPageCount) - 1)
+      : null,
   })
   const slotsFor = resolveVariant => currentSlots(readerAdjacentPaperTextureSlots({
     publicationUrl: target.publicationUrl,

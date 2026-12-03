@@ -490,7 +490,7 @@ function pageTurnPassiveRasterDescriptor(visualPageOrdinal, layout = null) {
   const paginationProfile = layout ? layout.profile : this.paginationProfile
   const paginationFingerprint = layout ? layout.fingerprint : this.paginationFingerprint
   const locator = readerPageLocatorForVisualIndex(paginationProfile, ordinal)
-  const captureGeometry = layout ? layout.captureGeometry : this.pageTurnCaptureGeometry()
+  const captureGeometry = layout ? layout.captureGeometry : this.pageTurnCaptureGeometry(ordinal)
   if (!locator || !captureGeometry || !this.publicationUrl || !paginationFingerprint) {
     return null
   }
@@ -582,7 +582,7 @@ function pageTurnPassiveRasterManifestInputs(
     })
   }
   const descriptor = pageTurnPassiveRasterDescriptor.call(this, ordinal, layout)
-  const captureGeometry = layout ? layout.captureGeometry : this.pageTurnCaptureGeometry()
+  const captureGeometry = layout ? layout.captureGeometry : this.pageTurnCaptureGeometry(ordinal)
   if (!descriptor || !captureGeometry) {
     return Object.freeze({
       failureReason: 'current-live-profile-or-layout-unavailable',

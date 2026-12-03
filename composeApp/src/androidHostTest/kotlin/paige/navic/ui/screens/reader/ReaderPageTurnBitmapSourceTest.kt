@@ -855,4 +855,19 @@ class ReaderPageTurnBitmapSourceTest {
 	)
 
 	private class PresentedCandidate
+
+	@Test
+	fun captureGeometryReadsTheCaseBoundsAndIgnoresAnInvalidOne() {
+		val pages = """"pages":[{"role":"full","left":30,"top":24,"width":900,"height":1400}]"""
+		val cased = readerPageTurnCaptureGeometry(
+			"""{"viewportWidth":960,"viewportHeight":1448,"mode":"single",$pages,"bounds":{"left":0,"top":0,"width":960,"height":1448}}"""
+		)!!
+		assertTrue(cased.carriesCase)
+		assertEquals(960.0, cased.bounds!!.width)
+		val broken = readerPageTurnCaptureGeometry(
+			"""{"viewportWidth":960,"viewportHeight":1448,"mode":"single",$pages,"bounds":{"left":0,"top":0,"width":0,"height":1448}}"""
+		)!!
+		assertFalse(broken.carriesCase)
+		assertFalse(readerPageTurnCaptureGeometry("""{"viewportWidth":960,"viewportHeight":1448,"mode":"single",$pages}""")!!.carriesCase)
+	}
 }

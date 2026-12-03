@@ -19,6 +19,7 @@ import {
   setStylesImportant,
 } from './navic-reader-helpers.js'
 import { readerPaperPalette } from './navic-reader-settings.js'
+import { readerBindingCaptureRects } from './navic-reader-binding.js'
 import { stableHash } from './navic-reader-identity.js'
 import { readerPaperPlanDigest } from './navic-reader-paper-plan.js'
 import { waitForReaderViewPrints } from './navic-reader-print-media.js'
@@ -430,7 +431,7 @@ const readerCssColorToArgb = color => {
   return (0xff000000 | rgb) >>> 0
 }
 
-function pageTurnCaptureGeometry() {
+function pageTurnCaptureGeometry(visualPageOrdinal = null) {
   const viewport = readerViewportSize()
   const pageBox = readerAdaptiveFoliatePageBox(viewport, this.readerSettings)
   const spreadMode = readerSurfaceSpreadMode({
@@ -464,9 +465,28 @@ function pageTurnCaptureGeometry() {
     width: percentPixels(page?.width, viewport.width),
     height: viewport.height,
   })
-  const pages = spreadMode === 'spread'
-    ? [pageRect('left', geometry.pages.left), pageRect('right', geometry.pages.right)]
-    : [pageRect('full', geometry.pages.full)]
+  // A book with a case kit turns paper-only leaves over the case (navic-reader-binding.js); each
+  // page's rects follow its own place in the book.
+  const position = this.currentPagePosition
+  const ordinal = Number.isFinite(Number(visualPageOrdinal)) && visualPageOrdinal !== null
+    ? Number(visualPageOrdinal)
+    : Number(position?.pageIndex)
+  const count = position?.pageCountSource === 'pagination-profile' ? Number(position?.pageCount) : NaN
+  const binding = geometry.backCoverVisible
+    ? readerBindingCaptureRects({
+      settings: this.readerSettings,
+      width: viewport.width,
+      height: viewport.height,
+      spread: spreadMode === 'spread',
+      progress: count > 1 && Number.isFinite(ordinal) ? ordinal / (count - 1) : 0,
+      devicePixelRatio: window.devicePixelRatio,
+    })
+    : null
+  const pages = binding
+    ? binding.pages
+    : spreadMode === 'spread'
+      ? [pageRect('left', geometry.pages.left), pageRect('right', geometry.pages.right)]
+      : [pageRect('full', geometry.pages.full)]
   const background = readerPaperPalette(this.readerSettings?.paperStock).background
   const reverseFaceColorArgb = readerCssColorToArgb(background)
   return {
@@ -474,6 +494,7 @@ function pageTurnCaptureGeometry() {
     viewportHeight: viewport.height,
     mode: spreadMode === 'spread' ? 'spread' : 'single',
     pages,
+    ...(binding ? { bounds: binding.bounds } : {}),
     reverseFaceColorArgb,
   }
 }
@@ -500,7 +521,7 @@ function pageTurnRasterDescriptor(pageIndex) {
   }
   const locator = readerPageLocatorForVisualIndex(this.paginationProfile, normalizedPageIndex)
   if (!locator) return null
-  const geometry = this.pageTurnCaptureGeometry()
+  const geometry = this.pageTurnCaptureGeometry(normalizedPageIndex)
   const render = this.paginationProfile?.render || null
   const settings = this.readerSettings || {}
   const layoutState = {

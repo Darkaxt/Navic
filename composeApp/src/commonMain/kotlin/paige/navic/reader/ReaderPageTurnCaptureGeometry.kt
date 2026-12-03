@@ -30,7 +30,9 @@ data class ReaderPageTurnLeafGeometry(
 	val fullLeafRect: ReaderPageTurnPixelRect?,
 	val leftLeafRect: ReaderPageTurnPixelRect?,
 	val gutterRect: ReaderPageTurnPixelRect?,
-	val rightLeafRect: ReaderPageTurnPixelRect?
+	val rightLeafRect: ReaderPageTurnPixelRect?,
+	// The bitmap carries the book's case around paper-only leaves: no native board strip beside them.
+	val carriesCase: Boolean = false
 ) {
 	fun activeLeafRect(
 		direction: ReaderPageTurnPhysicalDirection,
@@ -52,19 +54,43 @@ data class ReaderPageTurnCaptureGeometry(
 	val pages: List<ReaderPageTurnPageRect>,
 	val reverseFaceColorArgb: Long? = null,
 	// Live WordSync highlight boxes (viewport CSS px): stored rasters never carry them.
-	val maskRects: List<ReaderPageTurnPageRect> = emptyList()
+	val maskRects: List<ReaderPageTurnPageRect> = emptyList(),
+	// The captured surface (viewport CSS px) when it is larger than the pages: a book with a case kit
+	// turns paper-only leaves and keeps the case around them in the capture. Null: the pages' union.
+	val bounds: ReaderPageTurnPageRect? = null
 ) {
-	/** [maskRects] in the captured bitmap's pixels (the bitmap spans the union of [pages]), padded. */
+	/** Whether the capture carries the book's case around paper-only pages (no native board strip). */
+	val carriesCase: Boolean get() = bounds != null
+
+	private class SurfaceBounds(val left: Double, val top: Double, val right: Double, val bottom: Double)
+
+	private fun surfaceBounds(validPages: List<ReaderPageTurnPageRect>): SurfaceBounds? {
+		val box = bounds?.takeIf {
+			it.left.isFinite() && it.top.isFinite() && it.width.isFinite() && it.height.isFinite() &&
+				it.width > 0.0 && it.height > 0.0
+		}
+		if (box != null) return SurfaceBounds(box.left, box.top, box.left + box.width, box.top + box.height)
+		if (validPages.isEmpty()) return null
+		return SurfaceBounds(
+			validPages.minOf { it.left },
+			validPages.minOf { it.top },
+			validPages.maxOf { it.left + it.width },
+			validPages.maxOf { it.top + it.height }
+		)
+	}
+
+	/** [maskRects] in the captured bitmap's pixels (the bitmap spans [bounds], else the union of [pages]), padded. */
 	fun maskBitmapRects(bitmapWidth: Int, bitmapHeight: Int, paddingPx: Int = 4): List<ReaderPageTurnPixelRect> {
 		if (bitmapWidth <= 0 || bitmapHeight <= 0 || maskRects.isEmpty()) return emptyList()
 		val validPages = pages.filter {
 			it.left.isFinite() && it.top.isFinite() && it.width > 0.0 && it.height > 0.0
 		}
 		if (validPages.isEmpty()) return emptyList()
-		val surfaceLeft = validPages.minOf { it.left }
-		val surfaceTop = validPages.minOf { it.top }
-		val surfaceWidth = validPages.maxOf { it.left + it.width } - surfaceLeft
-		val surfaceHeight = validPages.maxOf { it.top + it.height } - surfaceTop
+		val surface = surfaceBounds(validPages) ?: return emptyList()
+		val surfaceLeft = surface.left
+		val surfaceTop = surface.top
+		val surfaceWidth = surface.right - surfaceLeft
+		val surfaceHeight = surface.bottom - surfaceTop
 		if (surfaceWidth <= 0.0 || surfaceHeight <= 0.0) return emptyList()
 		val scaleX = bitmapWidth / surfaceWidth
 		val scaleY = bitmapHeight / surfaceHeight
@@ -90,10 +116,11 @@ data class ReaderPageTurnCaptureGeometry(
 				it.width > 0.0 && it.height > 0.0
 		}
 		if (validPages.isEmpty()) return null
-		val surfaceLeft = validPages.minOf { it.left }
-		val surfaceTop = validPages.minOf { it.top }
-		val surfaceRight = validPages.maxOf { it.left + it.width }
-		val surfaceBottom = validPages.maxOf { it.top + it.height }
+		val surface = surfaceBounds(validPages) ?: return null
+		val surfaceLeft = surface.left
+		val surfaceTop = surface.top
+		val surfaceRight = surface.right
+		val surfaceBottom = surface.bottom
 		val surfaceWidth = surfaceRight - surfaceLeft
 		val surfaceHeight = surfaceBottom - surfaceTop
 		if (surfaceWidth <= 0.0 || surfaceHeight <= 0.0) return null
@@ -114,7 +141,8 @@ data class ReaderPageTurnCaptureGeometry(
 					?: validPages.firstOrNull()?.let(::toBitmapRect),
 				leftLeafRect = null,
 				gutterRect = null,
-				rightLeafRect = null
+				rightLeafRect = null,
+				carriesCase = carriesCase
 			)
 			ReaderPageTurnLayoutMode.Spread -> {
 				val left = pageRect(ReaderPageTurnPageRole.Left)
@@ -133,7 +161,8 @@ data class ReaderPageTurnCaptureGeometry(
 					fullLeafRect = null,
 					leftLeafRect = left,
 					gutterRect = gutter,
-					rightLeafRect = right
+					rightLeafRect = right,
+					carriesCase = carriesCase
 				)
 			}
 		}
@@ -176,6 +205,7 @@ data class ReaderPageTurnCaptureGeometry(
 		webViewWidth: Int,
 		webViewHeight: Int
 	): ReaderPageTurnPixelRect? {
+		bounds?.toWindowPixels(webViewWindowLeft, webViewWindowTop, webViewWidth, webViewHeight)?.let { return it }
 		val pixelPages = pages.mapNotNull {
 			it.toWindowPixels(webViewWindowLeft, webViewWindowTop, webViewWidth, webViewHeight)
 		}

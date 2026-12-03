@@ -567,6 +567,10 @@ function renderSurfacePaperTextureLayers() {
     shellCoverVisible: this.shellCoverVisible,
     coverTint: this.shellCoverDominantColor,
     layoutProfile: this.surfacePaperLayoutProfile,
+    bookProgress: this.currentPagePosition?.pageCountSource === 'pagination-profile' &&
+      Number(this.currentPagePosition?.pageCount) > 1 && Number.isFinite(decorationPageIndex)
+      ? decorationPageIndex / (Number(this.currentPagePosition.pageCount) - 1)
+      : null,
   })
   if (this.surfaceTextureVariant) {
     this.surfaceTextureLayer = this.surfaceTextureLayer && readerRoot.contains(this.surfaceTextureLayer)

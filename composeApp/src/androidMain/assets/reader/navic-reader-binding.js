@@ -1,0 +1,294 @@
+// The open book's case around the pages (owner-agreed binding lab,
+// docs/superpowers/prototypes/reader-book-binding/index.html, values of 2026-12-02/03).
+// The case art (kit) comes from Bindery's paper plan v5 `binding` block, stored by the app and
+// mapped role -> URL in `paperPlan.binding.images` (left, left-mask, left-worn, left-burnt, spine...).
+// A book without a kit keeps the plain board strip. Lengths are in CSS px; the lab's tablet px
+// (2960 x 1848) scale by the screen's long side.
+
+export const ReaderBindingLabWidth = 2960
+export const ReaderBindingFramePx = 24
+// Page block: 10% of the library cover's thickness on screen (calibrated on The Way of Kings).
+export const ReaderBindingBlockScreenScale = 0.1
+export const ReaderBindingStitchPages = 16
+// Case wear from the book's paper effects: normal wear 100%, liquid and burn at the maximum (200%).
+export const ReaderBindingCaseWearScale = Object.freeze({ wear: 1, liquid: 2, burn: 2 })
+
+// Per-kit lab preset values (paper -> cloth, pulp -> paperback, sized -> leather, polymer -> slate).
+const ReaderBindingKitLook = Object.freeze({
+  cloth: { minBlock: 3, bottom: 3, headband: ['#c9a24a', '#7a2420'] },
+  paperback: { minBlock: 3, bottom: 3, headband: null },
+  leather: { minBlock: 4, bottom: 4, headband: ['#b08a3e', '#2f3a24'] },
+  slate: { minBlock: 2, bottom: 2, headband: null },
+})
+const ReaderBindingLeaf = '#e3d6ba'
+const ReaderBindingLeafGap = '#a8977a'
+const ReaderBindingStackLight = 0.88
+const ReaderBindingThread = { colour: '#efe6cf', opacity: 0.85 }
+
+/** The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), a share of the cover width. */
+export const readerBindingThicknessFraction = pages =>
+  Math.min(60, Math.max(6, 6 * (Number(pages) > 0 ? Number(pages) : 300) / 100)) / 100
+
+/** The plan's case kit, or null when the plan has none or its three base pieces are missing. */
+export const readerBindingKit = settings => {
+  const plan = settings?.paperPlan
+  const binding = plan && typeof plan === 'object' ? plan.binding : null
+  const images = binding?.images
+  if (!images || !['left', 'spine', 'right'].every(role => typeof images[role] === 'string' && images[role])) return null
+  const band = binding.band || {}
+  const numbers = [binding.frame, binding.hinge, binding.cap, band.t, band.r, band.b, band.l].map(Number)
+  if (!numbers.every(value => Number.isFinite(value) && value > 0)) return null
+  const [frame, hinge, cap, t, r, b, l] = numbers
+  const look = ReaderBindingKitLook[binding.kit] || ReaderBindingKitLook.cloth
+  return {
+    name: String(binding.kit || ''),
+    frame, hinge, cap,
+    band: { t, r, b, l },
+    burnt: binding.burnt === true,
+    pages: Number(binding.pages) > 0 ? Math.floor(Number(binding.pages)) : 0,
+    images,
+    ...look,
+  }
+}
+
+/**
+ * The case's wear from the book's paper effects (a book without them has a clean case): `rub`
+ * (handling: worn art, from wear and liquids) and `soot` (dark scorch zones, from burn), 0..1 and 0..2.
+ * Liquids follow the stains switch, wear and burn the page-edges switch.
+ */
+export const readerBindingCaseWear = settings => {
+  const plan = settings?.paperPlan
+  const names = new Set((plan?.effects || []).filter(Boolean).map(effect => effect.name))
+  const stains = settings?.paperStainsEnabled !== false
+  const edges = settings?.pageEdgesEnabled !== false
+  const wear = edges && names.has('wear')
+  const liquid = stains && ['blood', 'water', 'ink'].some(name => names.has(name))
+  const burn = edges && (plan?.effects || []).some(effect => effect?.name === 'soot' && effect.burn)
+  return {
+    wear, liquid, burn,
+    rub: Math.min(1, (wear ? 0.6 * ReaderBindingCaseWearScale.wear : 0) + (liquid ? 0.15 * ReaderBindingCaseWearScale.liquid : 0)),
+    soot: burn ? ReaderBindingCaseWearScale.burn : 0,
+  }
+}
+
+/**
+ * Where everything sits for a viewport (CSS px). `spread`: a two-page spread with the spine in the
+ * middle; otherwise one right-hand page whose case shows at the head, tail and fore-edge (right).
+ * `progress` (0..1) moves leaves from the unread block (right) to the read one (left).
+ */
+export const readerBindingGeometry = ({ width, height, spread, progress = 0, pages = 0, kit = null }) => {
+  const W = Math.max(1, Number(width) || 1)
+  const H = Math.max(1, Number(height) || 1)
+  const unit = Math.max(W, H) / ReaderBindingLabWidth
+  const look = kit || ReaderBindingKitLook.cloth
+  const at = Math.min(1, Math.max(0, Number(progress) || 0))
+  const T = ReaderBindingFramePx * unit
+  // Thickness from the page count, as on the library card (a page is half the landscape screen).
+  const block = readerBindingThicknessFraction(pages) * (ReaderBindingLabWidth / 2) * unit * ReaderBindingBlockScreenScale
+  const minBlock = Math.min(look.minBlock * unit, block / 2)
+  const leftBlock = spread ? minBlock + (block - 2 * minBlock) * at : 0
+  const rightBlock = minBlock + (block - 2 * minBlock) * (1 - at)
+  const bottomBlock = look.bottom * unit
+  const left = spread ? T + leftBlock : -1
+  const right = W - T - rightBlock
+  const top = T
+  const pageH = H - T - bottomBlock - top
+  const spine = Math.max(12 * unit, block)
+  const mid = spread ? W / 2 : 0
+  const bookPages = Number(pages) > 0 ? Math.floor(Number(pages)) : 300
+  const L = Math.max(2, 2 * Math.round(at * bookPages / 2))
+  const inSignature = ((L - 1) % ReaderBindingStitchPages) + 1
+  return {
+    width: W, height: H, unit, spread: !!spread, progress: at,
+    frame: T, block, leftBlock, rightBlock, bottomBlock,
+    left, right, top, pageH, spine, mid,
+    bookPages, readPages: Math.min(bookPages, L), unreadPages: Math.max(0, bookPages - L),
+    // The sewing thread shows only at a signature's centre spread.
+    threadVisible: !!spread && inSignature === ReaderBindingStitchPages / 2,
+  }
+}
+
+const NOISE = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="4" seed="7"/><feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.24  0 0 0 1.6 -0.55"/></filter><rect width="256" height="256" filter="url(#n)"/></svg>')}")`
+// Burn: local scorch zones where the fire reached the closed book's edges (fore-edge corner worst).
+// Centre x, y (share of the open case), radii rx, ry (share of its height), strength.
+export const ReaderBindingSootZones = Object.freeze([
+  [1, 1, 0.3, 0.26, 1], [1, 0.62, 0.05, 0.16, 0.75], [0, 0.86, 0.05, 0.12, 0.6], [0.38, 0, 0.1, 0.03, 0.45],
+])
+export const readerBindingSootImage = (w, h, k) => {
+  const zones = ReaderBindingSootZones.map(([x, y, rx, ry, a], i) => `<radialGradient id="g${i}"><stop offset="0" stop-color="rgb(14,7,2)" stop-opacity="${Math.min(1, a * k).toFixed(3)}"/>` +
+    `<stop offset=".55" stop-color="rgb(28,14,5)" stop-opacity="${Math.min(1, a * k * 0.55).toFixed(3)}"/><stop offset="1" stop-color="rgb(28,14,5)" stop-opacity="0"/></radialGradient>` +
+    `<ellipse cx="${(x * w).toFixed(1)}" cy="${(y * h).toFixed(1)}" rx="${(rx * h).toFixed(1)}" ry="${(ry * h).toFixed(1)}" fill="url(#g${i})"/>`)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(0)}" height="${h.toFixed(0)}">` +
+    `<filter id="f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="11" result="t"/>` +
+    `<feDisplacementMap in="SourceGraphic" in2="t" scale="${(h * 0.06).toFixed(0)}" xChannelSelector="R" yChannelSelector="G" result="d"/>` +
+    `<feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="5"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.8 0 0 0 -0.35" result="p"/>` +
+    `<feComposite in="d" in2="p" operator="in"/></filter><g filter="url(#f)">${zones.join('')}</g></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+}
+
+/**
+ * The case wear over the whole open case (w x h CSS px) as two layer sets: `dark` multiplies (soot,
+ * liquid stains), `light` screens (bleached tide marks). Kit cases show rubbing through their worn art.
+ */
+export const readerBindingWearLayers = (wear, w, h) => {
+  const a = v => (v * wear.rub).toFixed(3)
+  const set = () => {
+    const images = []
+    const sizes = []
+    const repeats = []
+    return { images, sizes, repeats, add: (image, size = `${w}px ${h}px`, repeat = 'no-repeat') => { images.push(image); sizes.push(size); repeats.push(repeat) } }
+  }
+  const dark = set()
+  const light = set()
+  if (wear.soot > 0) dark.add(readerBindingSootImage(w, h, wear.soot))
+  if (wear.liquid) {
+    dark.add(`radial-gradient(circle ${h * 0.09}px at ${w * 0.81}px ${h * 0.7}px, rgba(70,40,15,${a(0.25)}) 70%, rgba(70,40,15,${a(0.8)}) 92%, transparent 100%)`)
+    light.add(`radial-gradient(circle ${h * 0.11}px at ${w * 0.17}px ${h * 0.27}px, transparent 84%, rgba(150,135,110,${a(0.5)}) 92%, transparent 100%)`)
+  }
+  return { dark, light }
+}
+
+/** A repeating leaf-edge pattern for a page-block side (`dir` the CSS gradient direction). */
+export const readerBindingStackBackground = (blockPx, pages, dir, unit, leafPx) => {
+  const signatures = Math.max(1, pages / ReaderBindingStitchPages)
+  // Under 3 lab px a signature is too thin to draw on its own, so its lines merge.
+  const labPeriod = blockPx / unit / signatures
+  const merge = labPeriod < 3 ? Math.ceil(3 / labPeriod) : 1
+  const period = Math.max(1.5 * leafPx, labPeriod * merge * unit)
+  const line = Math.max(0, period - leafPx)
+  return `repeating-linear-gradient(${dir}, transparent 0 ${line.toFixed(2)}px, rgba(70,52,30,.6) ${line.toFixed(2)}px ${period.toFixed(2)}px), ` +
+    `repeating-linear-gradient(${dir}, ${ReaderBindingLeaf} 0 ${leafPx.toFixed(2)}px, ${ReaderBindingLeafGap} ${leafPx.toFixed(2)}px ${(leafPx * 2).toFixed(2)}px)`
+}
+
+/** The page area the case must leave uncovered, as an even-odd clip path (CSS px). */
+export const readerBindingClipPath = g => {
+  const r = n => Number(n.toFixed(2))
+  const pageLeft = g.spread ? g.left : -1
+  return `path(evenodd, 'M0 0 H${r(g.width)} V${r(g.height)} H0 Z M${r(pageLeft)} ${r(g.top)} V${r(g.top + g.pageH)} H${r(g.right)} V${r(g.top)} Z')`
+}
+
+const cssUrl = url => `url("${String(url).replace(/["\\\n]/g, '')}")`
+
+/**
+ * Fill `layer` (a fixed, viewport-sized element) with the case for `settings`. Returns false (and
+ * empties the layer) when the plan has no kit, so the caller keeps the plain board.
+ */
+export const updateReaderBindingLayer = (layer, { settings, width, height, spread, progress, coverTint = null }) => {
+  if (!layer) return false
+  const kit = readerBindingKit(settings)
+  const doc = layer.ownerDocument
+  if (!kit || !doc) {
+    layer.replaceChildren()
+    layer.removeAttribute('data-navic-binding-kit')
+    return false
+  }
+  const g = readerBindingGeometry({ width, height, spread, progress, pages: kit.pages, kit })
+  const wear = readerBindingCaseWear(settings)
+  const devicePixel = 1 / Math.max(1, Number(globalThis.devicePixelRatio) || 1)
+  const px = v => `${Number(v).toFixed(2)}px`
+  const nodes = []
+  const box = (x, y, w, h, styles = {}) => {
+    const el = doc.createElement('div')
+    Object.assign(el.style, { position: 'absolute', left: px(x), top: px(y), width: px(Math.max(0, w)), height: px(Math.max(0, h)), pointerEvents: 'none' }, styles)
+    nodes.push(el)
+    return el
+  }
+  const T = g.frame
+  const kt = T / kit.band.t
+  const kb = T / kit.band.b
+  const kl = T / kit.band.l
+  const kr = T / kit.band.r
+  const wearSets = readerBindingWearLayers(wear, g.width, g.height)
+  const image = role => kit.images[role] || ''
+  const piece = (x, w, name, [t, r, b, l], [sr, sl]) => {
+    const widths = [t * kt, r * sr, b * kb, l * sl].map(px).join(' ')
+    const slice = `${t} ${r} ${b} ${l}`
+    const kitBox = (url, opacity = 1) => box(x, 0, w, g.height, {
+      boxSizing: 'border-box', borderStyle: 'solid', borderColor: 'transparent', borderWidth: widths,
+      borderImage: `${cssUrl(url)} ${slice} fill stretch`, opacity: String(opacity),
+    })
+    kitBox(image(name))
+    if (wear.rub > 0 && image(`${name}-worn`)) kitBox(image(`${name}-worn`), Math.min(1, wear.rub).toFixed(2))
+    if (kit.burnt && wear.soot > 0 && image(`${name}-burnt`)) kitBox(image(`${name}-burnt`), Math.min(1, wear.soot).toFixed(2))
+    const mask = image(`${name}-mask`) ? `${cssUrl(image(`${name}-mask`))} ${slice} / ${widths} stretch` : ''
+    if (coverTint && mask) {
+      box(x, 0, w, g.height, { backgroundColor: coverTint, mixBlendMode: 'color', webkitMaskBoxImage: mask })
+    }
+    if (wear.rub <= 0 && wear.soot <= 0) return
+    for (const [layers, blend] of [[wearSets.dark, 'multiply'], [wearSets.light, 'screen']]) {
+      if (!layers.images.length) continue
+      const el = box(x, 0, w, g.height, {
+        backgroundImage: layers.images.join(', '),
+        backgroundSize: layers.sizes.join(', '),
+        backgroundPosition: layers.images.map(() => `${px(-x)} 0px`).join(', '),
+        backgroundRepeat: layers.repeats.join(', '),
+        mixBlendMode: blend,
+      })
+      if (mask) el.style.webkitMaskBoxImage = mask
+    }
+  }
+  if (g.spread) {
+    piece(0, g.mid - g.spine / 2, 'left', [kit.frame, kit.hinge, kit.frame, kit.frame], [kl, kl])
+    piece(g.mid + g.spine / 2, g.width - g.mid - g.spine / 2, 'right', [kit.frame, kit.frame, kit.frame, kit.hinge], [kr, kr])
+    piece(g.mid - g.spine / 2, g.spine, 'spine', [kit.cap, 0, kit.cap, 0], [0, 0])
+  } else {
+    // One right-hand page: the right board, its hinge just off the screen's left edge.
+    piece(-kit.hinge * kr, g.width + kit.hinge * kr, 'right', [kit.frame, kit.frame, kit.frame, kit.hinge], [kr, kr])
+  }
+  const leaf = Math.max(devicePixel, g.unit)
+  const stack = (x, y, w, h, blockPx, pages, dir) => box(x, y, w, h, {
+    background: readerBindingStackBackground(blockPx, pages, dir, g.unit, leaf),
+    filter: `brightness(${ReaderBindingStackLight})`,
+  })
+  if (g.spread) stack(g.left - g.leftBlock, g.top + 2 * g.unit, g.leftBlock, g.pageH + g.bottomBlock - 2 * g.unit, g.leftBlock, g.readPages, '270deg')
+  stack(g.right, g.top + 2 * g.unit, g.rightBlock, g.pageH + g.bottomBlock - 2 * g.unit, g.rightBlock, g.unreadPages, '90deg')
+  const bottomLeft = g.spread ? g.left - g.leftBlock * 0.5 : g.left
+  stack(bottomLeft, g.top + g.pageH, g.right + g.rightBlock * 0.5 - bottomLeft, g.bottomBlock, g.bottomBlock, g.bookPages, '180deg')
+  if (g.spread && kit.headband) {
+    const headband = { borderRadius: px(2 * g.unit), background: `repeating-linear-gradient(90deg, ${kit.headband[0]} 0 ${px(3 * g.unit)}, ${kit.headband[1]} ${px(3 * g.unit)} ${px(6 * g.unit)})`, boxShadow: `0 ${px(g.unit)} ${px(2 * g.unit)} rgba(0,0,0,.5)` }
+    box(g.mid - g.spine / 2, g.top - 6 * g.unit, g.spine, 7 * g.unit, headband)
+    box(g.mid - g.spine / 2, g.top + g.pageH - g.unit, g.spine, 7 * g.unit, headband)
+  }
+  const caseLayer = doc.createElement('div')
+  Object.assign(caseLayer.style, { position: 'absolute', left: '0px', top: '0px', width: px(g.width), height: px(g.height), overflow: 'hidden', pointerEvents: 'none', clipPath: readerBindingClipPath(g) })
+  caseLayer.replaceChildren(...nodes)
+  const children = [caseLayer]
+  if (g.threadVisible) {
+    // Sewing stations over the fold: kettle stitches near head and tail plus long stitches.
+    const period = g.pageH / 5
+    const gap = period * 0.225
+    const length = period * 0.55
+    const thread = doc.createElement('div')
+    Object.assign(thread.style, {
+      position: 'absolute', left: px(g.mid - 1.5 * g.unit), top: px(g.top), width: px(3 * g.unit), height: px(g.pageH), pointerEvents: 'none',
+      opacity: String(ReaderBindingThread.opacity), filter: 'drop-shadow(0 0 1px rgba(0,0,0,.5))',
+      background: `repeating-linear-gradient(180deg, transparent 0 ${px(gap)}, ${ReaderBindingThread.colour} ${px(gap)} ${px(gap + length)}, transparent ${px(gap + length)} ${px(period)})`,
+    })
+    children.push(thread)
+  }
+  layer.replaceChildren(...children)
+  layer.setAttribute('data-navic-binding-kit', kit.name)
+  return true
+}
+
+/**
+ * The page-turn capture rects for a book with a kit (CSS px): each page is its paper area only, so a
+ * turning leaf never carries the case, and `bounds` keeps the whole screen (the case) in the capture.
+ * Null without a kit. Page edges snap to device pixels so a page's rects stay the same between turns.
+ */
+export const readerBindingCaptureRects = ({ settings, width, height, spread, progress, devicePixelRatio = 1 }) => {
+  const kit = readerBindingKit(settings)
+  if (!kit) return null
+  const g = readerBindingGeometry({ width, height, spread, progress, pages: kit.pages, kit })
+  const ratio = Math.max(1, Number(devicePixelRatio) || 1)
+  const snap = value => Math.round(value * ratio) / ratio
+  const top = snap(g.top)
+  const bottom = snap(g.top + g.pageH)
+  const rect = (role, left, right) => ({ role, left: snap(left), top, width: snap(right) - snap(left), height: bottom - top })
+  return {
+    pages: spread
+      ? [rect('left', g.left, g.mid), rect('right', g.mid, g.right)]
+      : [rect('full', 0, g.right)],
+    bounds: { left: 0, top: 0, width: g.width, height: g.height },
+  }
+}

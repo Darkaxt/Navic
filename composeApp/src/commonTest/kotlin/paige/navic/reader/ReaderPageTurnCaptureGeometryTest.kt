@@ -170,4 +170,25 @@ class ReaderPageTurnCaptureGeometryTest {
 			geometry.activeLeafRect(ReaderPageTurnPhysicalDirection.TowardRight, spread = true)
 		)
 	}
+
+	@Test
+	fun caseBoundsKeepTheWholeScreenAndCutPaperOnlyLeaves() {
+		// A kit book: pages sit inside a 24 px frame plus leaf blocks; the capture is the full viewport.
+		val geometry = ReaderPageTurnCaptureGeometry(
+			viewportWidth = 1000.0,
+			viewportHeight = 500.0,
+			mode = ReaderPageTurnLayoutMode.Spread,
+			pages = listOf(
+				ReaderPageTurnPageRect(ReaderPageTurnPageRole.Left, 40.0, 25.0, 460.0, 450.0),
+				ReaderPageTurnPageRect(ReaderPageTurnPageRole.Right, 500.0, 25.0, 450.0, 450.0)
+			),
+			bounds = ReaderPageTurnPageRect(ReaderPageTurnPageRole.Full, 0.0, 0.0, 1000.0, 500.0)
+		)
+		val leaves = geometry.leafGeometry(bitmapWidth = 2000, bitmapHeight = 1000)!!
+		assertEquals(true, geometry.carriesCase)
+		assertEquals(true, leaves.carriesCase)
+		assertEquals(ReaderPageTurnPixelRect(80, 50, 1000, 950), leaves.leftLeafRect)
+		assertEquals(ReaderPageTurnPixelRect(1000, 50, 1900, 950), leaves.rightLeafRect)
+		assertEquals(false, spread.leafGeometry(1200, 800)!!.carriesCase)
+	}
 }
