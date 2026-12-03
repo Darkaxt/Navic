@@ -115,12 +115,11 @@
   <label class="check"><span><input type="checkbox" id="fxWear"> Paper effect: wear</span></label>
   <label class="check"><span><input type="checkbox" id="fxLiquid"> Paper effect: liquid (coffee, blood)</span></label>
   <label class="check"><span><input type="checkbox" id="fxBurn"> Paper effect: burn</span></label>
-  <label>Wear scale % <input type="range" id="wearScale" min="0" max="200" value="100"><output></output></label>
   <label>Case wear <output id="wearLevel"></output></label>
 
   <h2>Page block</h2>
   <label class="check"><span><input type="checkbox" id="stackOn" checked> Show leaf edges</span></label>
-  <label>Screen scale % <input type="range" id="thickScale" min="5" max="100" value="20"><output></output></label>
+  <label>Screen scale % <input type="range" id="thickScale" min="5" max="100" value="10"><output></output></label>
   <label>Min block px <input type="range" id="minBlock" min="0" max="20" value="3"><output></output></label>
   <label>Bottom px <input type="range" id="bottom" min="0" max="16" value="5"><output></output></label>
   <label>Leaf line px <input type="range" id="leafLine" min="1" max="4" value="1"><output></output></label>
@@ -151,10 +150,10 @@ let shotUrl = ''
 // One binding per Bindery paper material (plan v5 `material`): paper | pulp | sized | polymer.
 const presets = {
   none: { kit: '', boardOn: false, stackOn: false, hbOn: false, gutter: 30, bulge: 0, inset: 0, squares: 0 },
-  paper: { kit: 'cloth', boardOn: true, fold: 70, material: 'cloth', board: '#1f2f63', squares: 24, radius: 5, cloth: 55, boardEdge: 14, stackOn: true, thickScale: 20, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 0 },
-  pulp: { kit: 'paperback', boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 24, radius: 2, cloth: 25, boardEdge: 10, stackOn: true, thickScale: 24, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 0 },
-  sized: { kit: 'leather', boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 24, radius: 9, cloth: 70, boardEdge: 30, stackOn: true, thickScale: 22, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 0 },
-  polymer: { kit: 'slate', boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 24, radius: 3, cloth: 0, boardEdge: 4, stackOn: true, thickScale: 14, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 0 },
+  paper: { kit: 'cloth', boardOn: true, fold: 70, material: 'cloth', board: '#1f2f63', squares: 24, radius: 5, cloth: 55, boardEdge: 14, stackOn: true, thickScale: 10, minBlock: 3, bottom: 3, gutter: 70, bulge: 35, hbOn: true, hb1: '#c9a24a', hb2: '#7a2420', inset: 0 },
+  pulp: { kit: 'paperback', boardOn: true, fold: 0, material: 'paper', board: '#c9b48a', squares: 24, radius: 2, cloth: 25, boardEdge: 10, stackOn: true, thickScale: 10, minBlock: 3, bottom: 3, gutter: 60, bulge: 20, hbOn: false, inset: 0 },
+  sized: { kit: 'leather', boardOn: true, fold: 80, material: 'leather', board: '#4a2c17', squares: 24, radius: 9, cloth: 70, boardEdge: 30, stackOn: true, thickScale: 10, minBlock: 4, bottom: 4, gutter: 75, bulge: 40, hbOn: true, hb1: '#b08a3e', hb2: '#2f3a24', inset: 0 },
+  polymer: { kit: 'slate', boardOn: true, fold: 45, material: 'plain', board: '#23272c', squares: 24, radius: 3, cloth: 0, boardEdge: 4, stackOn: true, thickScale: 10, minBlock: 2, bottom: 2, gutter: 50, bulge: 15, hbOn: false, inset: 0 },
 }
 
 // Case kits: an open, empty case (GPT) cut into left board, spine and right board, served from the
@@ -170,9 +169,11 @@ const kits = {
 // Case wear comes only from the book's paper effects (plan v5 paperEffects): a book without them has a
 // new, clean case. Two separate amounts, 0..1: rub (handling: the worn art, rubbed light edges, grime)
 // from wear and liquid, and soot (dark scorch stains, never light marks) from burn.
+// Owner-agreed scales (2026-12-03): normal wear at 100%, every other effect at the maximum (200%).
+const CASE_WEAR_SCALE = { wear: 1, liquid: 2, burn: 2 }
 const caseWearLevel = p => ({
-  rub: Math.min(1, (p.caseWear.wear ? 0.6 : 0) + (p.caseWear.liquid ? 0.15 : 0)) * p.caseWear.scale,
-  soot: (p.caseWear.burn ? 1 : 0) * p.caseWear.scale,
+  rub: Math.min(1, (p.caseWear.wear ? 0.6 * CASE_WEAR_SCALE.wear : 0) + (p.caseWear.liquid ? 0.15 * CASE_WEAR_SCALE.liquid : 0)),
+  soot: p.caseWear.burn ? CASE_WEAR_SCALE.burn : 0,
 })
 // Fine grain for the grime (fractal noise, grey), as an SVG data URL.
 const NOISE = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="4" seed="7"/><feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.24  0 0 0 1.6 -0.55"/></filter><rect width="256" height="256" filter="url(#n)"/></svg>')}")`
@@ -180,13 +181,13 @@ const SPECKS = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http:/
 // Burn on the case: a few local scorch zones where the fire reached the closed book's edges (the fore-edge
 // corner worst, licks up the fore-edge and spine side, a touch at the head), ragged and patchy, so most of
 // the case keeps its own colour. Soot only: no light marks. An SVG at the case's own px size, so the noise
-// stays round; strength k is 0..1.
+// stays round; strength k is 0..2 (each zone clamps at full opacity).
 const SOOT_ZONES = [ // centre x, y (share of the open case), radii rx, ry (share of its height), strength
   [1, 1, 0.3, 0.26, 1], [1, 0.62, 0.05, 0.16, 0.75], [0, 0.86, 0.05, 0.12, 0.6], [0.38, 0, 0.1, 0.03, 0.45],
 ]
 const sootImage = (w, h, k) => {
-  const zones = SOOT_ZONES.map(([x, y, rx, ry, a], i) => `<radialGradient id="g${i}"><stop offset="0" stop-color="rgb(14,7,2)" stop-opacity="${(a * k).toFixed(3)}"/>` +
-    `<stop offset=".55" stop-color="rgb(28,14,5)" stop-opacity="${(a * k * 0.55).toFixed(3)}"/><stop offset="1" stop-color="rgb(28,14,5)" stop-opacity="0"/></radialGradient>` +
+  const zones = SOOT_ZONES.map(([x, y, rx, ry, a], i) => `<radialGradient id="g${i}"><stop offset="0" stop-color="rgb(14,7,2)" stop-opacity="${Math.min(1, a * k).toFixed(3)}"/>` +
+    `<stop offset=".55" stop-color="rgb(28,14,5)" stop-opacity="${Math.min(1, a * k * 0.55).toFixed(3)}"/><stop offset="1" stop-color="rgb(28,14,5)" stop-opacity="0"/></radialGradient>` +
     `<ellipse cx="${(x * w).toFixed(1)}" cy="${(y * h).toFixed(1)}" rx="${(rx * h).toFixed(1)}" ry="${(ry * h).toFixed(1)}" fill="url(#g${i})"/>`)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(0)}" height="${h.toFixed(0)}">` +
     `<filter id="f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="11" result="t"/>` +
@@ -258,7 +259,7 @@ function params() {
     boards: { show: val('boardOn'), material: val('material'), color: val('board'), framePx: val('squares'),
       cornerPx: val('radius'), texture: val('cloth') / 100, edgeWear: val('boardEdge'), 
       turnIn: val('fold') / 100 },
-    caseWear: { wear: val('fxWear'), liquid: val('fxLiquid'), burn: val('fxBurn'), scale: val('wearScale') / 100 },
+    caseWear: { wear: val('fxWear'), liquid: val('fxLiquid'), burn: val('fxBurn') },
     pageBlock: { show: val('stackOn'), screenScale: val('thickScale') / 100, minBlockPx: val('minBlock'), bottomPx: val('bottom'), leafLinePx: val('leafLine'), edgeLight: val('stackLight') / 100 },
     gutter: { shadow: val('gutter') / 100, widthPercent: val('gutterW'), bulgeLight: val('bulge') / 100,
       pagesPerSignature: val('sigPages'), signatureCentreFlat: val('flat') / 100, bookMiddleFlat: val('midFlat') / 100,
