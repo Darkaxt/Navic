@@ -7,6 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import paige.navic.domain.repositories.BinderyReadingProgress
 import paige.navic.domain.repositories.BinderyReadingProgressKind
+import paige.navic.reader.ReaderPublicationFormat
 
 class BinderyReaderOpenPolicyTest {
 	private val english = edition(id = "/opds/books/7/resources/ebook-1", title = "Unwin Hyman", language = "eng")
@@ -128,6 +129,37 @@ class BinderyReaderOpenPolicyTest {
 			listOf("HarperCollins · EPUB · 310 p", "HarperCollins · EPUB #1", "HarperCollins · EPUB #2", "Mariner · EPUB"),
 			binderyEditionLabels(listOf(a, b, c, d))
 		)
+	}
+
+	@Test
+	fun launcherOffersIdentifiedEditionsAndDropsAnonymousAndDuplicatePdfs() {
+		fun file(id: String, name: String?, format: ReaderPublicationFormat, language: String = "eng") =
+			edition("/opds/books/7/resources/$id", name ?: format.name, language).copy(
+				format = format,
+				editionName = name ?: format.name.uppercase(),
+				editionIdentified = name != null
+			)
+		val houghton = file("hmh", "Houghton Mifflin Harcourt", ReaderPublicationFormat.Epub)
+		val alanLee = file("lee", "Illustrated Edition by Alan Lee", ReaderPublicationFormat.Epub)
+		val anonymousEpub = file("anon-epub", null, ReaderPublicationFormat.Epub)
+		val harper = file("harper", "HarperCollins", ReaderPublicationFormat.Epub)
+		val pdf1 = file("pdf1", null, ReaderPublicationFormat.Pdf)
+		val houghtonPdf = file("hmh-pdf", "Houghton", ReaderPublicationFormat.Pdf)
+		val alanLeePdf = file("lee-pdf", "Illustrated Edition by Alan Lee", ReaderPublicationFormat.Pdf)
+		val harperAgain = file("harper-2", "HarperCollins", ReaderPublicationFormat.Epub)
+		val spanishPdf = file("es-pdf", null, ReaderPublicationFormat.Pdf, "spa")
+		val spanishEpub = file("es-epub", null, ReaderPublicationFormat.Epub, "spa")
+		val all = listOf(houghton, alanLee, anonymousEpub, harper, pdf1, houghtonPdf, alanLeePdf, harperAgain, spanishPdf, spanishEpub)
+
+		assertEquals(listOf(houghton, alanLee, harper, spanishEpub), binderyLaunchEditions(all, emptySet(), emptyList()))
+		// The file the reader tapped and editions already read stay offered.
+		assertEquals(
+			listOf(houghton, alanLee, harper, pdf1, alanLeePdf, spanishEpub),
+			binderyLaunchEditions(all, setOf("/opds/books/7/resources/pdf1"), listOf(progress("/opds/books/7/resources/lee-pdf", 0.3, updatedAt = 5L)))
+		)
+		// A named PDF with no EPUB of its publisher is a real edition.
+		val ballantinePdf = file("bal", "Ballantine", ReaderPublicationFormat.Pdf)
+		assertEquals(listOf(houghton, ballantinePdf), binderyLaunchEditions(listOf(houghton, ballantinePdf, pdf1), emptySet(), emptyList()))
 	}
 
 	private fun edition(id: String, title: String, language: String) =

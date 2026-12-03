@@ -590,7 +590,9 @@ class BinderyBookVersionPolicyTest {
 					id = "/opds/books/3693/resources/ebook-1",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "EPUB",
-					subtitle = "421.54 KB"
+					subtitle = "421.54 KB",
+					editionName = "EPUB",
+					editionIdentified = false
 				)
 			),
 			binderyBookVersionRows(manifest, resources)
@@ -784,7 +786,9 @@ class BinderyBookVersionPolicyTest {
 					id = "/opds/books/3693/resources/ebook-1",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "EPUB",
-					subtitle = "421.54 KB"
+					subtitle = "421.54 KB",
+					editionName = "EPUB",
+					editionIdentified = false
 				)
 			),
 			binderyBookVersionRows(manifest, resources)
@@ -967,25 +971,31 @@ class BinderyBookVersionPolicyTest {
 					kind = BinderyBookVersionKind.Ebook,
 					title = "PDF",
 					subtitle = "5.72 MB",
-					format = ReaderPublicationFormat.Pdf
+					format = ReaderPublicationFormat.Pdf,
+					editionName = "PDF",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-large-publisher",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "ePubLibre",
-					subtitle = "EPUB / 5.05 MB"
+					subtitle = "EPUB / 5.05 MB",
+					editionName = "ePubLibre"
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-small-publisher",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "ePubLibre",
-					subtitle = "EPUB / 421.54 KB"
+					subtitle = "EPUB / 421.54 KB",
+					editionName = "ePubLibre"
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-unbracketed",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "EPUB",
-					subtitle = "255.45 KB"
+					subtitle = "255.45 KB",
+					editionName = "EPUB",
+					editionIdentified = false
 				)
 			),
 			binderyBookVersionRows(BinderyManifest(id = "urn:bindery:book:3693", title = "Alcatraz"), resources)
@@ -1066,42 +1076,54 @@ class BinderyBookVersionPolicyTest {
 					id = "/opds/books/3693/resources/ebook-epub",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "EPUB",
-					subtitle = null
+					subtitle = null,
+					editionName = "EPUB",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-pdf",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "PDF",
 					subtitle = null,
-					format = ReaderPublicationFormat.Pdf
+					format = ReaderPublicationFormat.Pdf,
+					editionName = "PDF",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-azw3",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "AZW3",
 					subtitle = null,
-					format = ReaderPublicationFormat.Azw3
+					format = ReaderPublicationFormat.Azw3,
+					editionName = "AZW3",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-mobi",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "MOBI",
 					subtitle = null,
-					format = ReaderPublicationFormat.Mobi
+					format = ReaderPublicationFormat.Mobi,
+					editionName = "MOBI",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-cbz",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "CBZ",
 					subtitle = null,
-					format = ReaderPublicationFormat.Cbz
+					format = ReaderPublicationFormat.Cbz,
+					editionName = "CBZ",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-fb2",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "FB2",
 					subtitle = null,
-					format = ReaderPublicationFormat.Fb2
+					format = ReaderPublicationFormat.Fb2,
+					editionName = "FB2",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-txt",
@@ -1109,7 +1131,9 @@ class BinderyBookVersionPolicyTest {
 					title = "TXT",
 					subtitle = null,
 					readerSupported = false,
-					downloadExtension = "txt"
+					downloadExtension = "txt",
+					editionName = "TXT",
+					editionIdentified = false
 				),
 				BinderyBookVersionRow(
 					id = "/opds/books/3693/resources/ebook-docx",
@@ -1117,7 +1141,9 @@ class BinderyBookVersionPolicyTest {
 					title = "DOCX",
 					subtitle = null,
 					readerSupported = false,
-					downloadExtension = "docx"
+					downloadExtension = "docx",
+					editionName = "DOCX",
+					editionIdentified = false
 				)
 			),
 			binderyBookVersionRows(manifest, resources)
@@ -1252,7 +1278,8 @@ class BinderyBookVersionPolicyTest {
 					language = "eng",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "Tor",
-					subtitle = "Hardcover / EPUB / 1.0 KB"
+					subtitle = "Hardcover / EPUB / 1.0 KB",
+					editionName = "Tor"
 				)
 			),
 			binderyBookVersionRows(manifest, resources, "eng")
@@ -1294,7 +1321,8 @@ class BinderyBookVersionPolicyTest {
 					language = "eng",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "The Tolkien Estate Limited",
-					subtitle = "EPUB / 7.83 MB"
+					subtitle = "EPUB / 7.83 MB",
+					editionName = "The Tolkien Estate"
 				)
 			),
 			groups.ebooks
@@ -1335,7 +1363,8 @@ class BinderyBookVersionPolicyTest {
 					kind = BinderyBookVersionKind.Ebook,
 					title = "01 - The Hobbit The Hobbit (Illustrated Edition by Alan Lee)",
 					subtitle = "AudioBook Bay / PDF / 7.0 MB",
-					format = ReaderPublicationFormat.Pdf
+					format = ReaderPublicationFormat.Pdf,
+					editionName = "Illustrated Edition by Alan Lee"
 				)
 			),
 			binderyBookVersionRows(manifest, resources, "eng")
@@ -1837,7 +1866,8 @@ class BinderyBookVersionPolicyTest {
 					language = "eng",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "The Tolkien Estate Limited",
-					subtitle = "EPUB / 7.83 MB"
+					subtitle = "EPUB / 7.83 MB",
+					editionName = "The Tolkien Estate"
 				)
 			),
 			groups.ebooks
@@ -1876,7 +1906,8 @@ class BinderyBookVersionPolicyTest {
 					language = "eng",
 					kind = BinderyBookVersionKind.Ebook,
 					title = "The Tolkien Estate Limited",
-					subtitle = "EPUB / 7.83 MB"
+					subtitle = "EPUB / 7.83 MB",
+					editionName = "The Tolkien Estate"
 				)
 			),
 			groups.ebooks

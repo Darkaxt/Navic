@@ -99,6 +99,8 @@ data class BinderyBookVersionRow(
 	val pageCount: Int? = null,
 	/** Short edition name for choosers: the publisher, else the file's "(… Edition)" note, else the format. */
 	val editionName: String? = null,
+	/** False when [editionName] is only the format: no publisher and no edition note identify the file. */
+	val editionIdentified: Boolean = true,
 	/** Bindery's landscape cover (CoverX) state for this file: its `expandedCover.status`. */
 	val coverxStatus: String? = null,
 	/** This file's cover request state (`coverRequest.state`), when Bindery reports one. */
@@ -652,6 +654,8 @@ private fun BinderyBookResource.toEbookVersionRow(
 	val title = ebookVersionTitle()
 	val readerFormat = readerPublicationFormatOrNull()
 	val displayFormat = displayFormat()
+	val identifiedEditionName = versionPublisherLabel()?.compactPublisherName()
+		?: displayName().fileNameStem()?.editionNoteLabel()
 	return BinderyBookVersionRow(
 		id = href,
 		kind = BinderyBookVersionKind.Ebook,
@@ -670,10 +674,8 @@ private fun BinderyBookResource.toEbookVersionRow(
 		language = properties.firstNonBlankValue("language")?.normalizedBinderyAvailabilityLanguage(),
 		coverHref = properties.firstNonBlankValue("coverHref", "coverUrl"),
 		pageCount = properties.firstNonBlankValue("numberOfPages")?.toDoubleOrNull()?.takeIf { it >= 1.0 }?.toInt(),
-		editionName = versionPublisherLabel()?.compactPublisherName()
-			?: displayName().fileNameStem()?.editionNoteLabel()
-			?: displayFormat()
-			?: "Ebook",
+		editionName = identifiedEditionName ?: displayFormat ?: "Ebook",
+		editionIdentified = identifiedEditionName != null,
 		coverxStatus = propertyValues.objectBag("expandedCover")?.string("status")?.trim()?.lowercase()
 			?.takeIf { it.isNotEmpty() }
 			?: propertyValues.expandedCoverObjectHref()?.let { "ready" },

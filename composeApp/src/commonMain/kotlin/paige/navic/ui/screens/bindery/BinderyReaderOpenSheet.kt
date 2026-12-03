@@ -103,12 +103,12 @@ internal fun BinderyReaderOpenSheet(
 	onOpenReader: (Screen.Reader) -> Unit
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
-	val allEditions = remember(editions, initialRow) {
-		(listOf(initialRow) + editions).distinctBy { row -> row.id }
-	}
 	val progresses = remember(bookId) {
 		decodeReaderReadingProgress(preferenceManager.readerReadingProgressJson)
 			.filter { progress -> progress.bookId.trim() == bookId.trim() }
+	}
+	val allEditions = remember(editions, initialRow, progresses) {
+		binderyLaunchEditions((listOf(initialRow) + editions).distinctBy { row -> row.id }, setOf(initialRow.id), progresses)
 	}
 	val rememberedChoice = remember(bookId) {
 		binderyBookLanguageChoice(preferenceManager.binderyBookLanguageChoicesJson, bookId)

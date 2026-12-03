@@ -221,6 +221,40 @@ fun binderyEditionLabels(rows: List<BinderyBookVersionRow>): List<String> {
 	}
 }
 
+/**
+ * The editions worth offering at launch. Bindery keeps every crawled file, but the launcher shows the
+ * best candidates per language: files identified by a publisher or an edition note, one per edition,
+ * and a PDF only when no EPUB of the same publisher exists. Anonymous files appear only when a language
+ * has nothing identified (EPUBs first). Rows in [keepIds] and editions already read always stay.
+ */
+fun binderyLaunchEditions(
+	editions: List<BinderyBookVersionRow>,
+	keepIds: Set<String>,
+	progresses: List<BinderyReadingProgress>
+): List<BinderyBookVersionRow> {
+	fun kept(row: BinderyBookVersionRow) = row.id in keepIds || progresses.progressFor(row) != null
+	val chosen = editions.groupBy { row -> row.language }.values.flatMap { group ->
+		val identified = group.filter { row -> row.editionIdentified }
+		val epubNames = identified
+			.filter { row -> row.format == ReaderPublicationFormat.Epub }
+			.mapNotNull { row -> row.editionName?.publisherKey() }
+			.toSet()
+		val best = identified
+			.filterNot { row ->
+				row.format != ReaderPublicationFormat.Epub && row.editionName?.publisherKey() in epubNames
+			}
+			.distinctBy { row -> binderyEditionLabel(row).lowercase() }
+		best.ifEmpty {
+			group.filter { row -> row.format == ReaderPublicationFormat.Epub }.ifEmpty { group }
+		}
+	}.map { row -> row.id }.toSet()
+	return editions.filter { row -> row.id in chosen || kept(row) }
+}
+
+/** "Houghton" and "Houghton Mifflin Harcourt" are one publisher: compare by the first word. */
+private fun String.publisherKey(): String =
+	trim().substringBefore(' ').lowercase()
+
 /** Editions in [language], the most recently read first, then EPUBs. */
 fun binderyEditionsInLanguage(
 	editions: List<BinderyBookVersionRow>,
