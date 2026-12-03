@@ -47,8 +47,8 @@ extensions.configure<ApplicationExtension> {
 		applicationId = "darkaxt.navic"
 		minSdk = libs.versions.android.minSdk.get().toInt()
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
-		versionCode = 720
-		versionName = "v1.6.81"
+		versionCode = 721
+		versionName = "v1.6.82"
 		buildConfigField("boolean", "NAVIC_READER_DEV", "false")
 
 		ndk {
