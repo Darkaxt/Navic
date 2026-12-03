@@ -162,7 +162,8 @@ const KIT_BASE = 'http://127.0.0.1:8766/kits/'
 const kits = {
   cloth: { frame: 32, hinge: 10, cap: 34, band: { t: 24, r: 28, b: 26, l: 29 } },
   leather: { frame: 46, hinge: 14, cap: 62, band: { t: 38, r: 42, b: 38, l: 42 } },
-  paperback: { frame: 22, hinge: 8, cap: 32, band: { t: 15, r: 18, b: 15, l: 18 } },
+  // burnt: the kit also has -burnt pieces (its worn spots scorched), used when the book has the burn effect.
+  paperback: { frame: 22, hinge: 8, cap: 32, band: { t: 15, r: 18, b: 15, l: 18 }, burnt: true },
   slate: { frame: 32, hinge: 8, cap: 30, band: { t: 25, r: 28, b: 25, l: 29 } },
 }
 
@@ -411,6 +412,10 @@ function render() {
       if (level.rub > 0) Object.assign(box('kit', x, 0, w, H).style, {
         borderImage: `url("${KIT_BASE}${p.kit}/${name}-worn.png") ${t} ${r} ${b} ${l} fill stretch`, borderWidth: widths,
         opacity: Math.min(1, level.rub).toFixed(2) })
+      // Burn: kits that have it swap to their scorched art (paperback: the exposed board patches charred).
+      if (kit.burnt && level.soot > 0) Object.assign(box('kit', x, 0, w, H).style, {
+        borderImage: `url("${KIT_BASE}${p.kit}/${name}-burnt.png") ${t} ${r} ${b} ${l} fill stretch`, borderWidth: widths,
+        opacity: Math.min(1, level.soot).toFixed(2) })
       if (p.tintStrength > 0) Object.assign(box('kit-tint', x, 0, w, H).style, {
         backgroundColor: p.coverTint, opacity: p.tintStrength, mixBlendMode: 'color',
         webkitMaskBoxImage: `url("${KIT_BASE}${p.kit}/${name}-mask.png") ${t} ${r} ${b} ${l} / ${widths} stretch` })
