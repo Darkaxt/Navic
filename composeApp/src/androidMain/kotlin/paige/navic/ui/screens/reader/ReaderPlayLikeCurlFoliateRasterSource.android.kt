@@ -589,7 +589,8 @@ private fun readerPlayLikeCurlReversePaper(
  */
 internal fun readerPlayLikeCurlCopyRetainedFoliateLeaf(
 	snapshot: ReaderPageSlideSnapshot,
-	leaf: ReaderPlayLikeCurlFoliateLeaf
+	leaf: ReaderPlayLikeCurlFoliateLeaf,
+	cutMask: Bitmap? = null
 ): ReaderPlayLikeCurlRasterImage? = try {
 	val sourceRect = readerPlayLikeCurlFoliateLeafRect(snapshot.leafGeometry, leaf)
 		?.takeIf { rect ->
@@ -616,11 +617,13 @@ internal fun readerPlayLikeCurlCopyRetainedFoliateLeaf(
 
 	val paperColorArgb = snapshot.reverseFaceColor
 	val material = readerPlayLikeCurlPageMaterial(paperColorArgb)
-	val target = if (snapshot.bitmap.hasAlpha()) {
+	val opaque = if (snapshot.bitmap.hasAlpha()) {
 		readerPlayLikeCurlFlattenLeafOverPaper(snapshot.bitmap, sourceRect, paperColorArgb)
 	} else {
 		readerPlayLikeCurlCopyOpaqueLeaf(snapshot.bitmap, sourceRect)
 	}
+	// Before the reverse paper and backdrop are keyed on the leaf bitmap.
+	val target = cutMask?.let { readerPlayLikeCurlMarkCuts(opaque, it) } ?: opaque
 	ReaderPlayLikeCurlReversePapers.prepare(snapshot.bitmap, target, sourceRect, paperColorArgb)
 	if (layout.carriesCase) ReaderPlayLikeCurlCaseBackdrops.prepare(snapshot.bitmap, target)
 	ReaderPlayLikeCurlRasterImage(
@@ -694,12 +697,23 @@ internal class ReaderPlayLikeCurlFoliateRasterLoader(
 			return null
 		}
 		var snapshotConsumed = false
+		var cutMask: Bitmap? = null
 		return try {
+			cutMask = readerPlayLikeCurlFoliateLeafRect(snapshot.leafGeometry, request.leaf)?.let { rect ->
+				ReaderPlayLikeCurlCutMasks.fetch(
+					webView = withContext(Dispatchers.Main.immediate) { webViewProvider() },
+					ordinal = request.sourcePageIndex,
+					leaf = request.leaf,
+					width = (rect.width / 2).coerceAtLeast(1),
+					height = (rect.height / 2).coerceAtLeast(1)
+				)
+			}
 			withContext(copyDispatcher) {
 				snapshotConsumed = true
-				readerPlayLikeCurlCopyRetainedFoliateLeaf(snapshot, request.leaf)
+				readerPlayLikeCurlCopyRetainedFoliateLeaf(snapshot, request.leaf, cutMask)
 			}
 		} finally {
+			cutMask?.recycle()
 			if (!snapshotConsumed) snapshot.release()
 		}
 	}

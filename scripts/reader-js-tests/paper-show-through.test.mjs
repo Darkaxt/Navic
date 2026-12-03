@@ -10,6 +10,8 @@ import {
   readerShowThroughSourcePage,
   readerShowThroughStyle,
   readerShowThroughVisualColumn,
+  readerCutBelowPage,
+  readerCutBelowSourcePage,
 } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-show-through.js'
 import { readerPlanLeaf } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-plan.js'
 
@@ -150,3 +152,21 @@ test('a show-through signature names its page and follows the layout', () => {
   assert.notEqual(readerPaperShowThroughSignature(page, { ...args, style: readerShowThroughStyle('vellum') }), signature)
 })
 
+
+// Owner: the cut regions show the content underneath: the page two back (left) or two on (right).
+test('a cut reveals the page physically under it, within the laid-out section', () => {
+  assert.equal(readerCutBelowSourcePage(10, 100), 8)
+  assert.equal(readerCutBelowSourcePage(9, 100), 11)
+  assert.equal(readerCutBelowSourcePage(1, 100), 3)
+  assert.equal(readerCutBelowSourcePage(0, 100), null)
+  assert.equal(readerCutBelowSourcePage(99, 100), null)
+  const at = (ordinal, chapterPageIndex, chapterPageCount) => readerCutBelowPage({
+    ordinal, count: 100, chapterPageIndex, chapterPageCount,
+  })
+  // Book page 10 is section page 3 of 5 (section pages 7..11).
+  assert.deepEqual(at(10, 3, 5), { page: 10, source: 8, column: 3, sourceColumn: 1, perOrdinal: 1 })
+  assert.deepEqual(at(9, 2, 5), { page: 9, source: 11, column: 2, sourceColumn: 4, perOrdinal: 1 })
+  // Across a section boundary nothing is drawn (the hole stays a blank leaf, never faked).
+  assert.equal(at(8, 1, 5), null)
+  assert.equal(at(11, 4, 5), null)
+})

@@ -526,7 +526,10 @@ class ReaderPlayLikeCurlFoliateRasterSourceTest {
 		assertTrue(source.contains("key.publicationFence::isCurrent"))
 		assertTrue(source.contains("private val copyDispatcher: CoroutineDispatcher = Dispatchers.Default"))
 		assertTrue(source.contains("withContext(copyDispatcher)"))
-		assertTrue(source.contains("readerPlayLikeCurlCopyRetainedFoliateLeaf(snapshot, request.leaf)"))
+		assertTrue(source.contains("readerPlayLikeCurlCopyRetainedFoliateLeaf(snapshot, request.leaf, cutMask)"))
+		// Owner: a worn page's cuts are transparent on the turning leaf; the mask is fetched per leaf.
+		assertTrue(source.contains("ReaderPlayLikeCurlCutMasks.fetch("))
+		assertTrue(source.contains("cutMask?.recycle()"))
 		assertTrue(!source.contains("captureCurrentSurface("))
 		assertTrue(!source.contains("BitmapFactory"))
 	}

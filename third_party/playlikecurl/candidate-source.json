@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/Darkaxt/PlayLikeCurl",
-  "commit": "ff0d3ad80be4eb0cbfe8bf82af5d5e74c0b19367",
+  "commit": "12280ec29a3d9b5fcccb2560ca185412950f6988",
   "apiVersion": 3,
-  "sourceManifestSha256": "f52ef5b61217e53d79fdead275d3f78abea932220015aff772e4839b45d4a955",
+  "sourceManifestSha256": "e4fee6b842711bd66645bf755657462191b388f70b422b668b87cb3fba760f5b",
   "licenseBlob": "8aa26455d23acf904be3ed9dfb3a3efe3e49245a",
   "sourceFiles": [
     {
@@ -153,7 +153,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7627a659971b83f9d24d0daac156bb8da7410761",
+      "blob": "abd4de73b4d93ca7e703e5c2b2597244c84a30b7",
       "path": "karackencurllib/src/test/java/karacken/curl/Gles2RendererSourceTest.java"
     },
     {
@@ -283,7 +283,7 @@
     },
     {
       "mode": "100644",
-      "blob": "e8ced7e445472272187c78629ec23d2cfde7a7db",
+      "blob": "8c0bace2dd9d59f7681777d1f5c348d795d6535c",
       "path": "karackencurllib/src/main/java/karacken/curl/PageRenderer.java"
     },
     {

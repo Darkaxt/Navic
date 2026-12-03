@@ -6,6 +6,9 @@
 //   to the surviving sheet M (the page minus the wear, liquid and burn cuts); where the sheet is cut
 //   away, the leaves below (their own paper, wear, cuts and burn, darker per step, fanned outwards)
 //   over the charred board or the gap, with the sheet's shadow cast on them.
+//   A cased book (a binding kit) lies on its open case instead: where the wear or burn cut the page
+//   away the case itself shows (a masked copy of it, placeCaseWindow), with the sheet's shadow on it;
+//   only the inner cuts show the leaf right below.
 // Templates are decoded once per page size and kept by URL under a byte budget (Bindery's texture
 // memory note). The lab's pixel sizes (blur, shadow) are scaled from its 300 px page.
 import { ReaderPaperCanvasContext, normalizePaperStock } from './navic-reader-paper-effects.js'
@@ -291,24 +294,54 @@ const leafCanvas = async (leaf, page, stock, rtl, width, height) => {
 }
 
 // What the cuts reveal, drawn into the cleared pixels of ctx (destination-over).
-const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored) => {
+// `cased`: the page lies on its case (owner: no square under the page, no dark lines at the head):
+// no stage fill, no board, no fanned leaves; the leaf right below shows in the inner cuts only.
+const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored, belowText = null, cased = false) => {
   const below = canvasOf(width, height)
   const bctx = below.getContext('2d', ReaderPaperCanvasContext)
-  bctx.fillStyle = page.burn ? PlanBurnBoard : PlanBelowGap
-  bctx.fillRect(0, 0, width, height)
-  const board = page.burn?.board ? await pageTemplate(page.burn.board, 'stretch', width, height) : null
-  if (board) framed(bctx, width, height, mirrored, false, () => bctx.drawImage(board, 0, 0, width, height))
+  if (!cased) {
+    bctx.fillStyle = page.burn ? PlanBurnBoard : PlanBelowGap
+    bctx.fillRect(0, 0, width, height)
+    const board = page.burn?.board ? await pageTemplate(page.burn.board, 'stretch', width, height) : null
+    if (board) framed(bctx, width, height, mirrored, false, () => bctx.drawImage(board, 0, 0, width, height))
+  }
   // Each leaf lies a little further out towards the fore-edge and the tail than the one above it.
   const fore = mirrored ? -1 : 1
-  const fan = PlanBelowFan * width
+  const fan = cased ? 0 : PlanBelowFan * width
   const leafWidth = Math.max(1, Math.round(width * PlanLeafScale))
   const leafHeight = Math.max(1, Math.round(height * PlanLeafScale))
   // The book's first and last leaves have no leaves below, only the pastedown on the board: a
   // plain leaf, so their border wear does not open onto the dark stage as a black line.
   const pastedown = page.burn ? [] : [{ page: -1, k: 1, wear: null, burn: null, paper: '' }]
-  for (const leaf of page.below.length ? page.below : pastedown) {
+  const stack = cased
+    ? (page.cuts.length ? page.below.filter(leaf => leaf.k === 1) : [])
+    : (page.below.length ? page.below : pastedown)
+  for (const leaf of stack) {
     const canvas = await leafCanvas(leaf, page, stock, rtl, leafWidth, leafHeight)
-    bctx.drawImage(canvas, fore * fan * leaf.k, 0.6 * fan * leaf.k, width, height)
+    // The leaf right under the page carries its real text (owner: a cut shows the content
+    // underneath), printed on that leaf only, at full resolution.
+    const text = leaf.k === 1 && belowText ? await belowText(width, height) : null
+    let drawn = canvas
+    if (text) {
+      drawn = canvasOf(width, height)
+      const dctx = drawn.getContext('2d', ReaderPaperCanvasContext)
+      dctx.drawImage(canvas, 0, 0, width, height)
+      dctx.globalCompositeOperation = 'source-atop'
+      dctx.drawImage(text, 0, 0)
+    }
+    bctx.drawImage(drawn, fore * fan * leaf.k, 0.6 * fan * leaf.k, width, height)
+  }
+  if (cased && stack.length) {
+    // Keep the leaf to the inner cuts: under the worn or burnt border lies the case.
+    const kept = canvasOf(width, height)
+    const kctx = kept.getContext('2d', ReaderPaperCanvasContext)
+    kctx.fillStyle = '#000'
+    kctx.fillRect(0, 0, width, height)
+    await cutOut(kctx, { wear: null, burn: null, cuts: page.cuts }, width, height, mirrored)
+    bctx.save()
+    bctx.globalCompositeOperation = 'destination-out'
+    bctx.drawImage(kept, 0, 0)
+    bctx.restore()
   }
   // The sheet's soft shadow on them (light from the head-left).
   const unit = width / LabPageWidth
@@ -320,7 +353,8 @@ const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored) 
   shctx.globalCompositeOperation = 'source-in'
   shctx.fillStyle = 'rgba(0,0,0,0.45)'
   shctx.fillRect(0, 0, width, height)
-  bctx.globalCompositeOperation = 'source-atop'
+  // On the case the shadow falls on the case copy under this canvas, so it is drawn on its own.
+  bctx.globalCompositeOperation = cased ? 'source-over' : 'source-atop'
   bctx.drawImage(shadow, 0, 0)
   // Only where the sheet is gone.
   bctx.globalCompositeOperation = 'destination-out'
@@ -331,8 +365,26 @@ const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored) 
   ctx.restore()
 }
 
-/** Paints `kind` ('under' or 'over') of a plan page into canvas (CSS pixel sized). */
-export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = false }) => {
+// The case shows through a cased page's cuts at this share of the page's resolution (its edge lies
+// under the wear rim and the sheet's shadow).
+const CaseMaskScale = 0.5
+
+/** Opaque where the sheet is cut away, at CaseMaskScale, as a PNG data URL. */
+const caseMaskOf = (sheet, width, height) => {
+  const mask = canvasOf(width * CaseMaskScale, height * CaseMaskScale)
+  const mctx = mask.getContext('2d', ReaderPaperCanvasContext)
+  mctx.fillStyle = '#000'
+  mctx.fillRect(0, 0, mask.width, mask.height)
+  mctx.globalCompositeOperation = 'destination-out'
+  mctx.drawImage(sheet, 0, 0, mask.width, mask.height)
+  return mask.toDataURL('image/png')
+}
+
+/**
+ * Paints `kind` ('under' or 'over') of a plan page into canvas (CSS pixel sized). `cased`: the page
+ * lies on its case; `onCaseMask` then receives where the case shows through (caseMaskOf).
+ */
+export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = false, belowText = null, cased = false, onCaseMask = null }) => {
   const width = canvas.width
   const height = canvas.height
   const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
@@ -357,9 +409,46 @@ export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = fal
   ctx.drawImage(sheet, 0, 0)
   ctx.restore()
   if (page.below.length || page.wear?.cut || page.burn?.cut || page.cuts.length) {
-    await drawBelow(ctx, page, sheet, stock, rtl, width, height, mirrored)
+    await drawBelow(ctx, page, sheet, stock, rtl, width, height, mirrored, belowText, cased)
+    if (cased && onCaseMask && (page.wear?.cut || page.burn?.cut || page.cuts.length)) onCaseMask(caseMaskOf(sheet, width, height))
   }
   return canvas
+}
+
+// --- Cut masks for the page curl ----------------------------------------------------------------
+
+// Owner: the cut regions are transparent while the leaf curls (the page underneath shows). The curl
+// asks for a page's surviving sheet; the first call starts the paint, later calls return it.
+const cutMasks = new Map()
+const CutMaskCacheSize = 16
+
+/**
+ * Page's cut mask at width x height: { state: 'ready', png } (opaque where the sheet survives,
+ * transparent in the cuts), { state: 'pending' } while it paints, or { state: 'none' } when the
+ * page has no cuts.
+ */
+export const requestReaderPaperCutMask = (page, { rtl = false, width, height }) => {
+  if (!page || (!page.wear?.cut && !page.burn?.cut && !page.cuts.length)) return { state: 'none' }
+  const w = Math.max(1, Math.round(width))
+  const h = Math.max(1, Math.round(height))
+  const key = JSON.stringify([page.page, page.wear, page.burn, page.cuts, !!rtl, w, h])
+  let entry = cutMasks.get(key)
+  if (!entry) {
+    entry = { state: 'pending' }
+    cutMasks.set(key, entry)
+    if (cutMasks.size > CutMaskCacheSize) cutMasks.delete(cutMasks.keys().next().value)
+    const sheet = canvasOf(w, h)
+    const ctx = sheet.getContext('2d', ReaderPaperCanvasContext)
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, w, h)
+    cutOut(ctx, page, w, h, readerPlanPageMirrored(page.page, rtl))
+      .then(() => {
+        entry.png = sheet.toDataURL('image/png')
+        entry.state = 'ready'
+      })
+      .catch(() => { entry.state = 'none' })
+  }
+  return entry.state === 'ready' ? { state: 'ready', png: entry.png } : { state: entry.state }
 }
 
 // --- Artwork canvases -----------------------------------------------------------------------
@@ -413,9 +502,39 @@ const placeCanvas = (artwork, canvas) => {
   else artwork.append(canvas)
 }
 
+export const ReaderPaperPlanCaseAttribute = 'data-navic-paper-plan-case'
+
+/**
+ * Lays `caseCopy()` (the case, placed for this page) under the plan canvas in `artwork`, masked to
+ * the page's cuts (`mask`, a caseMaskOf URL); removes it when there is no mask or no case.
+ */
+const placeCaseWindow = (artwork, mask, caseCopy) => {
+  const current = artwork.querySelector?.(`[${ReaderPaperPlanCaseAttribute}]`)
+  const copy = mask && caseCopy ? caseCopy() : null
+  if (!copy) {
+    current?.remove?.()
+    return
+  }
+  const view = current || document.createElement('div')
+  view.setAttribute(ReaderPaperPlanCaseAttribute, 'true')
+  view.setAttribute('aria-hidden', 'true')
+  const image = `url("${mask}")`
+  for (const [name, value] of Object.entries({
+    position: 'absolute', left: '0px', top: '0px', width: '100%', height: '100%', overflow: 'hidden', 'pointer-events': 'none',
+    '-webkit-mask-size': '100% 100%', 'mask-size': '100% 100%', '-webkit-mask-repeat': 'no-repeat', 'mask-repeat': 'no-repeat',
+  })) view.style.setProperty(name, value, 'important')
+  if (view.navicCaseMask !== mask) {
+    view.navicCaseMask = mask
+    view.style.setProperty('-webkit-mask-image', image, 'important')
+    view.style.setProperty('mask-image', image, 'important')
+  }
+  view.replaceChildren(copy)
+  if (artwork.firstChild !== view) artwork.prepend(view)
+}
+
 /** A stable short signature of what a plan canvas shows. */
-export const readerPaperPlanSignature = (kind, page, { stock, rtl, planId, width, height }) => {
-  const text = JSON.stringify([kind, planId || '', normalizePaperStock(stock), !!rtl, width, height, page])
+export const readerPaperPlanSignature = (kind, page, { stock, rtl, planId, width, height, belowKey = '', cased = false }) => {
+  const text = JSON.stringify([kind, planId || '', normalizePaperStock(stock), !!rtl, width, height, page, belowKey, !!cased])
   let hash = 2166136261
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i)
@@ -427,8 +546,10 @@ export const readerPaperPlanSignature = (kind, page, { stock, rtl, planId, width
 /**
  * Puts a plan page's `kind` canvas into `artwork` (width/height in CSS pixels), painting it once;
  * a page that comes back reuses its pixels. Removes the canvas when the page draws nothing.
+ * `caseCopy` (a cased book's `over` page): returns a copy of the case placed for this page, shown
+ * through the page's cuts.
  */
-export const paintReaderPaperPlanArtwork = (artwork, kind, page, { stock, rtl = false, planId = '', width, height }) => {
+export const paintReaderPaperPlanArtwork = (artwork, kind, page, { stock, rtl = false, planId = '', width, height, belowText = null, belowKey = '', caseCopy = null }) => {
   if (!artwork) return null
   const current = artwork.querySelector?.(`[${ReaderPaperPlanCanvasAttribute}]`)
   const drawsNothing = !page || (kind === 'under'
@@ -436,12 +557,18 @@ export const paintReaderPaperPlanArtwork = (artwork, kind, page, { stock, rtl = 
     : !page.wear && !page.burn && !page.cuts.length)
   if (drawsNothing) {
     current?.remove?.()
+    placeCaseWindow(artwork, null, null)
     return null
   }
+  const cased = kind === 'over' && !!caseCopy
   const w = Math.max(1, Math.round(width))
   const h = Math.max(1, Math.round(height))
-  const signature = readerPaperPlanSignature(kind, page, { stock, rtl, planId, width: w, height: h })
-  if (current?.getAttribute(ReaderPaperPlanKeyAttribute) === signature) return current
+  const signature = readerPaperPlanSignature(kind, page, { stock, rtl, planId, width: w, height: h, belowKey, cased })
+  if (current?.getAttribute(ReaderPaperPlanKeyAttribute) === signature) {
+    // The case under the page changes with progress (its blocks): refresh the copy.
+    if (current.getAttribute(ReaderPaperPlanStateAttribute) === 'ready') placeCaseWindow(artwork, current.navicCaseMask, caseCopy)
+    return current
+  }
   let canvas = painted.get(signature)
   if (canvas) {
     if (canvas.isConnected) {
@@ -449,24 +576,29 @@ export const paintReaderPaperPlanArtwork = (artwork, kind, page, { stock, rtl = 
       copy.getContext('2d', ReaderPaperCanvasContext).drawImage(canvas, 0, 0)
       copy.setAttribute(ReaderPaperPlanKeyAttribute, signature)
       setState(copy, 'ready', signature)
+      copy.navicCaseMask = canvas.navicCaseMask
       canvas = copy
     } else {
       rememberPainted(signature, canvas)
     }
     placeCanvas(artwork, canvas)
+    placeCaseWindow(artwork, canvas.navicCaseMask, caseCopy)
     return canvas
   }
   canvas = canvasOf(w, h)
   canvas.setAttribute(ReaderPaperPlanKeyAttribute, signature)
   setState(canvas, 'pending', signature)
   placeCanvas(artwork, canvas)
+  placeCaseWindow(artwork, null, null)
   // Paint off screen, then show the finished page in one step.
   const work = canvasOf(w, h)
-  const paint = drawReaderPaperPlan(work, kind, page, { stock, rtl })
+  const onCaseMask = cased ? mask => { canvas.navicCaseMask = mask } : null
+  const paint = drawReaderPaperPlan(work, kind, page, { stock, rtl, belowText, cased, onCaseMask })
     .then(() => {
       const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
       ctx.clearRect(0, 0, w, h)
       ctx.drawImage(work, 0, 0)
+      if (canvas.parentNode === artwork) placeCaseWindow(artwork, canvas.navicCaseMask, caseCopy)
     })
     .catch(() => {})
     .then(() => {

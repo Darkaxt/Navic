@@ -1399,11 +1399,17 @@ function readerPageNumberPresentation(pageNumberPosition, label, fontFamily = th
     letterSpacing: readerLetterSpacingValue(this.readerSettings),
     wordSpacing: readerWordSpacingValue(this.readerSettings),
     blendMode: readerPageNumberBlendMode(this.readerSettings),
-    color: 'color-mix(in srgb, var(--reader-foreground) 58%, transparent)',
+    color: 'var(--reader-foreground)',
     fontSize: '0.82rem',
-    bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)',
+    bottom: readerPageNumberBottom(readerAdaptiveFoliatePageBox(readerViewportSize(), this.readerSettings || {})),
   }
 }
+
+// A cased book's folio sits 3.2% of its page above the page's bottom edge (the binding lab).
+const readerPageNumberBottom = pageBox =>
+  typeof pageBox?.folioBottomPx === 'number'
+    ? `${Math.round(pageBox.folioBottomPx * 100) / 100}px`
+    : 'calc(env(safe-area-inset-bottom, 0px) + 18px)'
 
 // The labels a passive raster of `visualPageOrdinal` must carry, with root-relative values
 // resolved here because the passive document has no reader root variables or safe area.
@@ -1421,7 +1427,7 @@ function readerPageNumberRasterPresentation(visualPageOrdinal, pageCount) {
   const liveBottom = liveLayer ? parseFloat(getComputedStyle(liveLayer).bottom) : NaN
   return {
     ...this.readerPageNumberPresentation(position, label),
-    color: `color-mix(in srgb, ${foreground} 58%, transparent)`,
+    color: foreground,
     fontSize: `${(parseFloat(rootStyle.fontSize) || 16) * 0.82}px`,
     bottom: `${Number.isFinite(liveBottom) ? liveBottom : 18}px`,
   }

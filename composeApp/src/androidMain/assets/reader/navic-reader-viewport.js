@@ -5,8 +5,8 @@ import {
 import {
   log,
   readerAdaptiveFoliatePageBox,
-  readerBottomMarginValue,
-  readerTopMarginValue,
+  readerFoliateBottomMargin,
+  readerFoliateTopMargin,
   readerTrace,
   readerViewportSize,
   setStylesImportant,
@@ -145,8 +145,8 @@ function applyReaderViewportLayout(label = 'unknown', options = {}) {
     renderer.setAttribute('max-block-size', pageBox.maxBlockSize)
     renderer.setAttribute('max-column-count', pageBox.maxColumnCount)
     renderer.setAttribute('column-threshold', pageBox.columnThreshold)
-    renderer.setAttribute('top-margin', `${readerTopMarginValue(this.readerSettings)}px`)
-    renderer.setAttribute('bottom-margin', `${readerBottomMarginValue(this.readerSettings)}px`)
+    renderer.setAttribute('top-margin', readerFoliateTopMargin(pageBox, this.readerSettings))
+    renderer.setAttribute('bottom-margin', readerFoliateBottomMargin(pageBox, this.readerSettings))
     applyReaderFoliateGap(renderer, pageBox)
     renderer.dataset.navicAdaptivePageBox = JSON.stringify(pageBox)
   }
@@ -219,8 +219,8 @@ function applyReaderViewportLayoutToProfilerView(profileView, settings = this.re
     renderer.setAttribute('max-block-size', pageBox.maxBlockSize)
     renderer.setAttribute('max-column-count', pageBox.maxColumnCount)
     renderer.setAttribute('column-threshold', pageBox.columnThreshold)
-    renderer.setAttribute('top-margin', `${readerTopMarginValue(settings)}px`)
-    renderer.setAttribute('bottom-margin', `${readerBottomMarginValue(settings)}px`)
+    renderer.setAttribute('top-margin', readerFoliateTopMargin(pageBox, settings))
+    renderer.setAttribute('bottom-margin', readerFoliateBottomMargin(pageBox, settings))
     applyReaderFoliateGap(renderer, pageBox)
     renderer.dataset.navicAdaptivePageBox = JSON.stringify(pageBox)
   }

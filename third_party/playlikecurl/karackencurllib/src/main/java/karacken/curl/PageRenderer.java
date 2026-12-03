@@ -13,6 +13,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -53,6 +55,29 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
      */
     static final String REVERSE_TEXT_GHOST = "0.06";
 
+    /**
+     * Cut-through leaves: the client marks the pixels where a worn page is cut away with this
+     * alpha (out of 255). The turning leaf discards them, so the page underneath shows through the
+     * cuts; every other draw restores them to the opaque page colour.
+     */
+    public static final int CUT_MARK_ALPHA = 0xF0;
+    static final String CUT_THRESHOLD = "0.97";
+
+    private static final Set<Bitmap> CUT_MARKED_BITMAPS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+    /**
+     * Declares that `bitmap` is an opaque page whose only translucent texels are cut marks
+     * (CUT_MARK_ALPHA). Page bitmaps must otherwise be opaque; a declared one may carry alpha.
+     */
+    public static void declareCutMarked(Bitmap bitmap) {
+        CUT_MARKED_BITMAPS.add(Objects.requireNonNull(bitmap, "bitmap"));
+    }
+
+    static boolean isCutMarked(Bitmap bitmap) {
+        return CUT_MARKED_BITMAPS.contains(bitmap);
+    }
+
     private static final String FRAGMENT_SHADER =
             "precision mediump float;\n"
                     + "uniform sampler2D uTexture;\n"
@@ -74,13 +99,20 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "uniform float uHingeFlex;\n"
                     + "uniform float uHingeShade;\n"
                     + "uniform float uHingeMirrored;\n"
+                    + "uniform float uCutThrough;\n"
                     + "varying vec2 vTextureCoordinate;\n"
+                    // A cut-marked texel (CUT_MARK_ALPHA) back to the opaque page colour.
+                    + "vec4 cutOpaque(vec4 c) {\n"
+                    + "  return (c.a > 0.9 && c.a < 1.0) ? vec4(c.rgb / c.a, 1.0) : c;\n"
+                    + "}\n"
                     + "void main() {\n"
                     + "  vec4 frontColor;\n"
                     + "  if (uIsFiller > 0.5) {\n"
                     + "    frontColor = uFillerColor;\n"
                     + "  } else {\n"
                     + "    vec4 base = texture2D(uTexture, vTextureCoordinate);\n"
+                    + "    if (uCutThrough > 0.5 && base.a < " + CUT_THRESHOLD + ") discard;\n"
+                    + "    base = cutOpaque(base);\n"
                     + "    vec4 plate = texture2D(uPlateTexture, vTextureCoordinate);\n"
                     + "    base = mix(base, plate + base * (1.0 - plate.a), uHasPlate);\n"
                     + "    vec4 overlay = texture2D(uOverlayTexture, vTextureCoordinate);\n"
@@ -103,8 +135,8 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "  vec4 reverseColor = uReversePaperColor;\n"
                     + "  if (uHasReverse > 0.5) {\n"
                     + "    vec2 back = vec2(1.0 - vTextureCoordinate.x, vTextureCoordinate.y);\n"
-                    + "    reverseColor = mix(texture2D(uReverseTexture, back),"
-                    + " texture2D(uTexture, back), " + REVERSE_TEXT_GHOST + ");\n"
+                    + "    reverseColor = mix(cutOpaque(texture2D(uReverseTexture, back)),"
+                    + " cutOpaque(texture2D(uTexture, back)), " + REVERSE_TEXT_GHOST + ");\n"
                     + "  }\n"
                     + "  gl_FragColor = mix(frontColor, reverseColor, uReverseMaterialMix);\n"
                     + "}\n";
@@ -242,6 +274,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
     private int hingeFlexUniform;
     private int hingeShadeUniform;
     private int hingeMirroredUniform;
+    private int cutThroughUniform;
     private int shadowProgram;
     private int shadowPositionAttribute;
     private int shadowGradientAttribute;
@@ -780,6 +813,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
             hingeFlexUniform = GLES20.glGetUniformLocation(program, "uHingeFlex");
             hingeShadeUniform = GLES20.glGetUniformLocation(program, "uHingeShade");
             hingeMirroredUniform = GLES20.glGetUniformLocation(program, "uHingeMirrored");
+            cutThroughUniform = GLES20.glGetUniformLocation(program, "uCutThrough");
             if (isFillerUniform < 0
                     || fillerColorUniform < 0
                     || reversePaperColorUniform < 0
@@ -787,7 +821,8 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     || hingeAngleUniform < 0
                     || hingeFlexUniform < 0
                     || hingeShadeUniform < 0
-                    || hingeMirroredUniform < 0) {
+                    || hingeMirroredUniform < 0
+                    || cutThroughUniform < 0) {
                 throw new IllegalStateException("Page material shader uniforms are unavailable");
             }
             shadowProgram = createProgram(SHADOW_VERTEX_SHADER, SHADOW_FRAGMENT_SHADER);
@@ -1082,7 +1117,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                         "Bitmap must use ARGB_8888 for "
                                 + page.getLogicalPageId());
             }
-            if (bitmap.hasAlpha()) {
+            if (bitmap.hasAlpha() && !isCutMarked(bitmap)) {
                 throw new IllegalArgumentException(
                         "Bitmap must be composited onto an opaque page background for "
                                 + page.getLogicalPageId());
@@ -1810,6 +1845,8 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     mesh.hinged ? PlayLikeCurlGeometry.hingeFlex(mesh.hingeAngle) : 0f);
             GLES20.glUniform1f(hingeShadeUniform, mesh.hinged ? PlayLikeCurlGeometry.HINGE_SHADE : 0f);
             GLES20.glUniform1f(hingeMirroredUniform, mesh.horizontallyMirrored ? 1f : 0f);
+            // Only the turning leaf is cut through; resting leaves keep their filled cuts.
+            GLES20.glUniform1f(cutThroughUniform, active ? 1f : 0f);
             drawPageTextures(resource, baseTexture, overlayTexture, plateTexture, reverseMaterialMix);
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh.positionBufferId);
             GLES20.glEnableVertexAttribArray(positionAttribute);

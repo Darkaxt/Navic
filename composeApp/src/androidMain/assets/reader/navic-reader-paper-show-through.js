@@ -48,10 +48,27 @@ export const readerShowThroughSourcePage = (p, count, style) => {
  * book-wide position (spreads in a spread layout), `chapterPageIndex`/`chapterPageCount` the same
  * position inside its section, `offset` the slot's ordinal offset and `side` its spread page.
  */
-export const readerShowThroughPage = ({
-  style, ordinal, count, chapterPageIndex, chapterPageCount, spread = false, side = 'full', rtl = false, offset = 0,
-}) => {
+export const readerShowThroughPage = ({ style, ...position }) => {
   if (!style) return null
+  return readerSectionPage(position, (page, count) => readerShowThroughSourcePage(page, count, style))
+}
+
+/** The page lying under page p in the closed block (the next leaf's same side): p + 2 or p - 2. */
+export const readerCutBelowSourcePage = (p, count) => {
+  if (!Number.isSafeInteger(p) || p < 0 || !(count > 0) || p >= count) return null
+  const source = p + (p % 2 === 1 ? 2 : -2)
+  return source >= 0 && source < count ? source : null
+}
+
+/**
+ * What a cut in a slot page reveals (owner: the cut regions show the content underneath): the
+ * page under it, with its column, when both lie in the laid-out section; null otherwise.
+ */
+export const readerCutBelowPage = position => readerSectionPage(position, readerCutBelowSourcePage)
+
+const readerSectionPage = ({
+  ordinal, count, chapterPageIndex, chapterPageCount, spread = false, side = 'full', rtl = false, offset = 0,
+}, sourceOf) => {
   const base = Math.floor(Number(ordinal))
   const local = Math.floor(Number(chapterPageIndex))
   const localCount = Math.floor(Number(chapterPageCount))
@@ -59,7 +76,7 @@ export const readerShowThroughPage = ({
   if (!Number.isSafeInteger(localCount) || localCount <= 0 || local >= localCount) return null
   const position = readerPlanPagePosition({ ordinal: base + offset, count, spread, page: side, rtl })
   if (!position) return null
-  const source = readerShowThroughSourcePage(position.page, position.count, style)
+  const source = sourceOf(position.page, position.count)
   if (source == null) return null
   const perOrdinal = spread ? 2 : 1
   // The section's first physical page; sections start on a new page (a new spread).
@@ -248,6 +265,7 @@ const drawColumnText = (doc, { left, pitch, height }) => {
 /** Paints a show-through page into canvas (CSS pixel sized), as the lab's drawShowThrough. */
 export const drawReaderPaperShowThrough = async (canvas, job) => {
   const { geometry, page, style, originX } = job
+  const originY = job.originY ?? geometry.top
   const { doc } = geometry
   try {
     await doc.fonts?.ready
@@ -279,7 +297,7 @@ export const drawReaderPaperShowThrough = async (canvas, job) => {
       ctx.save()
       ctx.globalAlpha = Math.min(1, style.alpha * 4 * style.edge)
       ctx.filter = `blur(${style.blurPx * 0.8}px)`
-      ctx.translate(originX + ReaderShowThroughGlassOffsetPx, geometry.top + ReaderShowThroughGlassOffsetPx)
+      ctx.translate(originX + ReaderShowThroughGlassOffsetPx, originY + ReaderShowThroughGlassOffsetPx)
       ctx.drawImage(light, 0, 0)
       ctx.restore()
     }
@@ -289,10 +307,10 @@ export const drawReaderPaperShowThrough = async (canvas, job) => {
   ctx.filter = `blur(${style.blurPx}px)`
   if (style.mirror) {
     // Seen from behind: x -> pitch - x across the page's own column box.
-    ctx.translate(originX + geometry.pitch, geometry.top)
+    ctx.translate(originX + geometry.pitch, originY)
     ctx.scale(-1, 1)
   } else {
-    ctx.translate(originX, geometry.top)
+    ctx.translate(originX, originY)
   }
   ctx.drawImage(text, 0, 0)
   ctx.restore()
@@ -300,6 +318,34 @@ export const drawReaderPaperShowThrough = async (canvas, job) => {
 }
 
 // --- Artwork canvases -------------------------------------------------------------------------
+
+/**
+ * The text of a cut's page below (readerCutBelowPage), as laid out, unblurred and opaque, in a
+ * page-sized canvas placed like the resting page's own column: null when its section is gone.
+ */
+export const drawReaderCutBelowText = async ({ geometry, page, originX, originY = geometry.top }, width, height) => {
+  const { doc } = geometry
+  try {
+    await doc.fonts?.ready
+  } catch (_) {
+    // Fonts that fail to load lay out (and draw) in their fallbacks.
+  }
+  if (!doc.defaultView?.frameElement?.isConnected) return null
+  const left = readerShowThroughColumnLeft({
+    column: page.sourceColumn,
+    pitch: geometry.pitch,
+    documentWidth: geometry.documentWidth,
+    rtl: geometry.rtl,
+  })
+  const text = drawColumnText(doc, { left, pitch: geometry.pitch, height: geometry.height })
+  const canvas = canvasOf(width, height)
+  canvas.getContext('2d', ReaderPaperCanvasContext).drawImage(text, originX, originY)
+  return canvas
+}
+
+/** Where page's own column sits in an artwork whose viewport left is `left`. */
+export const readerShowThroughOriginX = (page, geometry, left) =>
+  geometry.columnsLeft + readerShowThroughVisualColumn(page.column, page.perOrdinal, geometry.rtl) * geometry.pitch - left
 
 export const ReaderPaperShowThroughCanvasAttribute = 'data-navic-paper-show-through-canvas'
 export const ReaderPaperShowThroughStateAttribute = 'data-navic-paper-show-through-state'
@@ -376,7 +422,7 @@ export const readerPaperShowThroughSignature = (page, { style, layoutKey, origin
  * viewport box), painting it once; a page that comes back reuses its pixels. Removes the canvas
  * when the page shows nothing or its section is not laid out.
  */
-export const paintReaderPaperShowThroughArtwork = (artwork, page, { style, geometry, left, width, height }) => {
+export const paintReaderPaperShowThroughArtwork = (artwork, page, { style, geometry, left, top = 0, width, height }) => {
   if (!artwork) return null
   const current = artwork.querySelector?.(`[${ReaderPaperShowThroughCanvasAttribute}]`)
   if (!page || !style || !geometry) {
@@ -386,10 +432,11 @@ export const paintReaderPaperShowThroughArtwork = (artwork, page, { style, geome
   const w = Math.max(1, Math.round(width))
   const h = Math.max(1, Math.round(height))
   // Where the page's own column sits in the artwork, as if it were the resting page.
-  const originX = geometry.columnsLeft +
-    readerShowThroughVisualColumn(page.column, page.perOrdinal, geometry.rtl) * geometry.pitch - left
+  const originX = readerShowThroughOriginX(page, geometry, left)
+  // ...and its top, for a cased book's page that starts below the viewport top.
+  const originY = geometry.top - (Number(top) || 0)
   const signature = readerPaperShowThroughSignature(page, {
-    style, layoutKey: geometry.layoutKey, originX, top: geometry.top, pitch: geometry.pitch, width: w, height: h,
+    style, layoutKey: geometry.layoutKey, originX, top: originY, pitch: geometry.pitch, width: w, height: h,
   })
   if (current?.getAttribute(ReaderPaperShowThroughKeyAttribute) === signature) return current
   let canvas = painted.get(signature)
@@ -412,7 +459,7 @@ export const paintReaderPaperShowThroughArtwork = (artwork, page, { style, geome
   placeCanvas(artwork, canvas)
   // Paint off screen, then show the finished page in one step.
   const work = canvasOf(w, h)
-  const paint = drawReaderPaperShowThrough(work, { geometry, page, style, originX })
+  const paint = drawReaderPaperShowThrough(work, { geometry, page, style, originX, originY })
     .then(() => {
       const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
       ctx.clearRect(0, 0, w, h)

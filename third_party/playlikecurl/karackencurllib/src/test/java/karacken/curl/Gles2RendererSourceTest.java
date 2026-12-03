@@ -129,7 +129,14 @@ public class Gles2RendererSourceTest {
         // Task 8: the back is the leaf's own reverse paper mirrored, else the flat reverse colour.
         assertTrue(source.contains("vec4 reverseColor = uReversePaperColor;"));
         assertTrue(source.contains("vec2 back = vec2(1.0 - vTextureCoordinate.x, vTextureCoordinate.y);"));
-        assertTrue(source.contains("mix(texture2D(uReverseTexture, back),"));
+        assertTrue(source.contains("mix(cutOpaque(texture2D(uReverseTexture, back)),"));
+        // Cut-through: only the turning leaf discards cut-marked texels; resting draws restore them.
+        assertTrue(source.contains("if (uCutThrough > 0.5 && base.a < \" + CUT_THRESHOLD + \") discard;"));
+        assertTrue(source.contains("base = cutOpaque(base);"));
+        // Page bitmaps stay opaque unless the client declared them cut-marked.
+        assertTrue(source.contains("if (bitmap.hasAlpha() && !isCutMarked(bitmap))"));
+        assertTrue(source.contains("public static void declareCutMarked(Bitmap bitmap)"));
+        assertTrue(source.contains("GLES20.glUniform1f(cutThroughUniform, active ? 1f : 0f)"));
         assertTrue(source.contains("mix(frontColor, reverseColor, uReverseMaterialMix)"));
         assertTrue(textures.contains("reverseMaterialMix > 0f ? reverseTexture(resource) : null"));
         // Hinged spread leaves shade along their flex; every other page keeps uHingeShade at 0.

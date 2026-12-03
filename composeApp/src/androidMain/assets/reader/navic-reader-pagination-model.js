@@ -54,6 +54,13 @@ export const readerPaginationRenderState = input => ({
     columnThreshold: String(input?.adaptivePageBox?.columnThreshold || ''),
     foliateGap: String(input?.adaptivePageBox?.foliateGap || ''),
     foliateContentGap: String(input?.adaptivePageBox?.foliateContentGap || ''),
+    // A cased book's text box (binding lab); omitted otherwise, keeping other fingerprints valid.
+    ...(typeof input?.adaptivePageBox?.topMarginPx === 'number'
+      ? {
+          topMarginPx: input.adaptivePageBox.topMarginPx,
+          bottomMarginPx: Number(input.adaptivePageBox.bottomMarginPx),
+        }
+      : {}),
   },
   publisherCss: String(input?.publisherCss || ''),
   direction: String(input?.direction || ''),

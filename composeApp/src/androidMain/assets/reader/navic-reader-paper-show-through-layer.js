@@ -4,8 +4,11 @@ import { ReaderDirectionRtl, ReaderPaperShowThroughLayerSelector } from './navic
 import { readerCssLength } from './navic-reader-paper-stock.js'
 import { readerRoot } from './navic-reader-bridge-core.js'
 import {
+  drawReaderCutBelowText,
   paintReaderPaperShowThroughArtwork,
+  readerCutBelowPage,
   readerShowThroughGeometry,
+  readerShowThroughOriginX,
   readerShowThroughPage,
   readerShowThroughStyle,
 } from './navic-reader-paper-show-through.js'
@@ -29,9 +32,8 @@ import {
  */
 export const readerPaperShowThroughTextureSlots = (textureSlots, { settings, pagePosition, spreadMode, rtl = false }) => {
   const style = settings?.paperTextureEnabled === false ? null : readerShowThroughStyle(settings?.paperStock)
-  if (!style || pagePosition?.pageCountSource !== 'pagination-profile') return textureSlots
-  const showFor = (offset, side) => readerShowThroughPage({
-    style,
+  if (pagePosition?.pageCountSource !== 'pagination-profile') return textureSlots
+  const positionFor = (offset, side) => ({
     ordinal: pagePosition.pageIndex,
     count: pagePosition.pageCount,
     chapterPageIndex: pagePosition.chapterPageIndex,
@@ -41,14 +43,35 @@ export const readerPaperShowThroughTextureSlots = (textureSlots, { settings, pag
     rtl,
     offset,
   })
+  // Each page's show-through, and for a page whose plan cuts it, the page under the cuts.
+  const extras = (offset, side, planPage) => ({
+    showThrough: style ? readerShowThroughPage({ style, ...positionFor(offset, side) }) : null,
+    cutBelow: planPage?.below?.length ? readerCutBelowPage(positionFor(offset, side)) : null,
+  })
   return (textureSlots || []).map(slot => {
     const offset = ReaderPaperPlanSlotOffsets[slot?.slot]
     if (offset == null) return slot
     if (slot.spreadPages?.length) {
-      return { ...slot, spreadPages: slot.spreadPages.map(page => ({ ...page, showThrough: showFor(offset, page.page) })) }
+      return { ...slot, spreadPages: slot.spreadPages.map(page => ({ ...page, ...extras(offset, page.page, page.planPage) })) }
     }
-    return { ...slot, showThrough: showFor(offset, 'full') }
+    return { ...slot, ...extras(offset, 'full', slot.planPage) }
   })
+}
+
+/**
+ * The plan's `belowText`/`belowKey` options for a page with a cutBelow (readerCutBelowPage), or {}:
+ * the text of the page under its cuts, from the laid-out section in `geometry`.
+ */
+export const readerPaperCutBelowOptions = (page, geometry, left, width, height, top = 0) => {
+  const below = page?.cutBelow
+  if (!below || !geometry) return {}
+  const originX = readerShowThroughOriginX(below, geometry, left)
+  // A cased book's page starts `top` below the viewport top.
+  const originY = geometry.top - (Number(top) || 0)
+  return {
+    belowText: () => drawReaderCutBelowText({ geometry, page: below, originX, originY }, width, height),
+    belowKey: [below.source, below.sourceColumn, geometry.layoutKey, Math.round(originX), Math.round(originY), Math.round(geometry.pitch * 100)].join('|'),
+  }
 }
 
 export const readerPaperShowThroughSlotsDraw = textureSlots =>
@@ -111,13 +134,16 @@ export const updateReaderPaperShowThroughLayer = (layer, textureSlots, settings,
       const pageBounds = decorationGeometry?.pages?.[page.page] || null
       const pageWidth = pageBounds?.width || (page.page === 'full' ? widthPx : '50%')
       const pageLeft = pageBounds?.left || (page.page === 'right' ? '50%' : '0px')
+      // A cased book's page sits inside its binding (navic-reader-paper-surface.js).
+      const pageTop = pageBounds?.top || '0px'
+      const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: '0px',
-        bottom: '0px',
+        top: pageTop,
+        bottom: 'auto',
         left: pageLeft,
         width: pageWidth,
-        height: heightPx,
+        height: pageHeight,
         'background-color': 'transparent',
         overflow: 'hidden',
       })
@@ -125,8 +151,9 @@ export const updateReaderPaperShowThroughLayer = (layer, textureSlots, settings,
         style,
         geometry,
         left: readerCssLength(pageLeft, width),
+        top: readerCssLength(pageTop, height),
         width: readerCssLength(pageWidth, width),
-        height,
+        height: readerCssLength(pageHeight, height),
       })
     }
   }

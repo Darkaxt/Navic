@@ -239,7 +239,9 @@ class ReaderRuntimePaperSurfaceTest {
 		assertContains(typographyText, "? '2%'")
 		assertContains(typographyText, "export const readerResolvedFoliateContentGap")
 		assertContains(typographyText, "? '6%'")
-		assertContains(typographyText, "foliateContentGap: readerResolvedFoliateContentGap({")
+		// Uncased books keep the 2%/6% gaps; a cased book takes the binding lab's text box (navic-reader-binding.js).
+		assertContains(typographyText, "foliateContentGap: cased ? cased.contentGap : readerResolvedFoliateContentGap({")
+		assertContains(typographyText, "readerBindingTextLayout({ settings, width, height, spread })")
 		assertContains(viewportText, "renderer.setAttribute('content-gap', resolvedContentGap)")
 		assertContains(viewportText, "renderer.removeAttribute('content-gap')")
 		assertContains(paginatorText, "'flow', 'gap', 'content-gap', 'margin'")
@@ -2345,7 +2347,15 @@ class ReaderRuntimePaperSurfaceTest {
 			"spine: readerPaperCanvasSpine(page.page, page.variant),")
 		// The end leaves' border wear opened onto the dark stage as a black line down the page edge:
 		// with no leaves below, the pastedown shows, and leaves carry no polymer rim.
-		assertContains(paint, "for (const leaf of page.below.length ? page.below : pastedown)")
+		assertContains(paint, ": (page.below.length ? page.below : pastedown)")
+		// A cased page lies on its case (owner: no square under the page, no dark lines at the head):
+		// no stage fill or fanned leaves; the case shows through its cuts, the leaf below in inner cuts only.
+		assertContains(paint, "const fan = cased ? 0 : PlanBelowFan * width")
+		assertContains(paint, "? (page.cuts.length ? page.below.filter(leaf => leaf.k === 1) : [])")
+		assertContains(paint, "await cutOut(kctx, { wear: null, burn: null, cuts: page.cuts }, width, height, mirrored)")
+		assertContains(paint, "placeCaseWindow(artwork, canvas.navicCaseMask, caseCopy)")
+		assertContains(readerAssetRoot().resolve("navic-reader-helpers.js").readText(),
+			"? () => readerBindingCaseCopy(readerRoot, readerCssLength(pageLeft, width), readerCssLength(pageTop, height))")
 		assertContains(paint, "const pastedown = page.burn ? [] : [{ page: -1, k: 1, wear: null, burn: null, paper: '' }]")
 		assertContains(stock, "textureAlpha: ReaderPaperStockTextureAlpha.plan, sheen: false })")
 		assertContains(stock, "    if (sheen) drawPolymerSheen(ctx, width, height, 0.35, spine)")

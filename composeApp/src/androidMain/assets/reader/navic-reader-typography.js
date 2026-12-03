@@ -21,6 +21,8 @@ import {
   readerMediaSelector,
 } from './navic-reader-media.js'
 
+import { readerBindingTextLayout } from './navic-reader-binding.js'
+
 const readerAssetUrl = path => new URL(path, import.meta.url).href
 
 const clampNumber = (value, min, max) => Math.min(max, Math.max(min, value))
@@ -723,6 +725,13 @@ export const readerWordSpacingValue = settings =>
 export const readerSideMarginValue = settings =>
   readerStyleNumber(settings, 'sideMargin', 6, 0, 20)
 
+/** Foliate's `top-margin` / `bottom-margin` for a page box: a cased book's own, else the settings'. */
+export const readerFoliateTopMargin = (pageBox, settings) =>
+  `${typeof pageBox?.topMarginPx === 'number' ? pageBox.topMarginPx : readerTopMarginValue(settings)}px`
+
+export const readerFoliateBottomMargin = (pageBox, settings) =>
+  `${typeof pageBox?.bottomMarginPx === 'number' ? pageBox.bottomMarginPx : readerBottomMarginValue(settings)}px`
+
 export const readerTopMarginValue = settings =>
   readerStyleNumber(settings, 'topMargin', 90, 0, 200)
 
@@ -790,6 +799,13 @@ export const readerAdaptiveFoliatePageBox = (viewport = readerViewportSize(), se
   )
   const maxInline = Math.max(320, inlineViewport)
   const maxBlock = Math.max(320, blockViewport)
+  // A cased book (paper plan with a binding kit) lays its text inside the page as in the binding
+  // lab: a landscape two-column spread, or a portrait single page. Other layouts keep their own.
+  const paged = flowMode === ReaderFlowPaged
+  const spread = paged && width >= height * 1.12 && resolvedMaxColumnCount >= 2
+  const cased = paged && (spread || width < height * 1.12)
+    ? readerBindingTextLayout({ settings, width, height, spread })
+    : null
   return {
     maxInlineSize: `${Math.round(maxInline)}px`,
     maxBlockSize: `${Math.round(maxBlock)}px`,
@@ -798,18 +814,21 @@ export const readerAdaptiveFoliatePageBox = (viewport = readerViewportSize(), se
     viewportWidth: width,
     viewportHeight: height,
     flowMode,
-    foliateGap: readerResolvedFoliateGap({
+    foliateGap: cased ? cased.gap : readerResolvedFoliateGap({
       flowMode,
       width,
       height,
       columnCount: resolvedMaxColumnCount,
     }),
-    foliateContentGap: readerResolvedFoliateContentGap({
+    foliateContentGap: cased ? cased.contentGap : readerResolvedFoliateContentGap({
       flowMode,
       width,
       height,
       columnCount: resolvedMaxColumnCount,
     }),
+    // Cased books only: Foliate's top/bottom margins and the page number's distance from the
+    // screen's bottom, in CSS px; the reader's margin settings apply otherwise.
+    ...(cased ? { topMarginPx: cased.topMargin, bottomMarginPx: cased.bottomMargin, folioBottomPx: cased.folioBottom } : {}),
   }
 }
 

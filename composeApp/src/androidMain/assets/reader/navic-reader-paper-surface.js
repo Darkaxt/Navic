@@ -6,6 +6,7 @@ import {
   readerPaperStockKey,
   readerPaperPalette,
 } from './navic-reader-settings-core.js'
+import { readerBindingPageRects } from './navic-reader-binding.js'
 export const readerSurfaceSpreadMode = ({
   flowMode = '',
   width: rawWidth = null,
@@ -75,6 +76,10 @@ export const readerSurfacePageDecorationGeometry = ({
   coverTint = null,
   layoutProfile = null,
   bookProgress = null,
+  // The viewport (CSS px) places a cased book's pages inside its binding; without it the pages
+  // keep the old full-height strips.
+  viewport = null,
+  devicePixelRatio = 1,
 } = {}) => {
   const parsedGap = Number.parseFloat(String(foliateGap || ''))
   const gapPercent = spreadMode === 'spread' && Number.isFinite(parsedGap)
@@ -90,6 +95,42 @@ export const readerSurfacePageDecorationGeometry = ({
   const backCoverRevealPercent = boundedSpread ? outerInsetPercent : portraitRevealPercent
   const backCoverStartPercent = 0
   const backCoverEdge = boundedSpread ? 'both' : portraitSingle ? layoutProfile.backCoverEdge : 'none'
+  const progress = Number.isFinite(Number(bookProgress)) && bookProgress !== null ? Math.min(1, Math.max(0, Number(bookProgress))) : null
+  // A cased book's paper is the binding's page rect (navic-reader-binding.js), the same rect the
+  // case leaves uncovered and the page turn captures, so paper, case and text agree.
+  const bindingRects = (boundedSpread || portraitSingle) && viewport
+    ? readerBindingPageRects({
+      settings,
+      width: viewport.width,
+      height: viewport.height,
+      spread: boundedSpread,
+      progress: progress ?? 0,
+      devicePixelRatio,
+    })
+    : null
+  const bound = rect => ({
+    left: `${Number(rect.left.toFixed(3))}px`,
+    width: `${Number(rect.width.toFixed(3))}px`,
+    top: `${Number(rect.top.toFixed(3))}px`,
+    height: `${Number(rect.height.toFixed(3))}px`,
+  })
+  const pages = {
+    full: {
+      left: '0px',
+      width: portraitSingle ? readerPercentValue(100 - portraitRevealPercent) : '100%',
+    },
+    left: {
+      left: boundedSpread ? readerPercentValue(outerInsetPercent) : '0px',
+      width: boundedSpread ? readerPercentValue(pageWidthPercent) : '50%',
+    },
+    right: {
+      left: '50%',
+      width: boundedSpread ? readerPercentValue(pageWidthPercent) : '50%',
+    },
+  }
+  for (const role of ['full', 'left', 'right']) {
+    if (bindingRects?.[role]) pages[role] = bound(bindingRects[role])
+  }
   return {
     boundedSpread,
     gapPercent,
@@ -99,25 +140,12 @@ export const readerSurfacePageDecorationGeometry = ({
     backCoverStartPercent,
     backCoverEdge,
     backCoverVisible: backCoverEdge !== 'none' && shellCoverVisible !== true,
-    pages: {
-      full: {
-        left: '0px',
-        width: portraitSingle ? readerPercentValue(100 - portraitRevealPercent) : '100%',
-      },
-      left: {
-        left: boundedSpread ? readerPercentValue(outerInsetPercent) : '0px',
-        width: boundedSpread ? readerPercentValue(pageWidthPercent) : '50%',
-      },
-      right: {
-        left: '50%',
-        width: boundedSpread ? readerPercentValue(pageWidthPercent) : '50%',
-      },
-    },
+    pages,
     paperStock: readerPaperStockKey(settings?.paperStock),
     coverTint,
     layoutProfile,
     // Reading progress through the book (0..1), for the binding's page blocks; null when unknown.
-    bookProgress: Number.isFinite(Number(bookProgress)) && bookProgress !== null ? Math.min(1, Math.max(0, Number(bookProgress))) : null,
+    bookProgress: progress,
   }
 }
 

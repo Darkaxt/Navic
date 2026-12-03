@@ -31,6 +31,7 @@ import {
   updateReaderPaperPlanLayer,
   updateReaderStaticPaperBackingLayer,
   updateReaderSurfaceSpreadGutterOverlayLayer,
+  readerSlotPages,
 } from '../navic-reader-helpers.js'
 import {
   ensureReaderPaperShowThroughLayer,
@@ -38,6 +39,7 @@ import {
   readerPaperShowThroughTextureSlots,
   removeReaderPaperShowThroughLayer,
   updateReaderPaperShowThroughLayer,
+  readerPaperCutBelowOptions,
 } from '../navic-reader-paper-show-through-layer.js'
 import {
   applyReaderContentDocumentRenderProfile,
@@ -57,7 +59,8 @@ import {
 import { throwIfOperationAborted } from './bounded-operation-runtime.js'
 import { requiredString } from './synthetic-raster-foliate-session.js'
 import { readerDocumentPrintsSettled, waitForReaderViewPrints } from '../navic-reader-print-media.js'
-import { readerPaperShowThroughPaintsSettled } from '../navic-reader-paper-show-through.js'
+import { readerPaperShowThroughPaintsSettled, readerShowThroughGeometry } from '../navic-reader-paper-show-through.js'
+import { readerPaperPlanPaintsSettled } from '../navic-reader-paper-plan-paint.js'
 
 const MaximumExactCommitAttempts = 12
 const MaximumStableObservationFrames = 90
@@ -148,6 +151,7 @@ const renderPassiveShowThrough = async view => {
   if (!job) return
   job()
   await readerPaperShowThroughPaintsSettled()
+  await readerPaperPlanPaintsSettled()
 }
 
 const renderPassiveDecorations = (view, target) => {
@@ -184,6 +188,8 @@ const renderPassiveDecorations = (view, target) => {
     shellCoverVisible: false,
     coverTint: null,
     layoutProfile,
+    viewport: { width: target.viewportWidth, height: target.viewportHeight },
+    devicePixelRatio: Number(target.deviceScaleFactor) || window.devicePixelRatio || 1,
     bookProgress: Number(target.bookPageCount) > 1 && Number.isFinite(Number(target.visualPageOrdinal))
       ? Number(target.visualPageOrdinal) / (Number(target.bookPageCount) - 1)
       : null,
@@ -318,7 +324,22 @@ const renderPassiveDecorations = (view, target) => {
     rtl: showDirection === 'rtl',
   })
   removeReaderPaperShowThroughLayer(document)
-  passiveShowThroughJobs.set(view, readerPaperShowThroughSlotsDraw(showSlots)
+  // A cut shows the page under it (its text from the committed section): the over layer is
+  // repainted with that text once the section exists.
+  const cutPages = showSlots.flatMap(slot => readerSlotPages(slot || {})).filter(page => page?.cutBelow)
+  const repaintCuts = cutPages.length && readerPaperPlanSlotsDraw(textureSlots)
+    ? () => {
+      const geometry = readerShowThroughGeometry(view.renderer, {
+        spineIndex: index,
+        perOrdinal: cutPages[0].cutBelow.perOrdinal,
+        rtl: showDirection === 'rtl',
+      })
+      if (!geometry) return
+      updateReaderPaperPlanLayer(ensureReaderPaperPlanOverLayer(), 'over', showSlots, settings, null, flowMode, readerDirection, decorationGeometry,
+        (page, left, width, height, top) => readerPaperCutBelowOptions(page, geometry, left, width, height, top))
+    }
+    : null
+  const showThrough = readerPaperShowThroughSlotsDraw(showSlots)
     ? () => updateReaderPaperShowThroughLayer(
       ensureReaderPaperShowThroughLayer(),
       showSlots,
@@ -330,6 +351,12 @@ const renderPassiveDecorations = (view, target) => {
       showDirection,
       decorationGeometry,
     )
+    : null
+  passiveShowThroughJobs.set(view, showThrough || repaintCuts
+    ? () => {
+      showThrough?.()
+      repaintCuts?.()
+    }
     : null)
 }
 
@@ -395,8 +422,9 @@ const applyPassiveLayout = (view, target, settings, render, pageBox) => {
   renderer.setAttribute('max-block-size', String(pageBox.maxBlockSize || `${target.viewportHeight}px`))
   renderer.setAttribute('max-column-count', String(pageBox.maxColumnCount || render.maxColumnCount || 1))
   renderer.setAttribute('column-threshold', String(pageBox.columnThreshold || render.columnThreshold || '720px'))
-  renderer.setAttribute('top-margin', `${Number(render.topMargin ?? settings.topMargin ?? 90)}px`)
-  renderer.setAttribute('bottom-margin', `${Number(render.bottomMargin ?? settings.bottomMargin ?? 50)}px`)
+  // A cased book's page box carries the binding lab's margins (navic-reader-typography.js).
+  renderer.setAttribute('top-margin', `${typeof pageBox.topMarginPx === 'number' ? pageBox.topMarginPx : Number(render.topMargin ?? settings.topMargin ?? 90)}px`)
+  renderer.setAttribute('bottom-margin', `${typeof pageBox.bottomMarginPx === 'number' ? pageBox.bottomMarginPx : Number(render.bottomMargin ?? settings.bottomMargin ?? 50)}px`)
   if (pageBox.foliateGap) renderer.setAttribute('gap', pageBox.foliateGap)
   else renderer.removeAttribute('gap')
   if (pageBox.foliateContentGap) renderer.setAttribute('content-gap', pageBox.foliateContentGap)

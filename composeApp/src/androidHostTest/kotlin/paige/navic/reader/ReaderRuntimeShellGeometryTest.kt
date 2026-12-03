@@ -41,8 +41,8 @@ class ReaderRuntimeShellGeometryTest {
 		val viewport = readerAssetText("navic-reader-viewport.js")
 
 		assertContains(viewport, "readerAdaptiveFoliatePageBox")
-		assertContains(viewport, "readerTopMarginValue")
-		assertContains(viewport, "readerBottomMarginValue")
+		assertContains(viewport, "readerFoliateTopMargin(pageBox, this.readerSettings)")
+		assertContains(viewport, "readerFoliateBottomMargin(pageBox, this.readerSettings)")
 		assertContains(viewport, "readerAdaptiveFoliatePageBox({ width, height }, this.readerSettings)")
 		assertContains(viewport, "inset: '0px'")
 		assertContains(typography, "export const readerResolvedFoliateGap")

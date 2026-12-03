@@ -17,7 +17,6 @@ import {
   KomikkuNavigationRegionRight,
   ReaderDirectionDefault,
   ReaderDirectionLtr,
-  ReaderDirectionRtl,
   ReaderDocumentThemeStyleId,
   ReaderDragAnimationNone,
   ReaderFlowPaged,
@@ -147,7 +146,8 @@ import {
   normalizeExcerpt,
   hrefForCfi,
   flattenTocItems,
-  tocLabel
+  tocLabel,
+  readerRuntimePaperCutMask,
 } from './navic-reader-helpers.js'
 import { NavicReaderPageTurnMethods } from './navic-reader-page-turns.js'
 import {
@@ -1636,6 +1636,8 @@ window.NavicReaderBridge = {
   restorePageTurnLiveComposition: (token, foregroundMutationGeneration) =>
     runtime.restorePageTurnLiveComposition(token, foregroundMutationGeneration),
   pageTurnCaptureGeometry: () => runtime.pageTurnCaptureGeometry(),
+  // The curl's cut mask for a leaf (cuts are transparent while it curls); returns its state at once.
+  paperCutMask: (ordinal, role, width, height) => readerRuntimePaperCutMask(runtime, ordinal, role, width, height),
   // The live page-turn check compares the page with its raster: mask the WordSync highlight and illustrations.
   pageTurnCaptureMaskRects: () => [
     ...readerMediaOverlayPaintedViewportRects(),

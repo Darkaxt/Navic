@@ -22,3 +22,11 @@ test('coverSectionOrderDoesNotMatter', () => {
     readerPaginationFingerprint({ ...render, coverSections: [0, 2] }),
   )
 })
+
+// A cased book lays its text inside the binding's page, so its page map is measured afresh.
+test('casedTextBoxChangesTheFingerprint', () => {
+  const box = { foliateGap: '2%', foliateContentGap: '6%' }
+  const plain = readerPaginationFingerprint({ ...render, adaptivePageBox: box })
+  assert.equal(readerPaginationFingerprint({ ...render, adaptivePageBox: { ...box, folioBottomPx: 40 } }), plain)
+  assert.notEqual(readerPaginationFingerprint({ ...render, adaptivePageBox: { ...box, topMarginPx: 75, bottomMarginPx: 94 } }), plain)
+})

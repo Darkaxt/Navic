@@ -163,14 +163,17 @@ import {
   readerPaperPlanTextureSlots,
   removeReaderPaperPlanLayers,
   updateReaderPaperPlanLayer,
+  readerSlotPages,
 } from './navic-reader-helpers.js'
 import {
   ensureReaderPaperShowThroughLayer,
+  readerPaperCutBelowOptions,
   readerPaperShowThroughSlotsDraw,
   readerPaperShowThroughTextureSlots,
   removeReaderPaperShowThroughLayer,
   updateReaderPaperShowThroughLayer,
 } from './navic-reader-paper-show-through-layer.js'
+import { readerShowThroughGeometry } from './navic-reader-paper-show-through.js'
 import {
   applyReaderContentDocumentRenderProfile,
   applyReaderDocumentRenderDirection,
@@ -567,6 +570,8 @@ function renderSurfacePaperTextureLayers() {
     shellCoverVisible: this.shellCoverVisible,
     coverTint: this.shellCoverDominantColor,
     layoutProfile: this.surfacePaperLayoutProfile,
+    viewport,
+    devicePixelRatio: window.devicePixelRatio,
     bookProgress: this.currentPagePosition?.pageCountSource === 'pagination-profile' &&
       Number(this.currentPagePosition?.pageCount) > 1 && Number.isFinite(decorationPageIndex)
       ? decorationPageIndex / (Number(this.currentPagePosition.pageCount) - 1)
@@ -648,6 +653,18 @@ function renderSurfacePaperTextureLayers() {
     this.movingPageSpreadGutterOverlayLayer = null
   }
   if (readerPaperPlanSlotsDraw(textureSlots)) {
+    // A cut shows the page under it: its text comes from the laid-out section, like show-through.
+    const cutPages = textureSlots.flatMap(slot => readerSlotPages(slot || {})).filter(page => page?.cutBelow)
+    const cutGeometry = cutPages.length
+      ? readerShowThroughGeometry(this.view?.renderer, {
+        spineIndex: this.surfacePaperPagePosition?.spineIndex,
+        perOrdinal: cutPages[0].cutBelow.perOrdinal,
+        rtl: readerDirection === ReaderDirectionRtl,
+      })
+      : null
+    const pageOptions = cutGeometry
+      ? (page, left, width, height, top) => readerPaperCutBelowOptions(page, cutGeometry, left, width, height, top)
+      : null
     for (const [kind, ensure] of [['under', ensureReaderPaperPlanUnderLayer], ['over', ensureReaderPaperPlanOverLayer]]) {
       updateReaderPaperPlanLayer(
         ensure(),
@@ -657,7 +674,8 @@ function renderSurfacePaperTextureLayers() {
         scrollOffset,
         this.readerFlowModeValue,
         readerDirection,
-        this.surfacePageDecorationGeometry
+        this.surfacePageDecorationGeometry,
+        pageOptions
       )
     }
   } else {

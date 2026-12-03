@@ -48,7 +48,9 @@ class ReaderContentContrastLiftTest {
 		// Revision 20: the toning runs past the spine (no pale strip) and the hinge is shaded.
 		// Revision 21: the hinge shade moved under the text (rev 20 painted the wear pages opaque white over it).
 		// Revision 24: the polymer ghost is a frosted Liquid Glass haze (blur 5 px, 14%, glass edge 0.6).
-		assertTrue(revision == "24", "Pages baked with an old tint clamp or a deckled spine must be retired")
+		// Revision 26: cased pages sit inside their binding at the lab margins; cut regions show the page underneath.
+		// Revision 27: a cased page lies on its case; its worn and burnt cuts show the case, not a fanned leaf stack.
+		assertTrue(revision == "27", "Pages baked with an old tint clamp or a deckled spine must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")

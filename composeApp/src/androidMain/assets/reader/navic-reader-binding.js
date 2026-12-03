@@ -167,6 +167,21 @@ export const readerBindingClipPath = g => {
   return `path(evenodd, 'M0 0 H${r(g.width)} V${r(g.height)} H0 Z M${r(pageLeft)} ${r(g.top)} V${r(g.top + g.pageH)} H${r(g.right)} V${r(g.top)} Z')`
 }
 
+export const ReaderBindingCaseAttribute = 'data-navic-binding-case'
+
+/**
+ * A copy of the case drawn in `root` (updateReaderBindingLayer), whole (no page hole) and moved so a
+ * page at (left, top) shows the case under it; null when there is no case. A worn page's cuts show it.
+ */
+export const readerBindingCaseCopy = (root, left, top) => {
+  const source = root?.querySelector?.(`[${ReaderBindingCaseAttribute}]`)
+  if (!source) return null
+  const copy = source.cloneNode(true)
+  copy.removeAttribute(ReaderBindingCaseAttribute)
+  Object.assign(copy.style, { clipPath: 'none', left: `${-Number(left) || 0}px`, top: `${-Number(top) || 0}px` })
+  return copy
+}
+
 const cssUrl = url => `url("${String(url).replace(/["\\\n]/g, '')}")`
 
 /**
@@ -251,6 +266,7 @@ export const updateReaderBindingLayer = (layer, { settings, width, height, sprea
   }
   const caseLayer = doc.createElement('div')
   Object.assign(caseLayer.style, { position: 'absolute', left: '0px', top: '0px', width: px(g.width), height: px(g.height), overflow: 'hidden', pointerEvents: 'none', clipPath: readerBindingClipPath(g) })
+  caseLayer.setAttribute(ReaderBindingCaseAttribute, 'true')
   caseLayer.replaceChildren(...nodes)
   const children = [caseLayer]
   if (g.threadVisible) {
@@ -271,12 +287,45 @@ export const updateReaderBindingLayer = (layer, { settings, width, height, sprea
   return true
 }
 
+// The lab's page text box (`.page .text` inset 7% 9% 9% 9%) and folio (`bottom: 3.2%`), as shares
+// of the page's height (top, bottom, folio) and width (side).
+export const ReaderBindingTextInset = Object.freeze({ top: 0.07, side: 0.09, bottom: 0.09 })
+export const ReaderBindingFolioBottom = 0.032
+
 /**
- * The page-turn capture rects for a book with a kit (CSS px): each page is its paper area only, so a
- * turning leaf never carries the case, and `bounds` keeps the whole screen (the case) in the capture.
- * Null without a kit. Page edges snap to device pixels so a page's rects stay the same between turns.
+ * The Foliate layout that puts a cased book's text where the lab puts it: inside the page, which sits
+ * inside the frame and the page blocks. Constant through the book (the blocks are taken at half
+ * progress) so pagination never changes with progress. Null without a kit. `spread`: Foliate lays two
+ * columns meeting at the spine. Lengths are CSS px; gaps are Foliate's percentages.
  */
-export const readerBindingCaptureRects = ({ settings, width, height, spread, progress, devicePixelRatio = 1 }) => {
+export const readerBindingTextLayout = ({ settings, width, height, spread }) => {
+  const kit = readerBindingKit(settings)
+  if (!kit) return null
+  const g = readerBindingGeometry({ width, height, spread, progress: 0.5, pages: kit.pages, kit })
+  const pageWidth = spread ? g.mid - g.left : g.right
+  const side = ReaderBindingTextInset.side * pageWidth
+  const pageBottom = g.top + g.pageH
+  // Foliate pads the view by gap/2 at both sides and each column by contentGap'/2, where the
+  // content gap is a share of the padded container: G = c / (1 - c) * container (paginator.js).
+  // A single page keeps Foliate's symmetric margins, so its text clears the fore-edge side.
+  const outer = spread ? g.left : g.width - g.right
+  const container = g.width - 2 * outer
+  const columnGap = 2 * side
+  const percent = value => `${Number((100 * value).toFixed(4))}%`
+  return {
+    gap: percent(2 * outer / g.width),
+    contentGap: percent(columnGap / (container + columnGap)),
+    topMargin: Number((g.top + ReaderBindingTextInset.top * g.pageH).toFixed(2)),
+    bottomMargin: Number((g.height - pageBottom + ReaderBindingTextInset.bottom * g.pageH).toFixed(2)),
+    folioBottom: Number((g.height - pageBottom + ReaderBindingFolioBottom * g.pageH).toFixed(2)),
+  }
+}
+
+/**
+ * Each page's paper rect for a cased book (CSS px, snapped to device pixels like the capture): the
+ * page block's top leaf, inside the frame and the blocks. Null without a kit.
+ */
+export const readerBindingPageRects = ({ settings, width, height, spread, progress, devicePixelRatio = 1 }) => {
   const kit = readerBindingKit(settings)
   if (!kit) return null
   const g = readerBindingGeometry({ width, height, spread, progress, pages: kit.pages, kit })
@@ -285,10 +334,21 @@ export const readerBindingCaptureRects = ({ settings, width, height, spread, pro
   const top = snap(g.top)
   const bottom = snap(g.top + g.pageH)
   const rect = (role, left, right) => ({ role, left: snap(left), top, width: snap(right) - snap(left), height: bottom - top })
+  return spread
+    ? { left: rect('left', g.left, g.mid), right: rect('right', g.mid, g.right) }
+    : { full: rect('full', 0, g.right) }
+}
+
+/**
+ * The page-turn capture rects for a book with a kit (CSS px): each page is its paper area only, so a
+ * turning leaf never carries the case, and `bounds` keeps the whole screen (the case) in the capture.
+ * Null without a kit. Page edges snap to device pixels so a page's rects stay the same between turns.
+ */
+export const readerBindingCaptureRects = ({ settings, width, height, spread, progress, devicePixelRatio = 1 }) => {
+  const rects = readerBindingPageRects({ settings, width, height, spread, progress, devicePixelRatio })
+  if (!rects) return null
   return {
-    pages: spread
-      ? [rect('left', g.left, g.mid), rect('right', g.mid, g.right)]
-      : [rect('full', 0, g.right)],
-    bounds: { left: 0, top: 0, width: g.width, height: g.height },
+    pages: spread ? [rects.left, rects.right] : [rects.full],
+    bounds: { left: 0, top: 0, width: Math.max(1, Number(width) || 1), height: Math.max(1, Number(height) || 1) },
   }
 }

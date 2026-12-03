@@ -452,6 +452,8 @@ function pageTurnCaptureGeometry(visualPageOrdinal = null) {
     shellCoverVisible: this.shellCoverVisible,
     coverTint: this.shellCoverDominantColor,
     layoutProfile,
+    viewport,
+    devicePixelRatio: window.devicePixelRatio,
   })
   const percentPixels = (value, axisSize) => {
     const text = String(value || '').trim()
@@ -544,7 +546,7 @@ function pageTurnRasterDescriptor(pageIndex) {
       .map(placement => placement.sceneId)
       .join(','),  // Mirrors readerLivingPlateGreyKey (navic-reader-render-profile.js).
     // Mirrors ReaderContentRenderRevision (navic-reader-render-profile.js).
-    contentRenderRevision: 24,
+    contentRenderRevision: 27,
   }
   return Object.freeze({
     publicationUrl: String(this.publicationUrl || ''),

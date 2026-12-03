@@ -1,13 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  ReaderBindingCaseAttribute,
   readerBindingCaptureRects,
+  readerBindingCaseCopy,
   readerBindingCaseWear,
   readerBindingClipPath,
   readerBindingGeometry,
   readerBindingKit,
+  readerBindingPageRects,
+  readerBindingTextLayout,
   readerBindingThicknessFraction,
 } from '../../composeApp/src/androidMain/assets/reader/navic-reader-binding.js'
+import { readerSurfacePageDecorationGeometry } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-surface.js'
+
+// navic-reader-typography.js touches the page at import time; an inert stand-in is enough here.
+const inert = () => new Proxy(function () {}, {
+  get: (_, key) => (key === Symbol.toPrimitive ? () => '' : inert()),
+  apply: () => inert(),
+  construct: () => inert(),
+})
+globalThis.document ??= inert()
+globalThis.window ??= globalThis
+const { readerAdaptiveFoliatePageBox, readerFoliateBottomMargin, readerFoliateTopMargin } =
+  await import('../../composeApp/src/androidMain/assets/reader/navic-reader-typography.js')
 
 const binding = (extra = {}) => ({
   kit: 'cloth', frame: 32, hinge: 10, cap: 34, band: { t: 24, r: 28, b: 26, l: 29 }, pages: 1010,
@@ -112,4 +128,78 @@ test('the curl captures paper-only leaves inside the whole-screen case, snapped 
   assert.equal(portrait.pages.length, 1)
   assert.equal(portrait.pages[0].left, 0)
   assert.equal(readerBindingCaptureRects({ settings: {}, width: 924, height: 1480, spread: false, progress: 0 }), null)
+})
+
+test('a cased spread puts its text where the lab does: 7% top, 9% sides and bottom of the page', () => {
+  const t = readerBindingTextLayout({ settings: settings(), width: 2960, height: 1848, spread: true })
+  // The lab page at half progress: x 68.4..1480 (left page), y 24..1821.
+  const pageW = 1480 - 68.4
+  const pageH = 1821 - 24
+  // Foliate pads the view by gap/2 and each column by G/2, G = c / (1 - c) * container.
+  const pad = 2960 * Number.parseFloat(t.gap) / 200
+  const c = Number.parseFloat(t.contentGap) / 100
+  const columnGap = c / (1 - c) * (2960 - 2 * pad)
+  close(pad, 68.4)
+  close(pad + columnGap / 2, 68.4 + 0.09 * pageW)
+  close(1480 - columnGap / 2, 1480 - 0.09 * pageW)
+  close(t.topMargin, 24 + 0.07 * pageH)
+  close(t.bottomMargin, 1848 - 1821 + 0.09 * pageH)
+  close(t.folioBottom, 1848 - 1821 + 0.032 * pageH)
+  assert.equal(readerBindingTextLayout({ settings: {}, width: 2960, height: 1848, spread: true }), null)
+})
+
+test('a cased page is the paper inside the frame and the blocks', () => {
+  const r = readerBindingPageRects({ settings: settings(), width: 2960, height: 1848, spread: true, progress: 0.5 })
+  assert.deepEqual(r.left, { role: 'left', left: 68, top: 24, width: 1412, height: 1797 })
+  assert.equal(r.right.left, 1480)
+  close(r.right.left + r.right.width, 2892)
+  const g = readerSurfacePageDecorationGeometry({
+    settings: settings(), spreadMode: 'spread', foliateGap: '4.6%', bookProgress: 0.5,
+    viewport: { width: 2960, height: 1848 },
+  })
+  assert.deepEqual(g.pages.left, { left: '68px', width: '1412px', top: '24px', height: '1797px' })
+  // Without a viewport (or a kit) the pages keep their full-height strips.
+  const plain = readerSurfacePageDecorationGeometry({ settings: settings(), spreadMode: 'spread', foliateGap: '4.6%' })
+  assert.equal(plain.pages.left.top, undefined)
+})
+
+test('the Foliate page box carries the cased margins; an uncased book keeps the settings', () => {
+  const cased = readerAdaptiveFoliatePageBox({ width: 2960, height: 1848 }, settings())
+  const lab = readerBindingTextLayout({ settings: settings(), width: 2960, height: 1848, spread: true })
+  assert.equal(cased.foliateGap, lab.gap)
+  assert.equal(cased.foliateContentGap, lab.contentGap)
+  assert.equal(readerFoliateTopMargin(cased, {}), `${lab.topMargin}px`)
+  assert.equal(readerFoliateBottomMargin(cased, {}), `${lab.bottomMargin}px`)
+  assert.equal(cased.folioBottomPx, lab.folioBottom)
+  const portrait = readerAdaptiveFoliatePageBox({ width: 1848, height: 2960 }, settings())
+  assert.equal(typeof portrait.topMarginPx, 'number')
+  const plain = readerAdaptiveFoliatePageBox({ width: 2960, height: 1848 }, {})
+  assert.equal(plain.foliateGap, '2%')
+  assert.equal(plain?.topMarginPx, undefined)
+})
+
+test('the case copy under a worn page is whole and placed for that page', () => {
+  const element = (attributes = {}) => ({
+    attributes: { ...attributes },
+    style: { clipPath: 'path(evenodd, ...)', left: '0px', top: '0px' },
+    removeAttribute(name) { delete this.attributes[name] },
+    cloneNode(deep) {
+      assert.equal(deep, true)
+      const copy = element(this.attributes)
+      Object.assign(copy.style, this.style)
+      return copy
+    },
+  })
+  const source = element({ [ReaderBindingCaseAttribute]: 'true' })
+  const root = { querySelector: selector => (selector === `[${ReaderBindingCaseAttribute}]` ? source : null) }
+  const copy = readerBindingCaseCopy(root, 120.5, 44)
+  assert.notEqual(copy, source)
+  assert.equal(copy.style.clipPath, 'none')
+  assert.equal(copy.style.left, '-120.5px')
+  assert.equal(copy.style.top, '-44px')
+  assert.equal(copy.attributes[ReaderBindingCaseAttribute], undefined)
+  // The original keeps its page hole.
+  assert.equal(source.style.clipPath, 'path(evenodd, ...)')
+  assert.equal(readerBindingCaseCopy({ querySelector: () => null }, 0, 0), null)
+  assert.equal(readerBindingCaseCopy(null, 0, 0), null)
 })

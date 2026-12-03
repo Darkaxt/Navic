@@ -51,23 +51,16 @@ import {
   readerSurfaceBackCoverBackground,
   readerSurfacePageDecorationGeometry,
 } from './navic-reader-paper-surface.js'
-import { readerBindingKit, updateReaderBindingLayer } from './navic-reader-binding.js'
+import { readerBindingCaseCopy, readerBindingKit, updateReaderBindingLayer } from './navic-reader-binding.js'
+import { readerSlotPages } from './navic-reader-paper-plan-slots.js'
 import {
   ReaderPaperStockTextureAlpha,
   paintReaderPaperStockArtwork,
   preloadReaderPaperStockTextures,
   readerCssLength,
 } from './navic-reader-paper-stock.js'
-import {
-  readerPaperPlan,
-  readerPlanPage,
-  readerPlanPagePosition,
-  readerPlanPaperUrl,
-} from './navic-reader-paper-plan.js'
-import {
-  paintReaderPaperPlanArtwork,
-  preloadReaderPaperPlanPage,
-} from './navic-reader-paper-plan-paint.js'
+import { readerPaperPlan } from './navic-reader-paper-plan.js'
+import { paintReaderPaperPlanArtwork } from './navic-reader-paper-plan-paint.js'
 import {
   closestElement,
   komikkuNavigationRegions,
@@ -88,6 +81,7 @@ export * from './navic-reader-identity.js'
 export * from './navic-reader-pagination-model.js'
 export * from './navic-reader-paper-surface.js'
 export * from './navic-reader-typography.js'
+export * from './navic-reader-paper-plan-slots.js'
 
 export const readerAssetUrl = path => new URL(path, import.meta.url).href
 export const ReaderShellCoverProgressThreshold = 0.0015
@@ -815,7 +809,7 @@ export const applyReaderPageNumberLayer = (layer, presentation) => {
     'pointer-events': 'none',
     'user-select': 'none',
     color,
-    opacity: '0.82',
+    opacity: '1',
     'mix-blend-mode': blendMode,
     'font-family': fontFamily,
     'font-size': fontSize,
@@ -833,7 +827,7 @@ export const applyReaderPageNumberLayer = (layer, presentation) => {
   })
 }
 
-// Every stock is a light paper: page numbers print into it.
+// Every stock is a light paper: page numbers print into it like the text (owner: the text's colour).
 export const readerPageNumberBlendMode = () => 'multiply'
 
 export const ensureReaderSurfaceTextureLayer = () => {
@@ -1178,14 +1172,17 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
       const pageBounds = decorationGeometry?.pages?.[page.page] || null
       const pageWidth = pageBounds?.width || (page.page === 'full' ? widthPx : '50%')
       const pageLeft = pageBounds?.left || (page.page === 'right' ? '50%' : '0px')
+      // A cased book's page sits inside its binding (navic-reader-paper-surface.js).
+      const pageTop = pageBounds?.top || '0px'
+      const pageHeight = pageBounds?.height || heightPx
       const layoutProfile = decorationGeometry?.layoutProfile || null
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: '0px',
-        bottom: '0px',
+        top: pageTop,
+        bottom: 'auto',
         left: pageLeft,
         width: pageWidth,
-        height: heightPx,
+        height: pageHeight,
         'background-image': 'none',
         'background-color': 'transparent',
         overflow: 'hidden',
@@ -1200,7 +1197,7 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
         stock: settings?.paperStock,
         key: page.key || slot.key || '',
         width: pageWidth,
-        height,
+        height: readerCssLength(pageHeight, height),
         viewportWidth: width,
         viewportHeight: height,
         textureUrl: page.planPaperUrl || readerAssetUrl(page.variant.asset),
@@ -1212,47 +1209,6 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
     }
   }
 }
-
-export const readerSlotPages = slot => slot.spreadPages?.length
-  ? slot.spreadPages
-  : [{ page: 'full', key: slot.key, variant: slot.variant, planPage: slot.planPage, planPaperUrl: slot.planPaperUrl, showThrough: slot.showThrough }]
-
-export const ReaderPaperPlanSlotOffsets = Object.freeze({ previous: -1, current: 0, next: 1 })
-
-/**
- * The Bindery plan (7d) for each texture slot page: `planPage` (readerPlanPage) and `planPaperUrl`.
- * Only a book-wide position (the pagination profile) places a plan page; otherwise slots are kept.
- */
-export const readerPaperPlanTextureSlots = (textureSlots, { settings, pagePosition, spreadMode, rtl = false }) => {
-  const plan = readerPaperPlan(settings)
-  if (!plan || pagePosition?.pageCountSource !== 'pagination-profile') return textureSlots
-  const base = Math.floor(Number(pagePosition.pageIndex))
-  const switches = { stains: settings?.paperStainsEnabled !== false, edges: settings?.pageEdgesEnabled !== false }
-  const planFor = (offset, page) => {
-    const position = readerPlanPagePosition({
-      ordinal: base + offset,
-      count: pagePosition.pageCount,
-      spread: spreadMode === 'spread',
-      page,
-      rtl,
-    })
-    if (!position) return { planPage: null, planPaperUrl: '' }
-    const planPage = readerPlanPage(plan, position.page, position.count, switches)
-    if (planPage) preloadReaderPaperPlanPage(planPage)
-    return { planPage, planPaperUrl: readerPlanPaperUrl(plan, position.page) }
-  }
-  return (textureSlots || []).map(slot => {
-    const offset = ReaderPaperPlanSlotOffsets[slot?.slot]
-    if (offset == null) return slot
-    if (slot.spreadPages?.length) {
-      return { ...slot, spreadPages: slot.spreadPages.map(page => ({ ...page, ...planFor(offset, page.page) })) }
-    }
-    return { ...slot, ...planFor(offset, 'full') }
-  })
-}
-
-export const readerPaperPlanSlotsDraw = textureSlots =>
-  (textureSlots || []).some(slot => readerSlotPages(slot || {}).some(page => page?.planPage))
 
 export const ensureReaderPaperPlanLayer = (selector, dataName) => {
   let layer = readerRoot.querySelector?.(selector)
@@ -1281,7 +1237,7 @@ export const removeReaderPaperPlanLayers = (root = readerRoot) => {
  * into the page (so they sit under the text), `over` lays the wear, rim and cut-away sheet on top of
  * it. Slots move with the paper like the texture layer.
  */
-export const updateReaderPaperPlanLayer = (layer, kind, textureSlots, settings, scrollOffset = null, flowMode = '', readerDirection = '', decorationGeometry = null) => {
+export const updateReaderPaperPlanLayer = (layer, kind, textureSlots, settings, scrollOffset = null, flowMode = '', readerDirection = '', decorationGeometry = null, pageOptions = null) => {
   if (!layer) return
   const { width, height } = readerViewportSize()
   const widthPx = `${width}px`
@@ -1322,22 +1278,31 @@ export const updateReaderPaperPlanLayer = (layer, kind, textureSlots, settings, 
       const pageBounds = decorationGeometry?.pages?.[page.page] || null
       const pageWidth = pageBounds?.width || (page.page === 'full' ? widthPx : '50%')
       const pageLeft = pageBounds?.left || (page.page === 'right' ? '50%' : '0px')
+      // A cased book's page sits inside its binding (navic-reader-paper-surface.js).
+      const pageTop = pageBounds?.top || '0px'
+      const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: '0px',
-        bottom: '0px',
+        top: pageTop,
+        bottom: 'auto',
         left: pageLeft,
         width: pageWidth,
-        height: heightPx,
+        height: pageHeight,
         'background-color': 'transparent',
         overflow: 'hidden',
       })
+      // A cased book's page lies on its case: its cuts show the case (navic-reader-binding.js).
+      const caseCopy = kind === 'over' && decorationGeometry?.backCoverVisible === true && readerBindingKit(settings) != null
+        ? () => readerBindingCaseCopy(readerRoot, readerCssLength(pageLeft, width), readerCssLength(pageTop, height))
+        : null
       paintReaderPaperPlanArtwork(artwork, kind, page.planPage, {
+        caseCopy,
         stock: settings?.paperStock,
         rtl: readerDirection === ReaderDirectionRtl,
         planId: plan?.planId || '',
         width: readerCssLength(pageWidth, width),
-        height,
+        height: readerCssLength(pageHeight, height),
+        ...(kind === 'over' && pageOptions ? pageOptions(page, readerCssLength(pageLeft, width), readerCssLength(pageWidth, width), readerCssLength(pageHeight, height), readerCssLength(pageTop, height)) : {}),
       })
     }
   }
@@ -1390,13 +1355,16 @@ export const updateReaderSurfaceBorderOverlayLayer = (layer, borderOverlaySlots,
       const pageBounds = decorationGeometry?.pages?.[page.page] || null
       const pageWidth = pageBounds?.width || (page.page === 'full' ? widthPx : '50%')
       const pageLeft = pageBounds?.left || (page.page === 'right' ? '50%' : '0px')
+      // A cased book's page sits inside its binding (navic-reader-paper-surface.js).
+      const pageTop = pageBounds?.top || '0px'
+      const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: '0px',
-        bottom: '0px',
+        top: pageTop,
+        bottom: 'auto',
         left: pageLeft,
         width: pageWidth,
-        height: heightPx,
+        height: pageHeight,
         'background-image': readerSurfacePageBorderOverlayBackgroundImage(page.variant),
         'background-size': '100% 100%, 100% 100%',
         'background-position': [
@@ -1460,13 +1428,16 @@ export const updateReaderSurfaceStainOverlayLayer = (layer, stainOverlaySlots, s
       const pageBounds = decorationGeometry?.pages?.[page.page] || null
       const pageWidth = pageBounds?.width || (page.page === 'full' ? widthPx : '50%')
       const pageLeft = pageBounds?.left || (page.page === 'right' ? '50%' : '0px')
+      // A cased book's page sits inside its binding (navic-reader-paper-surface.js).
+      const pageTop = pageBounds?.top || '0px'
+      const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: '0px',
-        bottom: '0px',
+        top: pageTop,
+        bottom: 'auto',
         left: pageLeft,
         width: pageWidth,
-        height: heightPx,
+        height: pageHeight,
         'background-image': readerSurfacePageStainOverlayBackgroundImage(page.variant),
         'background-size': '100% 100%',
         'background-position': readerPaperTextureBackgroundPosition(null),
