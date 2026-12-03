@@ -2,6 +2,7 @@
 import { ReaderDirectionRtl } from './navic-reader-settings-core.js'
 import { readerPaperPlan, readerPlanPage, readerPlanPagePosition, readerPlanPaperUrl } from './navic-reader-paper-plan.js'
 import { preloadReaderPaperPlanPage, requestReaderPaperCutMask } from './navic-reader-paper-plan-paint.js'
+import { setReaderPaperStockPool } from './navic-reader-paper-stock.js'
 
 export const readerSlotPages = slot => slot.spreadPages?.length
   ? slot.spreadPages
@@ -16,6 +17,7 @@ export const ReaderPaperPlanSlotOffsets = Object.freeze({ previous: -1, current:
 export const readerPaperPlanTextureSlots = (textureSlots, { settings, pagePosition, spreadMode, rtl = false }) => {
   const plan = readerPaperPlan(settings)
   if (!plan || pagePosition?.pageCountSource !== 'pagination-profile') return textureSlots
+  setReaderPaperStockPool(plan.papers)
   const base = Math.floor(Number(pagePosition.pageIndex))
   const switches = { stains: settings?.paperStainsEnabled !== false, edges: settings?.pageEdgesEnabled !== false }
   const planFor = (offset, page) => {

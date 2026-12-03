@@ -644,7 +644,8 @@ function renderSurfacePaperTextureLayers() {
       this.readerSettings,
       null,
       this.readerFlowModeValue,
-      readerDirection
+      readerDirection,
+      this.surfacePageDecorationGeometry
     )
   } else {
     this.surfaceSpreadGutterOverlayLayer?.remove?.()

@@ -15,11 +15,14 @@ export const ReaderBindingCaseWearScale = Object.freeze({ wear: 1, liquid: 2, bu
 
 // Per-kit lab preset values (paper -> cloth, pulp -> paperback, sized -> leather, polymer -> slate).
 const ReaderBindingKitLook = Object.freeze({
-  cloth: { minBlock: 3, bottom: 3, headband: ['#c9a24a', '#7a2420'] },
-  paperback: { minBlock: 3, bottom: 3, headband: null },
-  leather: { minBlock: 4, bottom: 4, headband: ['#b08a3e', '#2f3a24'] },
-  slate: { minBlock: 2, bottom: 2, headband: null },
+  cloth: { minBlock: 3, bottom: 3, headband: ['#c9a24a', '#7a2420'], gutter: 0.7, bulge: 0.35 },
+  paperback: { minBlock: 3, bottom: 3, headband: null, gutter: 0.6, bulge: 0.2 },
+  leather: { minBlock: 4, bottom: 4, headband: ['#b08a3e', '#2f3a24'], gutter: 0.75, bulge: 0.4 },
+  slate: { minBlock: 2, bottom: 2, headband: null, gutter: 0.5, bulge: 0.15 },
 })
+// The gutter, where the pages curve down into the spine (lab: width 7% of the spread, flatter at a
+// signature's centre spread and in the book's middle).
+export const ReaderBindingGutter = Object.freeze({ widthPercent: 7, centreFlat: 0.75, middleFlat: 0.35 })
 const ReaderBindingLeaf = '#e3d6ba'
 const ReaderBindingLeafGap = '#a8977a'
 const ReaderBindingStackLight = 0.88
@@ -105,6 +108,41 @@ export const readerBindingGeometry = ({ width, height, spread, progress = 0, pag
     bookPages, readPages: Math.min(bookPages, L), unreadPages: Math.max(0, bookPages - L),
     // The sewing thread shows only at a signature's centre spread.
     threadVisible: !!spread && inSignature === ReaderBindingStitchPages / 2,
+  }
+}
+
+/** The gutter shade (0..kit.gutter) at `progress`: the lab's signature-centre and book-middle flattening. */
+export const readerBindingGutterShade = (kit, progress, pages) => {
+  const look = kit || ReaderBindingKitLook.cloth
+  const at = Math.min(1, Math.max(0, Number(progress) || 0))
+  const bookPages = Number(pages) > 0 ? Math.floor(Number(pages)) : 300
+  const S = ReaderBindingStitchPages
+  const L = Math.max(2, 2 * Math.round(at * bookPages / 2))
+  const inSignature = ((L - 1) % S) + 1
+  const signatureFlat = Math.max(0, 1 - Math.abs(inSignature - S / 2) / 2 * 0.6)
+  const middleFlat = Math.max(0, 1 - Math.abs(at - 0.5) / 0.15)
+  const flat = Math.max(signatureFlat * ReaderBindingGutter.centreFlat, middleFlat * ReaderBindingGutter.middleFlat)
+  return look.gutter * (1 - flat)
+}
+
+/**
+ * The lab gutter for a cased spread as CSS backgrounds over the viewport (normal blend), or null
+ * without a kit or outside a spread: a light bulge then the shadow into the spine, on both pages.
+ */
+export const readerBindingGutterBackground = ({ settings, width, height, spread, progress }) => {
+  const kit = readerBindingKit(settings)
+  if (!kit || !spread) return null
+  const g = readerBindingGeometry({ width, height, spread: true, progress, pages: kit.pages, kit })
+  const shade = readerBindingGutterShade(kit, g.progress, kit.pages)
+  const gw = (g.right - g.left) * ReaderBindingGutter.widthPercent / 100
+  const a = n => Number(n.toFixed(4))
+  const stops = `transparent 0, rgba(255,255,255,${a(kit.bulge * 0.1)}) 55%, rgba(40,25,10,${a(shade * 0.22)}) 80%, rgba(20,12,5,${a(shade * 0.62)}) 100%`
+  const r = n => `${Number(n.toFixed(2))}px`
+  return {
+    shade,
+    image: `linear-gradient(90deg, ${stops}), linear-gradient(270deg, ${stops})`,
+    size: `${r(gw)} ${r(g.pageH)}, ${r(gw)} ${r(g.pageH)}`,
+    position: `${r(g.mid - gw)} ${r(g.top)}, ${r(g.mid)} ${r(g.top)}`,
   }
 }
 

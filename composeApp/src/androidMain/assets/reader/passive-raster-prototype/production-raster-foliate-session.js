@@ -295,6 +295,7 @@ const renderPassiveDecorations = (view, target) => {
       null,
       flowMode,
       readerDirection,
+      decorationGeometry,
     )
   } else {
     removePassiveDecorationLayer('data-navic-surface-spread-gutter-overlay-layer')

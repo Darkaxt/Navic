@@ -51,7 +51,7 @@ import {
   readerSurfaceBackCoverBackground,
   readerSurfacePageDecorationGeometry,
 } from './navic-reader-paper-surface.js'
-import { readerBindingCaseCopy, readerBindingKit, updateReaderBindingLayer } from './navic-reader-binding.js'
+import { readerBindingCaseCopy, readerBindingGutterBackground, readerBindingKit, updateReaderBindingLayer } from './navic-reader-binding.js'
 import { readerSlotPages } from './navic-reader-paper-plan-slots.js'
 import {
   ReaderPaperStockTextureAlpha,
@@ -1453,10 +1453,15 @@ export const updateReaderSurfaceStainOverlayLayer = (layer, stainOverlaySlots, s
 export const updateReaderMovingPageStainOverlayLayer = (layer, stainOverlaySlots, settings, scrollOffset = null, flowMode = '', readerDirection = '', decorationGeometry = null) =>
   updateReaderSurfaceStainOverlayLayer(layer, stainOverlaySlots, settings, scrollOffset, flowMode, readerDirection, decorationGeometry)
 
-export const updateReaderSurfaceSpreadGutterOverlayLayer = (layer, spreadGutterOverlaySlots, settings, scrollOffset = null, flowMode = '', readerDirection = '') => {
+export const updateReaderSurfaceSpreadGutterOverlayLayer = (layer, spreadGutterOverlaySlots, settings, scrollOffset = null, flowMode = '', readerDirection = '', decorationGeometry = null) => {
   if (!layer || !Array.isArray(spreadGutterOverlaySlots) || !spreadGutterOverlaySlots.some(slot => slot?.variant?.asset)) return
   const settledCurrentSlot = scrollOffset === null && spreadGutterOverlaySlots.every(slot => slot?.slot === 'current')
   const { width, height } = readerViewportSize()
+  // A cased book draws the binding lab's gutter (pages curving into the spine) in place of the artwork.
+  const lab = decorationGeometry?.backCoverVisible === true && readerBindingGutterBackground({
+    settings, width, height, spread: decorationGeometry?.boundedSpread === true, progress: decorationGeometry?.bookProgress ?? 0,
+  })
+  layer.dataset.navicBindingGutter = lab ? lab.shade.toFixed(3) : ''
   const widthPx = `${width}px`
   const heightPx = `${height}px`
   setStylesImportant(layer, {
@@ -1469,9 +1474,9 @@ export const updateReaderSurfaceSpreadGutterOverlayLayer = (layer, spreadGutterO
     'z-index': '2147483632',
     'pointer-events': 'none',
     'background-color': 'transparent',
-    opacity: readerSurfaceSpreadGutterOverlayOpacity(settings),
-    filter: readerSurfacePageBorderOverlayFilter(settings),
-    'mix-blend-mode': 'multiply',
+    opacity: lab && settings?.pageEdgesEnabled !== false ? '1' : readerSurfaceSpreadGutterOverlayOpacity(settings),
+    filter: lab ? 'none' : readerSurfacePageBorderOverlayFilter(settings),
+    'mix-blend-mode': lab ? 'normal' : 'multiply',
     overflow: 'hidden',
     transform: 'none',
   })
@@ -1496,23 +1501,23 @@ export const updateReaderSurfaceSpreadGutterOverlayLayer = (layer, spreadGutterO
       inset: '0px',
       width: widthPx,
       height: heightPx,
-      'background-image': readerSurfaceSpreadGutterOverlayBackgroundImage(slot.variant),
-      'background-size': '100% 100%, 100% 100%',
-      'background-position': [
+      'background-image': lab ? lab.image : readerSurfaceSpreadGutterOverlayBackgroundImage(slot.variant),
+      'background-size': lab ? lab.size : '100% 100%, 100% 100%',
+      'background-position': lab ? lab.position : [
         readerPaperTextureBackgroundPosition(null),
         readerPaperTextureBackgroundPosition(null),
       ].join(', '),
       'background-repeat': 'no-repeat, no-repeat',
-      'background-blend-mode': 'multiply, screen',
+      'background-blend-mode': lab ? 'normal' : 'multiply, screen',
       'background-color': 'transparent',
-      transform: readerPaperTextureTransform(slot.variant),
+      transform: lab ? 'none' : readerPaperTextureTransform(slot.variant),
       'transform-origin': 'center',
     })
   }
 }
 
-export const updateReaderMovingPageSpreadGutterOverlayLayer = (layer, spreadGutterOverlaySlots, settings, scrollOffset = null, flowMode = '', readerDirection = '') =>
-  updateReaderSurfaceSpreadGutterOverlayLayer(layer, spreadGutterOverlaySlots, settings, scrollOffset, flowMode, readerDirection)
+export const updateReaderMovingPageSpreadGutterOverlayLayer = (layer, spreadGutterOverlaySlots, settings, scrollOffset = null, flowMode = '', readerDirection = '', decorationGeometry = null) =>
+  updateReaderSurfaceSpreadGutterOverlayLayer(layer, spreadGutterOverlaySlots, settings, scrollOffset, flowMode, readerDirection, decorationGeometry)
 
 export const readerTapZoneOverlayLabel = type => {
   switch (type) {

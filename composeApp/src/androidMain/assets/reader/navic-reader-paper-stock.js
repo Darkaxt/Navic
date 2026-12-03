@@ -138,7 +138,9 @@ export const drawReaderPaperStock = (canvas, { stock, key, width, height, textur
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const data = image.data
   const amount = name === 'polymer' ? 0 : base.grain
-  const [br, bg, bb] = base.rgb
+  // A pool scan's tone balance rides on the division (see readerPaperToneRatio).
+  const tone = name === 'polymer' || !texture ? [1, 1, 1] : readerPaperToneRatio(stockTextureMean(texture), readerPaperStockToneTarget(texture), textureAlpha)
+  const [br, bg, bb] = base.rgb.map((value, i) => value / tone[i])
   let s = paperHash(`grain|${name}|${key}`) || 1
   for (let i = 0; i < data.length; i += 4) {
     let n = 0
@@ -153,6 +155,60 @@ export const drawReaderPaperStock = (canvas, { stock, key, width, height, textur
   }
   ctx.putImageData(image, 0, 0)
   return canvas
+}
+
+// A book's plan papers are scans of one stock, but each scan was lit differently (one of the
+// vellum scans is grey where the others are cream), so facing pages differed in tone. Each pool
+// scan is balanced to the pool's average colour: the texture's mean factor after the multiply,
+// 1 - a + a*m, becomes 1 - a + a*T, per channel. Grain and fibres keep their own contrast.
+export const readerPaperToneRatio = (mean, target, alpha) => {
+  if (!mean || !target || !(alpha > 0)) return [1, 1, 1]
+  return mean.map((m, i) => (1 - alpha + alpha * target[i]) / (1 - alpha + alpha * m))
+}
+
+// A texture's mean colour (0..1 per channel), measured once on a small copy.
+const stockTextureMeans = new WeakMap()
+const stockTextureMean = image => {
+  if (!image) return null
+  if (stockTextureMeans.has(image)) return stockTextureMeans.get(image)
+  let mean = null
+  try {
+    const size = 64
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = size
+    const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
+    ctx.drawImage(image, 0, 0, size, size)
+    const data = ctx.getImageData(0, 0, size, size).data
+    const sum = [0, 0, 0]
+    for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 1]; sum[2] += data[i + 2] }
+    mean = sum.map(value => value / (data.length / 4) / 255)
+  } catch {
+    mean = null
+  }
+  stockTextureMeans.set(image, mean)
+  return mean
+}
+
+// The current book's plan papers (Bindery scans), set from its plan.
+let stockPool = { key: '', urls: [] }
+export const setReaderPaperStockPool = urls => {
+  const list = [...new Set((urls || []).filter(Boolean))].sort()
+  const key = list.join('|')
+  if (key === stockPool.key) return
+  stockPool = { key, urls: list }
+  for (const url of list) stockTexture(url)
+}
+const stockPoolEntries = () => stockPool.urls.map(stockTexture)
+const stockPoolPending = () => stockPoolEntries().filter(entry => entry.state === 'pending')
+
+/** The pool's average colour, when `image` is one of the pool's decoded scans; otherwise null. */
+export const readerPaperStockToneTarget = image => {
+  if (stockPoolPending().length) return null
+  const ready = stockPoolEntries().filter(entry => entry.state === 'ready')
+  if (!ready.some(entry => entry.image === image)) return null
+  const means = ready.map(entry => stockTextureMean(entry.image)).filter(Boolean)
+  if (!means.length) return null
+  return [0, 1, 2].map(i => means.reduce((sum, mean) => sum + mean[i], 0) / means.length)
 }
 
 // Donor textures, decoded once per URL. `waiters` repaint pages that were drawn before the decode.
@@ -178,13 +234,19 @@ const stockTexture = url => {
   return entry
 }
 
-/** Resolves to the decoded texture image, or null when it failed or there is none. */
+/**
+ * Resolves to the decoded texture image, or null when it failed or there is none. A pool scan
+ * waits for the whole pool, which sets its tone.
+ */
 export const loadReaderPaperStockTexture = url => new Promise(resolve => {
   const entry = stockTexture(url)
   if (!entry) return resolve(null)
-  const settle = () => resolve(entry.state === 'ready' ? entry.image : null)
-  if (entry.state === 'pending') entry.waiters.add(settle)
-  else settle()
+  const settle = () => {
+    const pending = [entry, ...(stockPool.urls.includes(url) ? stockPoolPending() : [])].find(item => item.state === 'pending')
+    if (pending) pending.waiters.add(settle)
+    else resolve(entry.state === 'ready' ? entry.image : null)
+  }
+  settle()
 })
 
 /**
@@ -310,7 +372,8 @@ export const paintReaderPaperStockArtwork = (artwork, {
   const h = Math.max(1, Math.round(readerCssLength(height, viewportHeight)))
   const name = normalizePaperStock(stock)
   const url = name === 'polymer' ? '' : textureUrl
-  const signature = `${name}|${key}|${w}x${h}|${url}|${textureAlpha}|${spine || ''}`
+  const pooled = Boolean(url) && stockPool.urls.includes(url)
+  const signature = `${name}|${key}|${w}x${h}|${url}|${textureAlpha}|${spine || ''}|${pooled ? paperHash(stockPool.key) : ''}`
   const existing = artwork.querySelector?.(`[${ReaderPaperStockCanvasAttribute}]`)
   if (existing?.dataset.navicPaperStockKey === signature) return existing
   let canvas = stockCanvases.get(signature)
@@ -336,7 +399,8 @@ export const paintReaderPaperStockArtwork = (artwork, {
   const texture = stockTexture(url)
   const paint = () => {
     if (canvas.dataset.navicPaperStockKey !== signature) return
-    const ready = !texture || texture.state !== 'pending'
+    const pending = [texture, ...(pooled ? stockPoolPending() : [])].find(item => item?.state === 'pending')
+    const ready = !pending
     drawReaderPaperStock(canvas, {
       stock: name, key, width: w, height: h,
       texture: texture?.state === 'ready' ? texture.image : null,
@@ -344,9 +408,9 @@ export const paintReaderPaperStockArtwork = (artwork, {
     })
     canvas.dataset.navicPaperStockState = ready ? 'ready' : 'pending'
     if (ready) rememberStockCanvas(signature, canvas)
+    else pending.waiters.add(paint)
   }
   paint()
-  if (texture?.state === 'pending') texture.waiters.add(paint)
   placeStockCanvas(artwork, canvas)
   return canvas
 }

@@ -35,7 +35,7 @@ const images = []
 globalThis.document = { createElement: () => fakeCanvas() }
 globalThis.Image = class { constructor() { images.push(this) } }
 
-const { paintReaderPaperStockArtwork, ReaderPaperStockTextureAlpha } =
+const { paintReaderPaperStockArtwork, ReaderPaperStockTextureAlpha, readerPaperToneRatio, readerPaperStockToneTarget, setReaderPaperStockPool } =
   await import('../../composeApp/src/androidMain/assets/reader/navic-reader-paper-stock.js')
 const { PaperStockBase } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-paper-effects.js')
 
@@ -80,4 +80,34 @@ test('aPageDrawnBeforeItsTextureRepaintsWhenTheTextureArrives', () => {
   assert.equal(canvas.dataset.navicPaperStockState, 'ready')
   assert.equal(canvas.drawImages, 1, 'the repaint draws the texture')
   assert.notEqual(canvas.dataset.navicPaperStockKey, page(fakeArtwork(), { stock: 'rag', key: 'paper-pool:4', textureUrl: 'texture-a.jpg' }).dataset.navicPaperStockKey)
+})
+
+test('aPoolScanIsBalancedToThePoolAverage', () => {
+  const grey = [225, 225, 206].map(v => v / 255)
+  const target = [227.7, 225.7, 194.3].map(v => v / 255)
+  const ratio = readerPaperToneRatio(grey, target, ReaderPaperStockTextureAlpha.plan)
+  assert.ok(Math.abs(ratio[0] - 1.0102) < 0.001 && Math.abs(ratio[1] - 1.0026) < 0.001, 'red and green barely move')
+  assert.ok(Math.abs(ratio[2] - 0.9531) < 0.001, 'the grey scan gains the cream of the pool')
+  assert.deepEqual(readerPaperToneRatio(grey, grey, 0.85), [1, 1, 1], 'a scan already at the average is unchanged')
+  assert.deepEqual(readerPaperToneRatio(grey, null, 0.85), [1, 1, 1], 'no pool, no change')
+})
+
+test('aPoolPageWaitsForThePoolAndTakesItsAverageTone', () => {
+  paintedFill = PaperStockBase.vellum.rgb
+  setReaderPaperStockPool(['pool-b.jpg', 'pool-a.jpg', ''])
+  const artwork = fakeArtwork()
+  const canvas = page(artwork, { stock: 'vellum', key: 'paper-pool:5', textureUrl: 'pool-a.jpg', textureAlpha: ReaderPaperStockTextureAlpha.plan })
+  const a = images.find(candidate => candidate.src === 'pool-a.jpg')
+  const b = images.find(candidate => candidate.src === 'pool-b.jpg')
+  assert.ok(a && b, 'setting the pool starts decoding every scan')
+  a.naturalWidth = a.naturalHeight = b.naturalWidth = b.naturalHeight = 100
+  paintedFill = [204, 204, 204]
+  a.onload()
+  assert.equal(canvas.dataset.navicPaperStockState, 'pending', 'a pool page waits for the whole pool')
+  assert.equal(readerPaperStockToneTarget(a), null, 'no balance before the pool is known')
+  paintedFill = [102, 153, 204]
+  b.onload()
+  assert.equal(canvas.dataset.navicPaperStockState, 'ready')
+  assert.deepEqual(readerPaperStockToneTarget(a).map(v => Math.round(v * 255)), [153, 179, 204], 'the target is the average of the scans')
+  assert.equal(readerPaperStockToneTarget({}), null, 'an image outside the pool is not balanced')
 })

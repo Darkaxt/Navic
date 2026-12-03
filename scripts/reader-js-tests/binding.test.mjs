@@ -7,6 +7,8 @@ import {
   readerBindingCaseWear,
   readerBindingClipPath,
   readerBindingGeometry,
+  readerBindingGutterBackground,
+  readerBindingGutterShade,
   readerBindingKit,
   readerBindingPageRects,
   readerBindingTextLayout,
@@ -202,4 +204,24 @@ test('the case copy under a worn page is whole and placed for that page', () => 
   assert.equal(source.style.clipPath, 'path(evenodd, ...)')
   assert.equal(readerBindingCaseCopy({ querySelector: () => null }, 0, 0), null)
   assert.equal(readerBindingCaseCopy(null, 0, 0), null)
+})
+
+test('the gutter shade follows the lab: full away from a signature centre, flatter at its centre and mid-book', () => {
+  const kit = readerBindingKit({ paperPlan: { binding: binding({ kit: 'paperback', pages: 149 }) } })
+  assert.equal(kit.gutter, 0.6)
+  assert.equal(readerBindingGutterShade(kit, 0, 149), 0.6)
+  assert.ok(Math.abs(readerBindingGutterShade(kit, 8 / 149, 149) - 0.15) < 1e-9)
+  assert.ok(Math.abs(readerBindingGutterShade(kit, 0.5, 149) - 0.39) < 1e-9)
+})
+
+test('the gutter sits on both sides of the spine, 7% of the spread wide, only for a cased spread', () => {
+  const settings = { paperPlan: { binding: binding({ kit: 'paperback', pages: 149 }) } }
+  assert.equal(readerBindingGutterBackground({ settings, width: 1280, height: 800, spread: false, progress: 0 }), null)
+  assert.equal(readerBindingGutterBackground({ settings: {}, width: 1280, height: 800, spread: true, progress: 0 }), null)
+  const gutter = readerBindingGutterBackground({ settings, width: 1280, height: 800, spread: true, progress: 0 })
+  const g = readerBindingGeometry({ width: 1280, height: 800, spread: true, progress: 0, pages: 149, kit: readerBindingKit(settings) })
+  const gw = Number(((g.right - g.left) * 0.07).toFixed(2))
+  assert.equal(gutter.size, `${gw}px ${Number(g.pageH.toFixed(2))}px, ${gw}px ${Number(g.pageH.toFixed(2))}px`)
+  assert.equal(gutter.position, `${Number((640 - (g.right - g.left) * 0.07).toFixed(2))}px ${Number(g.top.toFixed(2))}px, 640px ${Number(g.top.toFixed(2))}px`)
+  assert.match(gutter.image, /^linear-gradient\(90deg, transparent 0, rgba\(255,255,255,0\.02\) 55%, rgba\(40,25,10,0\.132\) 80%, rgba\(20,12,5,0\.372\) 100%\), linear-gradient\(270deg, /)
 })

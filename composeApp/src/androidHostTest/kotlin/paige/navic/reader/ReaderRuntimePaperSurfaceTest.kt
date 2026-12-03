@@ -1357,13 +1357,18 @@ class ReaderRuntimePaperSurfaceTest {
 		assertContains(settledGutterUpdater, "inset: '0px'")
 		assertContains(settledGutterUpdater, "height: heightPx")
 		assertContains(settledGutterUpdater, "'min-height': heightPx")
-		assertContains(settledGutterUpdater, "'background-size': '100% 100%, 100% 100%'")
+		assertContains(settledGutterUpdater, "'background-size': lab ? lab.size : '100% 100%, 100% 100%'")
 		assertContains(
 			settledGutterUpdater,
 			"const settledCurrentSlot = scrollOffset === null && spreadGutterOverlaySlots.every(slot => slot?.slot === 'current')"
 		)
 		assertContains(settledGutterUpdater, "transform: settledCurrentSlot ? 'none' : readerSurfaceTextureSlotTransform(")
 		assertContains(settledGutterUpdater, "'will-change': settledCurrentSlot ? 'auto' : 'transform'")
+		// A cased spread draws the binding lab gutter (normal blend, full opacity) instead of the artwork.
+		assertContains(settledGutterUpdater, "readerBindingGutterBackground({")
+		assertContains(settledGutterUpdater, "'mix-blend-mode': lab ? 'normal' : 'multiply'")
+		assertContains(settledGutterUpdater, "'background-image': lab ? lab.image :")
+		assertContains(renderSurface, "readerDirection,\n      this.surfacePageDecorationGeometry\n    )\n  } else {\n    this.surfaceSpreadGutterOverlayLayer?.remove?.()")
 	}
 
 	@Test
@@ -2342,7 +2347,11 @@ class ReaderRuntimePaperSurfaceTest {
 		assertContains(paint, "gradient.addColorStop(0, 'rgb(215,215,215)')")
 		val stock = readerAssetRoot().resolve("navic-reader-paper-stock.js").readText()
 		assertContains(stock, "drawPolymerSheen(ctx, width, height, 0.35, spine)")
-		assertContains(stock, "\${textureAlpha}|\${spine || ''}`")
+		assertContains(stock, "\${textureAlpha}|\${spine || ''}|\${pooled ? paperHash(stockPool.key) : ''}`")
+		// The plan's scans are balanced to one tone (owner: facing pages differed in tone).
+		assertContains(stock, "const [br, bg, bb] = base.rgb.map((value, i) => value / tone[i])")
+		assertContains(readerAssetRoot().resolve("navic-reader-paper-plan-slots.js").readText(),
+			"setReaderPaperStockPool(plan.papers)")
 		assertContains(readerAssetRoot().resolve("navic-reader-helpers.js").readText(),
 			"spine: readerPaperCanvasSpine(page.page, page.variant),")
 		// The end leaves' border wear opened onto the dark stage as a black line down the page edge:
