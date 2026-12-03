@@ -62,7 +62,9 @@ const polymerTile = (cellPx, contrast, seed) => {
   return canvas
 }
 
-const drawPolymerSheen = (ctx, width, height, strength = 0.35) => {
+// The rim runs round the leaf's three outer edges; `spine` ('left'/'right') is the edge in the fold,
+// which stays clean so the gutter shows no colour fringe.
+const drawPolymerSheen = (ctx, width, height, strength = 0.35, spine = null) => {
   const band = Math.max(3, Math.round(Math.min(width, height) * 0.012))
   const gradient = ctx.createLinearGradient(0, 0, width, height)
   gradient.addColorStop(0, `rgba(120, 200, 255, ${strength})`)
@@ -72,7 +74,14 @@ const drawPolymerSheen = (ctx, width, height, strength = 0.35) => {
   ctx.save()
   ctx.strokeStyle = gradient
   ctx.lineWidth = band
-  ctx.strokeRect(band / 2, band / 2, width - band, height - band)
+  const h = band / 2
+  if (spine === 'right') {
+    ctx.beginPath(); ctx.moveTo(width, h); ctx.lineTo(h, h); ctx.lineTo(h, height - h); ctx.lineTo(width, height - h); ctx.stroke()
+  } else if (spine === 'left') {
+    ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(width - h, h); ctx.lineTo(width - h, height - h); ctx.lineTo(0, height - h); ctx.stroke()
+  } else {
+    ctx.strokeRect(h, h, width - band, height - band)
+  }
   ctx.restore()
 }
 
@@ -89,7 +98,7 @@ const drawCover = (ctx, image, width, height, key) => {
  * Paints one page's stock paper, divided by the stock colour, into `canvas` (sized by the caller in
  * device pixels; `width`/`height` are CSS pixels). `texture` is a loaded image or null.
  */
-export const drawReaderPaperStock = (canvas, { stock, key, width, height, texture = null, textureAlpha = ReaderPaperStockTextureAlpha.bundled }) => {
+export const drawReaderPaperStock = (canvas, { stock, key, width, height, texture = null, textureAlpha = ReaderPaperStockTextureAlpha.bundled, spine = null, sheen = true }) => {
   const name = normalizePaperStock(stock)
   const base = PaperStockBase[name]
   const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
@@ -103,7 +112,7 @@ export const drawReaderPaperStock = (canvas, { stock, key, width, height, textur
     const params = PaperDefaultParams.stocks.polymer
     ctx.fillStyle = ctx.createPattern(polymerTile(params.hexCellPx, params.hexContrast, paperHash(key) % 3), 'repeat')
     ctx.fillRect(0, 0, width, height)
-    drawPolymerSheen(ctx, width, height, 0.35)
+    if (sheen) drawPolymerSheen(ctx, width, height, 0.35, spine)
   } else if (texture) {
     ctx.save(); ctx.globalAlpha = textureAlpha; ctx.globalCompositeOperation = 'multiply'
     drawCover(ctx, texture, width, height, key)
@@ -180,10 +189,11 @@ export const loadReaderPaperStockTexture = url => new Promise(resolve => {
 
 /**
  * A leaf of paper (the stock colour included, unlike the page canvas): the leaves under a cut
- * page (Task 7d). `width`/`height` are the leaf's canvas pixels.
+ * page (Task 7d). `width`/`height` are the leaf's canvas pixels. A leaf only shows through damage,
+ * so polymer's lit rim (the top sheet's edge) stays off: in a cut it read as a coloured stripe.
  */
 export const drawReaderPaperLeaf = (canvas, { stock, key, width, height, texture = null }) => {
-  drawReaderPaperStock(canvas, { stock, key, width, height, texture, textureAlpha: ReaderPaperStockTextureAlpha.plan })
+  drawReaderPaperStock(canvas, { stock, key, width, height, texture, textureAlpha: ReaderPaperStockTextureAlpha.plan, sheen: false })
   const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
   ctx.save()
   ctx.globalCompositeOperation = 'multiply'
@@ -293,14 +303,14 @@ export const readerCssLength = (value, total) => {
  * paper split fingerprint (#58) changes when the paper does.
  */
 export const paintReaderPaperStockArtwork = (artwork, {
-  stock, key, width, height, viewportWidth, viewportHeight, textureUrl = '', textureAlpha = ReaderPaperStockTextureAlpha.bundled,
+  stock, key, width, height, viewportWidth, viewportHeight, textureUrl = '', textureAlpha = ReaderPaperStockTextureAlpha.bundled, spine = null,
 }) => {
   if (!artwork) return null
   const w = Math.max(1, Math.round(readerCssLength(width, viewportWidth)))
   const h = Math.max(1, Math.round(readerCssLength(height, viewportHeight)))
   const name = normalizePaperStock(stock)
   const url = name === 'polymer' ? '' : textureUrl
-  const signature = `${name}|${key}|${w}x${h}|${url}|${textureAlpha}`
+  const signature = `${name}|${key}|${w}x${h}|${url}|${textureAlpha}|${spine || ''}`
   const existing = artwork.querySelector?.(`[${ReaderPaperStockCanvasAttribute}]`)
   if (existing?.dataset.navicPaperStockKey === signature) return existing
   let canvas = stockCanvases.get(signature)
@@ -330,7 +340,7 @@ export const paintReaderPaperStockArtwork = (artwork, {
     drawReaderPaperStock(canvas, {
       stock: name, key, width: w, height: h,
       texture: texture?.state === 'ready' ? texture.image : null,
-      textureAlpha,
+      textureAlpha, spine,
     })
     canvas.dataset.navicPaperStockState = ready ? 'ready' : 'pending'
     if (ready) rememberStockCanvas(signature, canvas)

@@ -146,6 +146,26 @@ class ReaderPaperStyleRepositoryTest {
 	}
 
 	@Test
+	fun aProceduralStockWithoutStockArtStillGetsItsKit() = runTest {
+		// Skyward (3699): polymer is procedural, so Bindery sends `stock: null` beside the slate kit.
+		val polymer = """
+			{"version":5,"book":3699,"planId":"8a60251da853","paperStock":"polymer","paperEffects":["wear"],"material":"polymer",
+			 "stock":null,"effects":[{"name":"wear","files":[${file("wear", wear)},${file("cut", wearCut)}],"episodes":[],
+			   "wear":{"variants":[{"file":"${sha(wear)}","cut":"${sha(wearCut)}"}],"leaves":[{"variant":0,"flipY":true}]}}],
+			 "binding":{"kit":"slate","frame":32,"band":{"t":25,"r":28,"b":25,"l":29},
+			   "files":[${kitFile("kit-left", kitLeft)},${kitFile("kit-spine", kitSpine)},${kitFile("kit-right", kitRight)}]}}
+		""".trimIndent()
+		val source = FakeSource(Result.success(polymer), all + kits)
+		val plan = ReaderPaperStyleRepository(source, FakeStorage()).resolve("3699", ReaderPaperOverride()).plan!!
+		val binding = plan["binding"]!!.jsonObject
+		assertEquals("slate", binding["kit"]!!.jsonPrimitive.content)
+		assertEquals("cache/${sha(kitRight)}.png", binding["images"]!!.jsonObject["right"]!!.jsonPrimitive.content)
+		val onRag = ReaderPaperStyleRepository(FakeSource(Result.success(polymer), all + kits), FakeStorage())
+			.resolve("3699", ReaderPaperOverride(stock = "rag")).plan
+		assertNull(onRag?.get("binding"), "the slate kit is not drawn on a menu stock")
+	}
+
+	@Test
 	fun aMenuStockOrAnIncompleteKitKeepsThePlainBoard() = runTest {
 		val full = planWithKit(kitFile("kit-left", kitLeft), kitFile("kit-spine", kitSpine), kitFile("kit-right", kitRight))
 		val rag = FakeSource(Result.success(full), all + kits)

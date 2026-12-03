@@ -2335,6 +2335,20 @@ class ReaderRuntimePaperSurfaceTest {
 		assertContains(paint, "await drawWearAndRim(ctx, page.wear, page.burn, width, height, mirrored, false)")
 		assertContains(paint, "    if (page.wear) shadeSpine(ctx, width, height, mirrored)\n    return canvas")
 		assertContains(paint, "? !page.marks.length && !page.burn && !page.wear")
+		// The hinge is neutral, and polymer's iridescent rim skips the edge in the fold: together the
+		// tan shade and the mint/lavender rims read as a traffic-light band down the gutter.
+		assertContains(paint, "gradient.addColorStop(0, 'rgb(215,215,215)')")
+		val stock = readerAssetRoot().resolve("navic-reader-paper-stock.js").readText()
+		assertContains(stock, "drawPolymerSheen(ctx, width, height, 0.35, spine)")
+		assertContains(stock, "\${textureAlpha}|\${spine || ''}`")
+		assertContains(readerAssetRoot().resolve("navic-reader-helpers.js").readText(),
+			"spine: readerPaperCanvasSpine(page.page, page.variant),")
+		// The end leaves' border wear opened onto the dark stage as a black line down the page edge:
+		// with no leaves below, the pastedown shows, and leaves carry no polymer rim.
+		assertContains(paint, "for (const leaf of page.below.length ? page.below : pastedown)")
+		assertContains(paint, "const pastedown = page.burn ? [] : [{ page: -1, k: 1, wear: null, burn: null, paper: '' }]")
+		assertContains(stock, "textureAlpha: ReaderPaperStockTextureAlpha.plan, sheen: false })")
+		assertContains(stock, "    if (sheen) drawPolymerSheen(ctx, width, height, 0.35, spine)")
 		// Liquid and burn cuts are real damage and still reach the spine.
 		assertContains(paint, "for (const cut of cuts) apply(await pageTemplate(cut.url, 'cover', width, height), cut.flipY !== flipCuts)")
 	}

@@ -615,6 +615,18 @@ export const readerPaperTextureTransform = variant => {
   return transforms.length ? transforms.join(' ') : 'none'
 }
 
+/**
+ * The canvas side of a spread page's fold ('left'/'right'), or null for a single page. The page's
+ * fold is on screen side right (left page) or left (right page); readerPaperTextureTransform flips
+ * the artwork horizontally when exactly one of `mirrored`/`rotate180` is set.
+ */
+export const readerPaperCanvasSpine = (page, variant) => {
+  const screen = page === 'left' ? 'right' : page === 'right' ? 'left' : null
+  if (!screen) return null
+  const flipped = Boolean(variant?.mirrored) !== Boolean(variant?.rotate180)
+  return flipped ? (screen === 'left' ? 'right' : 'left') : screen
+}
+
 export const readerSurfaceTextureSlotTransform = ({
   slot = 'current',
   scrollOffset = null,
@@ -1193,6 +1205,9 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
         viewportHeight: height,
         textureUrl: page.planPaperUrl || readerAssetUrl(page.variant.asset),
         textureAlpha: page.planPaperUrl ? ReaderPaperStockTextureAlpha.plan : ReaderPaperStockTextureAlpha.bundled,
+        // A spread page's inner edge sits in the fold (polymer keeps no sheen there), named in the
+        // canvas's own space: the artwork box above flips it horizontally on mirrored xor rotate180.
+        spine: readerPaperCanvasSpine(page.page, page.variant),
       })
     }
   }

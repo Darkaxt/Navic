@@ -175,9 +175,10 @@ class ReaderPaperStyleRepository(
 				.mapNotNull { plan.files[it.lowercase()] }
 		}
 		// The case kit belongs to the plan's own stock (cloth for paper, paperback for pulp...): a menu
-		// stock the plan lacks keeps the plain board.
+		// stock the plan lacks keeps the plain board. Compared on the plan's paperStock: a procedural
+		// stock (polymer) has no stock art, so Bindery sends `stock: null` alongside its slate kit.
 		val binding = (plan.json["binding"] as? JsonObject)
-			?.takeIf { stock?.get("name").stringOrNull() == choice.stock }
+			?.takeIf { plan.choice.stock == choice.stock }
 		val bindingFiles = (binding?.get("files") as? JsonArray).orEmpty().mapNotNull { entry ->
 			val file = entry as? JsonObject ?: return@mapNotNull null
 			file["sha256"].stringOrNull()?.lowercase()?.let { plan.files[it] }

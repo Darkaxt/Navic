@@ -160,12 +160,13 @@ export const PlanSpineFade = 0.12
 // The wear toning is drawn this much (of the page width) past the spine, so its own deckled outline
 // and rim fall off the page: otherwise a pale, untoned strip shows down the gutter.
 export const PlanSpineWearReach = 0.04
-// The hinge: a narrow multiply shade at the spine, so the fold is the paper's colour or a little darker.
+// The hinge: a narrow neutral multiply shade at the spine, so the fold is the paper's own colour, a
+// little darker, on every stock (a tinted shade reads as a colour band on cool papers).
 export const PlanSpineShade = 0.025
 const shadeSpine = (ctx, width, height, mirrored) => {
   const spineX = mirrored ? width : 0
   const gradient = ctx.createLinearGradient(spineX, 0, spineX + (mirrored ? -1 : 1) * PlanSpineShade * width, 0)
-  gradient.addColorStop(0, 'rgb(226,214,194)')
+  gradient.addColorStop(0, 'rgb(215,215,215)')
   gradient.addColorStop(1, 'rgb(255,255,255)')
   ctx.save()
   ctx.globalCompositeOperation = 'multiply'
@@ -302,7 +303,10 @@ const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored) 
   const fan = PlanBelowFan * width
   const leafWidth = Math.max(1, Math.round(width * PlanLeafScale))
   const leafHeight = Math.max(1, Math.round(height * PlanLeafScale))
-  for (const leaf of page.below) {
+  // The book's first and last leaves have no leaves below, only the pastedown on the board: a
+  // plain leaf, so their border wear does not open onto the dark stage as a black line.
+  const pastedown = page.burn ? [] : [{ page: -1, k: 1, wear: null, burn: null, paper: '' }]
+  for (const leaf of page.below.length ? page.below : pastedown) {
     const canvas = await leafCanvas(leaf, page, stock, rtl, leafWidth, leafHeight)
     bctx.drawImage(canvas, fore * fan * leaf.k, 0.6 * fan * leaf.k, width, height)
   }
