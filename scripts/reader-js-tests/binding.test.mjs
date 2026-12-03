@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   ReaderBindingCaseAttribute,
   readerBindingCaptureRects,
+  readerBindingBlockPages,
   readerBindingCaseCopy,
   readerBindingCaseWear,
   readerBindingClipPath,
@@ -224,4 +225,29 @@ test('the gutter sits on both sides of the spine, 7% of the spread wide, only fo
   assert.equal(gutter.size, `${gw}px ${Number(g.pageH.toFixed(2))}px, ${gw}px ${Number(g.pageH.toFixed(2))}px`)
   assert.equal(gutter.position, `${Number((640 - (g.right - g.left) * 0.07).toFixed(2))}px ${Number(g.top.toFixed(2))}px, 640px ${Number(g.top.toFixed(2))}px`)
   assert.match(gutter.image, /^linear-gradient\(90deg, transparent 0, rgba\(255,255,255,0\.02\) 55%, rgba\(40,25,10,0\.132\) 80%, rgba\(20,12,5,0\.372\) 100%\), linear-gradient\(270deg, /)
+})
+
+test('the blocks follow the reader page count; the text layout keeps the printed pages', () => {
+  const s = settings({ binding: binding({ pages: 333 }) })
+  const kit = readerBindingKit(s)
+  assert.equal(readerBindingBlockPages(kit, 966), 966)
+  assert.equal(readerBindingBlockPages(kit, null), 333)
+  assert.equal(readerBindingBlockPages(kit, 1), 333)
+  const view = { width: 2560, height: 1600, spread: true }
+  const read = readerBindingGeometry({ ...view, progress: 1, pages: 966, kit })
+  const printed = readerBindingGeometry({ ...view, progress: 1, pages: 333, kit })
+  close(read.block, 74.19)
+  assert.ok(read.leftBlock > 2.5 * printed.leftBlock)
+  const r = readerBindingPageRects({ settings: s, ...view, progress: 1, bookPages: 966 })
+  close(r.left.left, read.left, 0.5)
+  assert.notEqual(r.left.left, readerBindingPageRects({ settings: s, ...view, progress: 1 }).left.left)
+  assert.deepEqual(readerBindingCaptureRects({ settings: s, ...view, progress: 1, bookPages: 966 }).pages[0], r.left)
+  assert.deepEqual(readerBindingTextLayout({ settings: s, ...view }), readerBindingTextLayout({ settings: s, ...view, bookPages: 966 }))
+  const g = readerSurfacePageDecorationGeometry({
+    settings: s, spreadMode: 'spread', foliateGap: '4.6%', bookProgress: 1, bookPages: 966,
+    viewport: { width: 2560, height: 1600 },
+  })
+  assert.equal(g.bookPages, 966)
+  assert.equal(g.pages.left.left, `${r.left.left}px`)
+  assert.equal(readerSurfacePageDecorationGeometry({ settings: s, bookPages: 0 }).bookPages, null)
 })

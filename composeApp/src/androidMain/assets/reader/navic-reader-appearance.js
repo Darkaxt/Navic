@@ -576,6 +576,10 @@ function renderSurfacePaperTextureLayers() {
       Number(this.currentPagePosition?.pageCount) > 1 && Number.isFinite(decorationPageIndex)
       ? decorationPageIndex / (Number(this.currentPagePosition.pageCount) - 1)
       : null,
+    // Physical pages, as the page numbers count them: a spread holds two.
+    bookPages: this.currentPagePosition?.pageCountSource === 'pagination-profile'
+      ? Number(this.currentPagePosition?.pageCount) * (this.surfaceSpreadMode === 'spread' ? 2 : 1)
+      : null,
   })
   if (this.surfaceTextureVariant) {
     this.surfaceTextureLayer = this.surfaceTextureLayer && readerRoot.contains(this.surfaceTextureLayer)

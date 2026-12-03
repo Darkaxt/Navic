@@ -50,7 +50,7 @@ class ReaderContentContrastLiftTest {
 		// Revision 24: the polymer ghost is a frosted Liquid Glass haze (blur 5 px, 14%, glass edge 0.6).
 		// Revision 26: cased pages sit inside their binding at the lab margins; cut regions show the page underneath.
 		// Revision 28: a cased spread draws the binding lab gutter (pages curving into the spine).
-		assertTrue(revision == "28", "Pages baked with an old tint clamp or a deckled spine must be retired")
+		assertTrue(revision == "29", "Pages baked with an old tint clamp, a deckled spine or printed-page blocks must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")

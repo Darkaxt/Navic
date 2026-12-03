@@ -76,6 +76,8 @@ export const readerSurfacePageDecorationGeometry = ({
   coverTint = null,
   layoutProfile = null,
   bookProgress = null,
+  // The reader's own page count, for the binding's blocks; null when not yet known.
+  bookPages = null,
   // The viewport (CSS px) places a cased book's pages inside its binding; without it the pages
   // keep the old full-height strips.
   viewport = null,
@@ -96,6 +98,7 @@ export const readerSurfacePageDecorationGeometry = ({
   const backCoverStartPercent = 0
   const backCoverEdge = boundedSpread ? 'both' : portraitSingle ? layoutProfile.backCoverEdge : 'none'
   const progress = Number.isFinite(Number(bookProgress)) && bookProgress !== null ? Math.min(1, Math.max(0, Number(bookProgress))) : null
+  const pageTotal = Number(bookPages) > 1 ? Math.floor(Number(bookPages)) : null
   // A cased book's paper is the binding's page rect (navic-reader-binding.js), the same rect the
   // case leaves uncovered and the page turn captures, so paper, case and text agree.
   const bindingRects = (boundedSpread || portraitSingle) && viewport
@@ -105,6 +108,7 @@ export const readerSurfacePageDecorationGeometry = ({
       height: viewport.height,
       spread: boundedSpread,
       progress: progress ?? 0,
+      bookPages: pageTotal,
       devicePixelRatio,
     })
     : null
@@ -146,6 +150,7 @@ export const readerSurfacePageDecorationGeometry = ({
     layoutProfile,
     // Reading progress through the book (0..1), for the binding's page blocks; null when unknown.
     bookProgress: progress,
+    bookPages: pageTotal,
   }
 }
 

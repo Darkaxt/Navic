@@ -32,6 +32,14 @@ const ReaderBindingThread = { colour: '#efe6cf', opacity: 0.85 }
 export const readerBindingThicknessFraction = pages =>
   Math.min(60, Math.max(6, 6 * (Number(pages) > 0 ? Number(pages) : 300) / 100)) / 100
 
+/**
+ * The page count the case's blocks are drawn from: the reader's own page count when it is known
+ * (what the page number shows), else the kit's printed pages. Text layout keeps the kit's count so
+ * pagination never depends on itself.
+ */
+export const readerBindingBlockPages = (kit, bookPages) =>
+  Number(bookPages) > 1 ? Math.floor(Number(bookPages)) : kit?.pages || 0
+
 /** The plan's case kit, or null when the plan has none or its three base pieces are missing. */
 export const readerBindingKit = settings => {
   const plan = settings?.paperPlan
@@ -129,11 +137,12 @@ export const readerBindingGutterShade = (kit, progress, pages) => {
  * The lab gutter for a cased spread as CSS backgrounds over the viewport (normal blend), or null
  * without a kit or outside a spread: a light bulge then the shadow into the spine, on both pages.
  */
-export const readerBindingGutterBackground = ({ settings, width, height, spread, progress }) => {
+export const readerBindingGutterBackground = ({ settings, width, height, spread, progress, bookPages = null }) => {
   const kit = readerBindingKit(settings)
   if (!kit || !spread) return null
-  const g = readerBindingGeometry({ width, height, spread: true, progress, pages: kit.pages, kit })
-  const shade = readerBindingGutterShade(kit, g.progress, kit.pages)
+  const pages = readerBindingBlockPages(kit, bookPages)
+  const g = readerBindingGeometry({ width, height, spread: true, progress, pages, kit })
+  const shade = readerBindingGutterShade(kit, g.progress, pages)
   const gw = (g.right - g.left) * ReaderBindingGutter.widthPercent / 100
   const a = n => Number(n.toFixed(4))
   const stops = `transparent 0, rgba(255,255,255,${a(kit.bulge * 0.1)}) 55%, rgba(40,25,10,${a(shade * 0.22)}) 80%, rgba(20,12,5,${a(shade * 0.62)}) 100%`
@@ -226,7 +235,7 @@ const cssUrl = url => `url("${String(url).replace(/["\\\n]/g, '')}")`
  * Fill `layer` (a fixed, viewport-sized element) with the case for `settings`. Returns false (and
  * empties the layer) when the plan has no kit, so the caller keeps the plain board.
  */
-export const updateReaderBindingLayer = (layer, { settings, width, height, spread, progress, coverTint = null }) => {
+export const updateReaderBindingLayer = (layer, { settings, width, height, spread, progress, bookPages = null, coverTint = null }) => {
   if (!layer) return false
   const kit = readerBindingKit(settings)
   const doc = layer.ownerDocument
@@ -235,7 +244,7 @@ export const updateReaderBindingLayer = (layer, { settings, width, height, sprea
     layer.removeAttribute('data-navic-binding-kit')
     return false
   }
-  const g = readerBindingGeometry({ width, height, spread, progress, pages: kit.pages, kit })
+  const g = readerBindingGeometry({ width, height, spread, progress, pages: readerBindingBlockPages(kit, bookPages), kit })
   const wear = readerBindingCaseWear(settings)
   const devicePixel = 1 / Math.max(1, Number(globalThis.devicePixelRatio) || 1)
   const px = v => `${Number(v).toFixed(2)}px`
@@ -363,10 +372,10 @@ export const readerBindingTextLayout = ({ settings, width, height, spread }) => 
  * Each page's paper rect for a cased book (CSS px, snapped to device pixels like the capture): the
  * page block's top leaf, inside the frame and the blocks. Null without a kit.
  */
-export const readerBindingPageRects = ({ settings, width, height, spread, progress, devicePixelRatio = 1 }) => {
+export const readerBindingPageRects = ({ settings, width, height, spread, progress, bookPages = null, devicePixelRatio = 1 }) => {
   const kit = readerBindingKit(settings)
   if (!kit) return null
-  const g = readerBindingGeometry({ width, height, spread, progress, pages: kit.pages, kit })
+  const g = readerBindingGeometry({ width, height, spread, progress, pages: readerBindingBlockPages(kit, bookPages), kit })
   const ratio = Math.max(1, Number(devicePixelRatio) || 1)
   const snap = value => Math.round(value * ratio) / ratio
   const top = snap(g.top)
@@ -382,8 +391,8 @@ export const readerBindingPageRects = ({ settings, width, height, spread, progre
  * turning leaf never carries the case, and `bounds` keeps the whole screen (the case) in the capture.
  * Null without a kit. Page edges snap to device pixels so a page's rects stay the same between turns.
  */
-export const readerBindingCaptureRects = ({ settings, width, height, spread, progress, devicePixelRatio = 1 }) => {
-  const rects = readerBindingPageRects({ settings, width, height, spread, progress, devicePixelRatio })
+export const readerBindingCaptureRects = ({ settings, width, height, spread, progress, bookPages = null, devicePixelRatio = 1 }) => {
+  const rects = readerBindingPageRects({ settings, width, height, spread, progress, bookPages, devicePixelRatio })
   if (!rects) return null
   return {
     pages: spread ? [rects.left, rects.right] : [rects.full],

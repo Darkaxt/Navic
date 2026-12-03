@@ -481,6 +481,7 @@ function pageTurnCaptureGeometry(visualPageOrdinal = null) {
       height: viewport.height,
       spread: spreadMode === 'spread',
       progress: count > 1 && Number.isFinite(ordinal) ? ordinal / (count - 1) : 0,
+      bookPages: count > 1 ? count * (spreadMode === 'spread' ? 2 : 1) : null,
       devicePixelRatio: window.devicePixelRatio,
     })
     : null
@@ -546,7 +547,7 @@ function pageTurnRasterDescriptor(pageIndex) {
       .map(placement => placement.sceneId)
       .join(','),  // Mirrors readerLivingPlateGreyKey (navic-reader-render-profile.js).
     // Mirrors ReaderContentRenderRevision (navic-reader-render-profile.js).
-    contentRenderRevision: 28,
+    contentRenderRevision: 29,
   }
   return Object.freeze({
     publicationUrl: String(this.publicationUrl || ''),

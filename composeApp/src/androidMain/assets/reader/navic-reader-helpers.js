@@ -1097,6 +1097,7 @@ export const updateReaderStaticPaperBackingLayer = (layer, textureSlots, setting
     height,
     spread: decorationGeometry?.boundedSpread === true,
     progress: decorationGeometry?.bookProgress ?? 0,
+    bookPages: decorationGeometry?.bookPages ?? null,
     coverTint: decorationGeometry?.coverTint || null,
   })
   if (!binding && layer.hasAttribute('data-navic-binding-kit')) updateReaderBindingLayer(layer, { settings: null })
@@ -1460,6 +1461,7 @@ export const updateReaderSurfaceSpreadGutterOverlayLayer = (layer, spreadGutterO
   // A cased book draws the binding lab's gutter (pages curving into the spine) in place of the artwork.
   const lab = decorationGeometry?.backCoverVisible === true && readerBindingGutterBackground({
     settings, width, height, spread: decorationGeometry?.boundedSpread === true, progress: decorationGeometry?.bookProgress ?? 0,
+    bookPages: decorationGeometry?.bookPages ?? null,
   })
   layer.dataset.navicBindingGutter = lab ? lab.shade.toFixed(3) : ''
   const widthPx = `${width}px`
