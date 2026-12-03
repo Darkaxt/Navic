@@ -117,6 +117,46 @@ class ReaderPaperStyleRepositoryTest {
 		assertEquals(ReaderPaperResolution.Modern, failed.resolve("4075", ReaderPaperOverride()))
 	}
 
+	private val kitLeft = "kit-left".encodeToByteArray()
+	private val kitSpine = "kit-spine".encodeToByteArray()
+	private val kitRight = "kit-right".encodeToByteArray()
+	private val kitLeftBurnt = "kit-left-burnt".encodeToByteArray()
+	private val kits = listOf(kitLeft, kitSpine, kitRight, kitLeftBurnt).associateBy { it.readerIllustrationSha256() }
+
+	private fun kitFile(role: String, bytes: ByteArray) =
+		"""{"role":"$role","sha256":"${sha(bytes)}","type":"image/png"}"""
+
+	private fun planWithKit(vararg pieces: String) = planJson.removeSuffix("}") +
+		""","binding":{"kit":"paperback","frame":22,"band":{"t":15,"r":18,"b":15,"l":18},"burnt":true,"files":[${pieces.joinToString(",")}]}}"""
+
+	@Test
+	fun theCaseKitOfThePlanStockIsStoredAndMappedByRole() = runTest {
+		val source = FakeSource(Result.success(planWithKit(
+			kitFile("kit-left", kitLeft), kitFile("kit-spine", kitSpine), kitFile("kit-right", kitRight),
+			kitFile("kit-left-burnt", kitLeftBurnt)
+		)), all + kits)
+		val binding = ReaderPaperStyleRepository(source, FakeStorage()).resolve("4075", ReaderPaperOverride()).plan!!["binding"]!!.jsonObject
+		assertEquals("paperback", binding["kit"]!!.jsonPrimitive.content)
+		assertEquals(15, binding["band"]!!.jsonObject["t"]!!.jsonPrimitive.content.toInt())
+		assertNull(binding["files"], "the reader gets no file lists")
+		val images = binding["images"]!!.jsonObject
+		assertEquals("cache/${sha(kitLeft)}.png", images["left"]!!.jsonPrimitive.content)
+		assertEquals("cache/${sha(kitLeftBurnt)}.png", images["left-burnt"]!!.jsonPrimitive.content)
+		assertTrue(kits.keys.all { it in source.fetched })
+	}
+
+	@Test
+	fun aMenuStockOrAnIncompleteKitKeepsThePlainBoard() = runTest {
+		val full = planWithKit(kitFile("kit-left", kitLeft), kitFile("kit-spine", kitSpine), kitFile("kit-right", kitRight))
+		val rag = FakeSource(Result.success(full), all + kits)
+		val onRag = ReaderPaperStyleRepository(rag, FakeStorage()).resolve("4075", ReaderPaperOverride(stock = "rag")).plan
+		assertNull(onRag?.get("binding"), "the pulp kit is not drawn on rag")
+		assertTrue(sha(kitLeft) !in rag.fetched)
+		val missingRight = FakeSource(Result.success(full), all + kits - sha(kitRight))
+		val plan = ReaderPaperStyleRepository(missingRight, FakeStorage()).resolve("4075", ReaderPaperOverride()).plan!!
+		assertNull(plan["binding"], "a kit without all three pieces never draws")
+	}
+
 	@Test
 	fun otherPlanVersionsAreNotDrawn() {
 		assertNull(decodeReaderPaperPlan(planJson.replace("\"version\":5", "\"version\":4")))

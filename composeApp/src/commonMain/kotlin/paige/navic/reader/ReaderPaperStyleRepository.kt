@@ -74,12 +74,32 @@ fun decodeReaderPaperPlan(json: String): ReaderPaperPlan? {
 		}
 		collect((root["stock"] as? JsonObject)?.get("files"))
 		(root["effects"] as? JsonArray).orEmpty().forEach { collect((it as? JsonObject)?.get("files")) }
+		collect((root["binding"] as? JsonObject)?.get("files"))
 	}
 	val effects = (root["paperEffects"] as? JsonArray).orEmpty().mapNotNull { it.stringOrNull() }
 	return ReaderPaperPlan(
 		choice = ReaderPaperChoice(normalizeReaderPaperStock(root["paperStock"].stringOrNull()), normalizeReaderPaperEffects(effects)),
 		json = root,
 		files = files
+	)
+}
+
+/** Roles of a case kit's art in the plan's `binding.files`: kit-left, kit-left-mask, kit-spine-worn... */
+const val ReaderBindingKitRolePrefix = "kit-"
+
+/**
+ * The reader-side case kit: the plan's kit name and geometry numbers, and `images` mapping each role
+ * without its prefix (left, left-mask, spine-worn, right-burnt...) to the stored file URL. Null when
+ * the kit's three base pieces are not all stored, so a half-downloaded kit never draws.
+ */
+internal fun readerBinding(binding: JsonObject?, files: List<ReaderPaperPlanFile>, urls: Map<String, String>): JsonObject? {
+	binding ?: return null
+	val images = files.mapNotNull { file ->
+		urls[file.sha256]?.let { file.role.removePrefix(ReaderBindingKitRolePrefix) to it }
+	}.toMap()
+	if (listOf("left", "spine", "right").any { it !in images }) return null
+	return JsonObject(
+		binding.filterKeys { it != "files" } + ("images" to JsonObject(images.mapValues { JsonPrimitive(it.value) }))
 	)
 }
 
@@ -149,8 +169,16 @@ class ReaderPaperStyleRepository(
 			(effect["files"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("sha256").stringOrNull() }
 				.mapNotNull { plan.files[it.lowercase()] }
 		}
-		if (needed.isEmpty() && effects.isEmpty()) return null
-		val urls = ensureStored(needed)
+		// The case kit belongs to the plan's own stock (cloth for paper, paperback for pulp...): a menu
+		// stock the plan lacks keeps the plain board.
+		val binding = (plan.json["binding"] as? JsonObject)
+			?.takeIf { stock?.get("name").stringOrNull() == choice.stock }
+		val bindingFiles = (binding?.get("files") as? JsonArray).orEmpty().mapNotNull { entry ->
+			val file = entry as? JsonObject ?: return@mapNotNull null
+			file["sha256"].stringOrNull()?.lowercase()?.let { plan.files[it] }
+		}.filter { it.role.startsWith(ReaderBindingKitRolePrefix) }
+		if (needed.isEmpty() && effects.isEmpty() && bindingFiles.isEmpty()) return null
+		val urls = ensureStored(needed + bindingFiles)
 		fun mapShas(element: JsonElement): JsonElement = when (element) {
 			is JsonObject -> JsonObject(element.filterKeys { it != "files" }.mapValues { mapShas(it.value) })
 			is JsonArray -> JsonArray(element.map(::mapShas))
@@ -169,6 +197,7 @@ class ReaderPaperStyleRepository(
 			put("stock", choice.stock)
 			put("papers", JsonArray(stockFiles.mapNotNull { urls[it.sha256] }.map(::JsonPrimitive)))
 			put("effects", JsonArray(effects.map(::mapShas)))
+			readerBinding(binding, bindingFiles, urls)?.let { put("binding", it) }
 		}
 	}
 
