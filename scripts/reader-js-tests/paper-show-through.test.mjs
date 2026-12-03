@@ -13,11 +13,12 @@ import {
 } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-show-through.js'
 import { readerPlanLeaf } from '../../composeApp/src/androidMain/assets/reader/navic-reader-paper-plan.js'
 
+// Polymer: the owner's ghost lab tile C (2026-12-03), a frosted Liquid Glass haze.
 test('thin stocks show their reverse mirrored; polymer ghosts; the rest show nothing', () => {
-  assert.deepEqual(readerShowThroughStyle('vellum'), { stock: 'vellum', mirror: true, alpha: 0.07, blurPx: 1.1 })
-  assert.deepEqual(readerShowThroughStyle('rag'), { stock: 'rag', mirror: true, alpha: 0.04, blurPx: 1.1 })
-  assert.deepEqual(readerShowThroughStyle('pulp'), { stock: 'pulp', mirror: true, alpha: 0.04, blurPx: 1.1 })
-  assert.deepEqual(readerShowThroughStyle('polymer'), { stock: 'polymer', mirror: false, alpha: 0.05, blurPx: 0.6 })
+  assert.deepEqual(readerShowThroughStyle('vellum'), { stock: 'vellum', mirror: true, alpha: 0.07, blurPx: 1.1, edge: 0 })
+  assert.deepEqual(readerShowThroughStyle('rag'), { stock: 'rag', mirror: true, alpha: 0.04, blurPx: 1.1, edge: 0 })
+  assert.deepEqual(readerShowThroughStyle('pulp'), { stock: 'pulp', mirror: true, alpha: 0.04, blurPx: 1.1, edge: 0 })
+  assert.deepEqual(readerShowThroughStyle('polymer'), { stock: 'polymer', mirror: false, alpha: 0.14, blurPx: 5, edge: 0.6 })
   assert.equal(readerShowThroughStyle('modern'), null)
   assert.equal(readerShowThroughStyle('austerity'), null)
   assert.equal(readerShowThroughStyle(undefined), null)
@@ -148,3 +149,4 @@ test('a show-through signature names its page and follows the layout', () => {
   assert.notEqual(readerPaperShowThroughSignature(page, { ...args, layoutKey: 'b' }), signature)
   assert.notEqual(readerPaperShowThroughSignature(page, { ...args, style: readerShowThroughStyle('vellum') }), signature)
 })
+

@@ -13,16 +13,20 @@ import { PaperDefaultParams, ReaderPaperCanvasContext, normalizePaperStock } fro
 import { readerPlanPagePosition } from './navic-reader-paper-plan.js'
 
 export const ReaderShowThroughBlurPx = 1.1
-export const ReaderShowThroughGhostBlurPx = 0.6
+// Owner (2026-12-03, ghost lab tile C "Liquid Glass"): the polymer ghost is a frosted haze, not faded
+// text: a wide blur plus a light copy offset up-left (the glass edge) that reads as refraction.
+export const ReaderShowThroughGhostBlurPx = 5
+export const ReaderShowThroughGlassEdge = 0.6
+export const ReaderShowThroughGlassOffsetPx = -1.5
 
 /** How a stock shows another page: its alpha, blur and whether it mirrors; null when it does not. */
 export const readerShowThroughStyle = stock => {
   const key = normalizePaperStock(stock)
   const params = PaperDefaultParams.stocks[key] || {}
   const ghost = Number(params.ghost) || 0
-  if (ghost > 0) return { stock: key, mirror: false, alpha: ghost, blurPx: ReaderShowThroughGhostBlurPx }
+  if (ghost > 0) return { stock: key, mirror: false, alpha: ghost, blurPx: ReaderShowThroughGhostBlurPx, edge: ReaderShowThroughGlassEdge }
   const alpha = Number(params.showThrough) || 0
-  return alpha > 0 ? { stock: key, mirror: true, alpha, blurPx: ReaderShowThroughBlurPx } : null
+  return alpha > 0 ? { stock: key, mirror: true, alpha, blurPx: ReaderShowThroughBlurPx, edge: 0 } : null
 }
 
 /** The other side of page p's leaf, or null for page 0 (its reverse is the cover). */
@@ -261,6 +265,25 @@ export const drawReaderPaperShowThrough = async (canvas, job) => {
     rtl: geometry.rtl,
   })
   const text = drawColumnText(doc, { left, pitch: geometry.pitch, height: geometry.height })
+  if (!style.mirror && style.edge > 0) {
+    // The glass edge: the same text in white, a little less blurred, offset up-left under the ghost.
+    const light = doc.createElement('canvas')
+    light.width = text.width
+    light.height = text.height
+    const lightCtx = light.getContext('2d', ReaderPaperCanvasContext)
+    if (lightCtx) {
+      lightCtx.drawImage(text, 0, 0)
+      lightCtx.globalCompositeOperation = 'source-in'
+      lightCtx.fillStyle = '#ffffff'
+      lightCtx.fillRect(0, 0, light.width, light.height)
+      ctx.save()
+      ctx.globalAlpha = Math.min(1, style.alpha * 4 * style.edge)
+      ctx.filter = `blur(${style.blurPx * 0.8}px)`
+      ctx.translate(originX + ReaderShowThroughGlassOffsetPx, geometry.top + ReaderShowThroughGlassOffsetPx)
+      ctx.drawImage(light, 0, 0)
+      ctx.restore()
+    }
+  }
   ctx.save()
   ctx.globalAlpha = style.alpha
   ctx.filter = `blur(${style.blurPx}px)`
@@ -337,7 +360,7 @@ const placeCanvas = (artwork, canvas) => {
 /** A stable short signature of what a show-through canvas shows. */
 export const readerPaperShowThroughSignature = (page, { style, layoutKey, originX, top, pitch, width, height }) => {
   const text = JSON.stringify([
-    page.page, page.source, page.column, page.sourceColumn, style.stock, style.alpha, style.mirror, style.blurPx,
+    page.page, page.source, page.column, page.sourceColumn, style.stock, style.alpha, style.mirror, style.blurPx, style.edge,
     layoutKey, Math.round(originX), Math.round(top), Math.round(pitch * 100), width, height,
   ])
   let hash = 2166136261
