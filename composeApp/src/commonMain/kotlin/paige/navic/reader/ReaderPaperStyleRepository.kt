@@ -44,10 +44,15 @@ data class ReaderPaperResolution(
 	}
 }
 
+// Bindery sends a MIME type for paper and effect files and a bare extension for the case kit ("png").
 private val PaperFileExtensions = mapOf(
 	"image/webp" to "webp",
 	"image/png" to "png",
-	"image/jpeg" to "jpg"
+	"image/jpeg" to "jpg",
+	"webp" to "webp",
+	"png" to "png",
+	"jpg" to "jpg",
+	"jpeg" to "jpg"
 )
 
 private val PaperPlanJson = Json { ignoreUnknownKeys = true }

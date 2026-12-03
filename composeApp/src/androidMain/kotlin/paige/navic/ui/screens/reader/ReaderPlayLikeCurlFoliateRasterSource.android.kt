@@ -515,6 +515,44 @@ internal object ReaderPlayLikeCurlReversePapers {
 		reverses[leaf]?.takeUnless { it.isRecycled }?.let { runCatching { it.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
 }
 
+/**
+ * The book's case around the leaves, for the curl to draw behind them: the curl's SurfaceView
+ * punches through the window, so the WebView's own case cannot show through. Kept per leaf at half
+ * resolution from the whole-screen capture the leaf was cut from (both leaves of a spread share it).
+ */
+internal object ReaderPlayLikeCurlCaseBackdrops {
+	private val backdrops = java.util.WeakHashMap<Bitmap, Bitmap>()
+	private val bySource = java.util.WeakHashMap<Bitmap, Bitmap>()
+
+	fun prepare(source: Bitmap, leaf: Bitmap) {
+		val existing = synchronized(this) { bySource[source]?.takeUnless { it.isRecycled } }
+		val backdrop = existing ?: runCatching {
+			Bitmap.createScaledBitmap(
+				source,
+				(source.width / 2).coerceAtLeast(1),
+				(source.height / 2).coerceAtLeast(1),
+				true
+			).let { scaled ->
+				if (scaled !== source && scaled.config == Bitmap.Config.ARGB_8888) scaled
+				else checkNotNull(scaled.copy(Bitmap.Config.ARGB_8888, false))
+			}.also { it.setHasAlpha(false) }
+		}.getOrNull() ?: return
+		synchronized(this) {
+			bySource[source] = backdrop
+			backdrops[leaf] = backdrop
+		}
+	}
+
+	/** The backdrop shared by [leaf]'s spread, for identity checks; null when it has none. */
+	@Synchronized
+	fun of(leaf: Bitmap): Bitmap? = backdrops[leaf]?.takeUnless { it.isRecycled }
+
+	/** A copy the caller owns (the renderer recycles what it is given), or null. */
+	@Synchronized
+	fun copyFor(leaf: Bitmap): Bitmap? =
+		of(leaf)?.let { runCatching { it.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
+}
+
 private const val ReaderPlayLikeCurlReversePaperTag = "ReaderCurlReversePaper"
 
 private fun readerPlayLikeCurlReversePaper(
@@ -584,6 +622,7 @@ internal fun readerPlayLikeCurlCopyRetainedFoliateLeaf(
 		readerPlayLikeCurlCopyOpaqueLeaf(snapshot.bitmap, sourceRect)
 	}
 	ReaderPlayLikeCurlReversePapers.prepare(snapshot.bitmap, target, sourceRect, paperColorArgb)
+	if (layout.carriesCase) ReaderPlayLikeCurlCaseBackdrops.prepare(snapshot.bitmap, target)
 	ReaderPlayLikeCurlRasterImage(
 		bitmap = target,
 		paperColorArgb = paperColorArgb,

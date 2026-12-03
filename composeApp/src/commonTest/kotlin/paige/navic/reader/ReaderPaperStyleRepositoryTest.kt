@@ -124,10 +124,10 @@ class ReaderPaperStyleRepositoryTest {
 	private val kits = listOf(kitLeft, kitSpine, kitRight, kitLeftBurnt).associateBy { it.readerIllustrationSha256() }
 
 	private fun kitFile(role: String, bytes: ByteArray) =
-		"""{"role":"$role","sha256":"${sha(bytes)}","type":"image/png"}"""
+		"""{"role":"$role","sha256":"${sha(bytes)}","type":"png"}"""
 
 	private fun planWithKit(vararg pieces: String) = planJson.removeSuffix("}") +
-		""","binding":{"kit":"paperback","frame":22,"band":{"t":15,"r":18,"b":15,"l":18},"burnt":true,"files":[${pieces.joinToString(",")}]}}"""
+		""","binding":{"kit":"paperback","frame":22,"band":{"t":15,"r":18,"b":15,"l":18},"files":[${pieces.joinToString(",")}]}}"""
 
 	@Test
 	fun theCaseKitOfThePlanStockIsStoredAndMappedByRole() = runTest {

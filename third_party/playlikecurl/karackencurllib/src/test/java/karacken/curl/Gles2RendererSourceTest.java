@@ -81,6 +81,27 @@ public class Gles2RendererSourceTest {
     }
 
     @Test
+    public void caseBackdropIsDrawnAfterTheClearAndBeforeTheLeaves() throws IOException {
+        // The SurfaceView punches through the window: a transparent clear shows black, so decks
+        // that carry the book's case draw it behind the leaves themselves.
+        String renderer = source("PageRenderer.java");
+        String drawFrame = methodBody(renderer, "boolean drawFrame(GL10 ignored)");
+        String backdrop = methodBody(renderer, "private void drawCaseBackdrop(PageMaterial material)");
+        int clear = drawFrame.indexOf("GLES20.glClear(");
+        int drawn = drawFrame.indexOf("drawCaseBackdrop(activeDeck.getMaterial())");
+        int leaves = drawFrame.indexOf("GLES20.glUseProgram(program)");
+        assertTrue(clear >= 0 && clear < drawn && drawn < leaves);
+        assertTrue(backdrop.contains("getUncoveredBackgroundColorArgb() >>> 24) != 0"));
+        assertTrue(backdrop.contains("material.getClippingRect()"));
+        int unbind = backdrop.indexOf("GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)");
+        int pointer = backdrop.indexOf("GLES20.glVertexAttribPointer(");
+        assertTrue(unbind >= 0 && unbind < pointer);
+        assertTrue(backdrop.contains("GLES20.glEnable(GLES20.GL_DEPTH_TEST)"));
+        assertTrue(source("PageSurfaceView.java")
+                .contains("queueEvent(() -> renderer.setCaseBackdrop(backdrop))"));
+    }
+
+    @Test
     public void rendererOwnsClipReverseAndFixedBorderAcrossEveryFramePath()
             throws IOException {
         String source = source("PageRenderer.java");

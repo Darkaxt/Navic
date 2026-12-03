@@ -109,6 +109,24 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     + "  gl_FragColor = mix(frontColor, reverseColor, uReverseMaterialMix);\n"
                     + "}\n";
 
+    // The book's case behind the leaves (decks whose uncovered background is transparent).
+    private static final String BACKDROP_VERTEX_SHADER =
+            "attribute vec2 aPosition;\n"
+                    + "attribute vec2 aTextureCoordinate;\n"
+                    + "varying vec2 vTextureCoordinate;\n"
+                    + "void main() {\n"
+                    + "  gl_Position = vec4(aPosition, 0.0, 1.0);\n"
+                    + "  vTextureCoordinate = aTextureCoordinate;\n"
+                    + "}\n";
+
+    private static final String BACKDROP_FRAGMENT_SHADER =
+            "precision mediump float;\n"
+                    + "uniform sampler2D uTexture;\n"
+                    + "varying vec2 vTextureCoordinate;\n"
+                    + "void main() {\n"
+                    + "  gl_FragColor = texture2D(uTexture, vTextureCoordinate);\n"
+                    + "}\n";
+
     private static final String SHADOW_VERTEX_SHADER =
             "uniform mat4 uMvpMatrix;\n"
                     + "attribute vec3 aPosition;\n"
@@ -194,6 +212,16 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
     static final int MAX_PAGE_REVERSES = 6;
     private final Map<String, PlateTexture> pageReverses = new LinkedHashMap<>();
     private int reverseTextureUniform = -1;
+    /** The case behind the leaves: kept as a bitmap so a new GL context can upload it again. */
+    private Bitmap caseBackdropBitmap;
+    private PlateTexture caseBackdrop;
+    private int backdropProgram;
+    private int backdropPositionAttribute = -1;
+    private int backdropTextureCoordinateAttribute = -1;
+    private int backdropTextureUniform = -1;
+    private final FloatBuffer backdropQuad = ByteBuffer.allocateDirect(16 * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer();
     private int hasReverseUniform = -1;
     private int overlayFlowUniform;
     private int overlayFlowColorUniform;
@@ -601,6 +629,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         failure.capture(dynamicPageOverlays::clear);
         failure.capture(this::clearPagePlates);
         failure.capture(this::clearPageReverses);
+        failure.capture(() -> setCaseBackdrop(null));
         glReady = false;
 
         List<GpuTexture> textures =
@@ -623,6 +652,11 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         program = 0;
         if (retainedProgram != 0) {
             failure.capture(() -> GLES20.glDeleteProgram(retainedProgram));
+        }
+        int retainedBackdropProgram = backdropProgram;
+        backdropProgram = 0;
+        if (retainedBackdropProgram != 0) {
+            failure.capture(() -> GLES20.glDeleteProgram(retainedBackdropProgram));
         }
         int retainedShadowProgram = shadowProgram;
         shadowProgram = 0;
@@ -707,9 +741,15 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         dynamicPageOverlays.clear();
         pagePlates.clear();
         pageReverses.clear();
+        caseBackdrop = null;
         orphanedTextureIds.clear();
         deckUploadPending = false;
         try {
+            backdropProgram = createProgram(BACKDROP_VERTEX_SHADER, BACKDROP_FRAGMENT_SHADER);
+            backdropPositionAttribute = GLES20.glGetAttribLocation(backdropProgram, "aPosition");
+            backdropTextureCoordinateAttribute =
+                    GLES20.glGetAttribLocation(backdropProgram, "aTextureCoordinate");
+            backdropTextureUniform = GLES20.glGetUniformLocation(backdropProgram, "uTexture");
             program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER);
             positionAttribute = GLES20.glGetAttribLocation(program, "aPosition");
             textureCoordinateAttribute =
@@ -828,6 +868,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
             if (activeDeck == null) {
                 return false;
             }
+            drawCaseBackdrop(activeDeck.getMaterial());
             GLES20.glUseProgram(program);
             GLES20.glUniform1i(textureUniform, 0);
             GLES20.glUniform1i(overlayTextureUniform, 1);
@@ -854,6 +895,84 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     exception);
             return false;
         }
+    }
+
+    /**
+     * GL thread: the case behind the leaves, from the spread's own capture. Replaces (and recycles)
+     * the previous one; null forgets it. The bitmap is owned here from now on.
+     */
+    void setCaseBackdrop(Bitmap bitmap) {
+        if (caseBackdrop != null) {
+            caseBackdrop.deleteGl();
+            caseBackdrop = null;
+        }
+        if (caseBackdropBitmap != null && caseBackdropBitmap != bitmap && !caseBackdropBitmap.isRecycled()) {
+            caseBackdropBitmap.recycle();
+        }
+        caseBackdropBitmap = disposed ? null : bitmap;
+        if (disposed && bitmap != null && !bitmap.isRecycled()) {
+            bitmap.recycle();
+        }
+    }
+
+    // Only decks that carry the case (transparent uncovered background) show it; it fills their
+    // clipping rectangle, the area the capture covered.
+    private void drawCaseBackdrop(PageMaterial material) {
+        Bitmap bitmap = caseBackdropBitmap;
+        if (material == null || bitmap == null || bitmap.isRecycled() || backdropProgram == 0
+                || (material.getUncoveredBackgroundColorArgb() >>> 24) != 0) {
+            return;
+        }
+        if (caseBackdrop == null) {
+            PlateTexture texture = new PlateTexture();
+            try {
+                texture.upload(bitmap);
+            } catch (RuntimeException failure) {
+                texture.deleteGl();
+                Log.w("PlayLikeCurlGl", "Case backdrop upload failed", failure);
+                return;
+            }
+            caseBackdrop = texture;
+        }
+        PageDisplayRect rect = material.getClippingRect();
+        float width = viewportWidth;
+        float height = viewportHeight;
+        if (width <= 0f || height <= 0f) {
+            return;
+        }
+        float left = rect.getLeftPx() / width * 2f - 1f;
+        float right = rect.getRightPx() / width * 2f - 1f;
+        float top = 1f - rect.getTopPx() / height * 2f;
+        float bottom = 1f - rect.getBottomPx() / height * 2f;
+        backdropQuad.clear();
+        backdropQuad.put(new float[] {
+                left, top, 0f, 0f,
+                left, bottom, 0f, 1f,
+                right, top, 1f, 0f,
+                right, bottom, 1f, 1f});
+        GLES20.glUseProgram(backdropProgram);
+        // Client-side vertices: a buffer left bound by the previous frame's leaves would turn the
+        // pointer below into an offset into that buffer (an out-of-bounds read that killed the
+        // emulator's host renderer).
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0);
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDepthMask(false);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, caseBackdrop.textureId);
+        GLES20.glUniform1i(backdropTextureUniform, 0);
+        backdropQuad.position(0);
+        GLES20.glVertexAttribPointer(backdropPositionAttribute, 2, GLES20.GL_FLOAT, false, 16, backdropQuad);
+        GLES20.glEnableVertexAttribArray(backdropPositionAttribute);
+        backdropQuad.position(2);
+        GLES20.glVertexAttribPointer(
+                backdropTextureCoordinateAttribute, 2, GLES20.GL_FLOAT, false, 16, backdropQuad);
+        GLES20.glEnableVertexAttribArray(backdropTextureCoordinateAttribute);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES20.glDisableVertexAttribArray(backdropPositionAttribute);
+        GLES20.glDisableVertexAttribArray(backdropTextureCoordinateAttribute);
+        GLES20.glDepthMask(true);
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
     }
 
     private void clearUncoveredBackground(PageMaterial material) {

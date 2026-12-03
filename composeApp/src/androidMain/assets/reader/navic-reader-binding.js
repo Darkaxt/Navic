@@ -44,7 +44,7 @@ export const readerBindingKit = settings => {
     name: String(binding.kit || ''),
     frame, hinge, cap,
     band: { t, r, b, l },
-    burnt: binding.burnt === true,
+    burnt: typeof images['left-burnt'] === 'string' && images['left-burnt'] !== '',
     pages: Number(binding.pages) > 0 ? Math.floor(Number(binding.pages)) : 0,
     images,
     ...look,
@@ -209,7 +209,7 @@ export const updateReaderBindingLayer = (layer, { settings, width, height, sprea
     })
     kitBox(image(name))
     if (wear.rub > 0 && image(`${name}-worn`)) kitBox(image(`${name}-worn`), Math.min(1, wear.rub).toFixed(2))
-    if (kit.burnt && wear.soot > 0 && image(`${name}-burnt`)) kitBox(image(`${name}-burnt`), Math.min(1, wear.soot).toFixed(2))
+    if (wear.soot > 0 && image(`${name}-burnt`)) kitBox(image(`${name}-burnt`), Math.min(1, wear.soot).toFixed(2))
     const mask = image(`${name}-mask`) ? `${cssUrl(image(`${name}-mask`))} ${slice} / ${widths} stretch` : ''
     if (coverTint && mask) {
       box(x, 0, w, g.height, { backgroundColor: coverTint, mixBlendMode: 'color', webkitMaskBoxImage: mask })

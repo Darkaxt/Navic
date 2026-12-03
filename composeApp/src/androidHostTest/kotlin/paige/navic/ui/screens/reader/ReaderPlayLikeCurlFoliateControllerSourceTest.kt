@@ -71,6 +71,33 @@ class ReaderPlayLikeCurlFoliateControllerSourceTest {
 	private val readerAssetRoot = File("src/androidMain/assets/reader")
 
 	@Test
+	fun casedTurnsSendTheSpreadsCaseBackdropBeforeTheTurnIsAdmitted() {
+		val source = controllerFile.readText()
+		// The curl's SurfaceView punches through the window, so the case is drawn behind the leaves.
+		assertEquals(2, Regex("""recordReversePapersForTurn\(\)
+		recordCaseBackdropForTurn\(\)
+		activeGestureId = gestureId""").findAll(source).count())
+		val record = requiredFoliateSourceSlice(
+			source,
+			"private fun recordCaseBackdropForTurn() {",
+			"// Task 8: leaf bitmaps whose reverse paper"
+		)
+		assertContains(record, "activeGestureId != null || surfaceView.isSettlementRunning) return")
+		assertContains(record, ".current.physicalLeftOrdinal")
+		assertContains(record, "takeIf { it.layout.carriesCase }")
+		assertContains(record, "if (shared === sentCaseBackdrop) return")
+		assertContains(record, "surfaceView.setCaseBackdrop(copy)")
+		val raster = File(
+			"src/androidMain/kotlin/paige/navic/ui/screens/reader/" +
+				"ReaderPlayLikeCurlFoliateRasterSource.android.kt"
+		).readText()
+		assertContains(
+			raster,
+			"if (layout.carriesCase) ReaderPlayLikeCurlCaseBackdrops.prepare(snapshot.bitmap, target)"
+		)
+	}
+
+	@Test
 	fun portraitTurnsCarryTheLeafsOwnReversePaper() {
 		val source = controllerFile.readText()
 		// Both turn admissions record the reverse papers right after the living plates.

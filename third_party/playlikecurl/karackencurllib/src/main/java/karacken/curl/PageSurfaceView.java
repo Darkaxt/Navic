@@ -624,6 +624,18 @@ public class PageSurfaceView extends GLSurfaceView {
         queueEvent(() -> renderer.putPageReverses(owned));
     }
 
+    /** The book's case drawn behind the leaves of decks that carry it; the bitmap is owned here. */
+    public void setCaseBackdrop(Bitmap backdrop) {
+        requireMainThread();
+        if (disposed) {
+            if (backdrop != null && !backdrop.isRecycled()) {
+                backdrop.recycle();
+            }
+            return;
+        }
+        queueEvent(() -> renderer.setCaseBackdrop(backdrop));
+    }
+
     /** Forgets every stored reverse paper (layout replaced). */
     public void clearPageReverses() {
         requireMainThread();

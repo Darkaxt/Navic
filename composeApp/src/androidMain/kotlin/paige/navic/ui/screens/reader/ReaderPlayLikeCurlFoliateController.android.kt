@@ -2330,6 +2330,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 		}
 		recordLivingPlatesForTurn()
 		recordReversePapersForTurn()
+		recordCaseBackdropForTurn()
 		activeGestureId = gestureId
 		if (!isAvailable || metadata == null) {
 			val detail = ReaderPageGestureTerminalDetail.TouchRejected(event.actionMasked)
@@ -2488,6 +2489,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 		restartBrowseIdleRelocationDispatch()
 		recordLivingPlatesForTurn()
 		recordReversePapersForTurn()
+		recordCaseBackdropForTurn()
 		activeGestureId = gestureId
 		val metadata = relocationMetadata(gestureId)
 		if (!isAvailable || metadata == null) {
@@ -5153,6 +5155,38 @@ internal class ReaderPlayLikeCurlFoliateController(
 	fun setLivingPlateStills(renderer: ((android.graphics.Rect, Int, Int) -> Bitmap?)?) {
 		livingPlateStills = renderer
 		if (renderer == null) forgetLivingPlateRecordings()
+	}
+
+	// The case backdrop the renderer holds (identity of the shared half-resolution capture).
+	private var sentCaseBackdrop: Bitmap? = null
+
+	/**
+	 * Main thread, before the turn is admitted: the curl draws the book's case behind its leaves
+	 * from the current spread's own capture (its page blocks match this spread), sent once per
+	 * spread. Decks without the case never draw it.
+	 */
+	private fun recordCaseBackdropForTurn() {
+		if (destroyed || !enabled || !attached) return
+		if (activeGestureId != null || surfaceView.isSettlementRunning) return
+		val pages = activePages ?: return
+		val ordinal = when (pages.profile.orientation) {
+			ReaderPlayLikeCurlOrientation.Portrait -> currentOrdinal
+			ReaderPlayLikeCurlOrientation.Landscape -> readerPlayLikeCurlVisualSpreadWindow(
+				currentOrdinal = currentOrdinal,
+				pageCount = pages.profile.pageCount,
+				readerDirection = pages.profile.readerDirection
+			).current.physicalLeftOrdinal
+		}
+		val image = pages.deck.value(ordinal)?.takeIf { it.layout.carriesCase } ?: return
+		val shared = ReaderPlayLikeCurlCaseBackdrops.of(image.bitmap) ?: run {
+			Logger.i(ReaderPlayLikeCurlFoliateControllerTag, "curl case backdrop missing ordinal=$ordinal")
+			return
+		}
+		if (shared === sentCaseBackdrop) return
+		val copy = ReaderPlayLikeCurlCaseBackdrops.copyFor(image.bitmap) ?: return
+		surfaceView.setCaseBackdrop(copy)
+		sentCaseBackdrop = shared
+		Logger.i(ReaderPlayLikeCurlFoliateControllerTag, "curl case backdrop recorded ordinal=$ordinal")
 	}
 
 	// Task 8: leaf bitmaps whose reverse paper the renderer holds, by logical page id.
