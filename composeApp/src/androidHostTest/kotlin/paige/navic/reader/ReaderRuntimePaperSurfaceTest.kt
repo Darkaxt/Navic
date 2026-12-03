@@ -2329,7 +2329,12 @@ class ReaderRuntimePaperSurfaceTest {
 		assertFalse(wearAndRim.contains("clearSpine("), "wear toning must reach the spine")
 		assertContains(paint, "export const PlanSpineWearReach = 0.04")
 		assertContains(wearAndRim, "lctx.drawImage(wearTemplate, -reach, 0, width + reach, height)")
-		assertContains(paint, "if (wear) shadeSpine(ctx, width, height, mirrored)")
+		// The hinge shade multiplies over opaque paper only: on the transparent `over` canvas a multiply
+		// fill paints opaque white over the text (v1.6.81-82 blank pages), so there it goes `under`.
+		assertContains(paint, "if (wear && shade) shadeSpine(ctx, width, height, mirrored)")
+		assertContains(paint, "await drawWearAndRim(ctx, page.wear, page.burn, width, height, mirrored, false)")
+		assertContains(paint, "    if (page.wear) shadeSpine(ctx, width, height, mirrored)\n    return canvas")
+		assertContains(paint, "? !page.marks.length && !page.burn && !page.wear")
 		// Liquid and burn cuts are real damage and still reach the spine.
 		assertContains(paint, "for (const cut of cuts) apply(await pageTemplate(cut.url, 'cover', width, height), cut.flipY !== flipCuts)")
 	}

@@ -1,7 +1,7 @@
 // Paints a page's Bindery paper plan (Task 7d) into two canvases, as the approved lab draws it
 // (docs/superpowers/prototypes/reader-paper-styles/index.html), split around the text:
-// - `under` (a multiply layer): the liquids and marks, then the burn's scorch. Multiply commutes, so
-//   multiplying them over the text gives the lab's "under the text" result.
+// - `under` (a multiply layer): the liquids and marks, the burn's scorch and the wear's hinge shade.
+//   Multiply commutes, so multiplying them over the text gives the lab's "under the text" result.
 // - `over` (a normal layer above the text): wear with the burn's scorch, the char rim, all of it kept
 //   to the surviving sheet M (the page minus the wear, liquid and burn cuts); where the sheet is cut
 //   away, the leaves below (their own paper, wear, cuts and burn, darker per step, fanned outwards)
@@ -219,7 +219,10 @@ const cutOut = async (ctx, { wear, burn, cuts }, width, height, mirrored, flipCu
 }
 
 // The sheet's own wear, scorched where the page burned, then the char rim, on ctx.
-const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored) => {
+// `shade`: the hinge shade multiplies over opaque paper only (a leaf below). On the transparent
+// `over` canvas a multiply fill paints its own colour: opaque white over the text. There the shade
+// goes in the `under` (multiply) layer instead.
+const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored, shade = true) => {
   const wearTemplate = wear ? await pageTemplate(wear.url, 'stretch', width, height) : null
   if (wearTemplate) {
     const layer = canvasOf(ctx.canvas.width, ctx.canvas.height)
@@ -251,7 +254,7 @@ const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored) => {
   }
   const rim = burn?.rim ? await pageTemplate(burn.rim, 'stretch', width, height) : null
   if (rim) framed(ctx, width, height, mirrored, burn.flipY, () => ctx.drawImage(rim, 0, 0, width, height))
-  if (wear) shadeSpine(ctx, width, height, mirrored)
+  if (wear && shade) shadeSpine(ctx, width, height, mirrored)
 }
 
 // Leaves below: url|page|k|parts|size -> composited leaf (paper, wear, cuts, burn, shade).
@@ -335,6 +338,7 @@ export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = fal
   if (kind === 'under') {
     await drawLiquidsAndMarks(ctx, page, width, height, mirrored)
     await drawBurnScorch(ctx, page.burn, width, height, mirrored)
+    if (page.wear) shadeSpine(ctx, width, height, mirrored)
     return canvas
   }
   // The surviving sheet: the page minus every cut.
@@ -343,7 +347,7 @@ export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = fal
   shctx.fillStyle = '#000'
   shctx.fillRect(0, 0, width, height)
   await cutOut(shctx, page, width, height, mirrored)
-  await drawWearAndRim(ctx, page.wear, page.burn, width, height, mirrored)
+  await drawWearAndRim(ctx, page.wear, page.burn, width, height, mirrored, false)
   ctx.save()
   ctx.globalCompositeOperation = 'destination-in'
   ctx.drawImage(sheet, 0, 0)
@@ -424,7 +428,7 @@ export const paintReaderPaperPlanArtwork = (artwork, kind, page, { stock, rtl = 
   if (!artwork) return null
   const current = artwork.querySelector?.(`[${ReaderPaperPlanCanvasAttribute}]`)
   const drawsNothing = !page || (kind === 'under'
-    ? !page.marks.length && !page.burn
+    ? !page.marks.length && !page.burn && !page.wear
     : !page.wear && !page.burn && !page.cuts.length)
   if (drawsNothing) {
     current?.remove?.()
