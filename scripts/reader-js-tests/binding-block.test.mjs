@@ -29,6 +29,14 @@ test('a spread block sits outside its page, beside it and under it, with no gap 
   const left = readerBindingBlockSpec(g, 'left', g.unit)
   assert.equal(left.page.left, g.left)
   assert.equal(left.sideBox.x + left.sideBox.w, g.left)
+  // The stack box spans the page and both strips: the leaves lie under the whole page.
+  for (const spec of [right, left]) {
+    assert.equal(spec.stackBox.y, g.top)
+    assert.equal(spec.stackBox.h, g.pageH + g.bottomBlock + spec.pad)
+    assert.ok(spec.stackBox.x <= spec.page.left && spec.stackBox.x + spec.stackBox.w >= spec.page.left + spec.page.width)
+  }
+  assert.equal(right.stackBox.x + right.stackBox.w, right.sideBox.x + right.sideBox.w)
+  assert.equal(left.stackBox.x, left.sideBox.x)
   assert.equal(left.bottomBox.x, g.left)
 })
 
@@ -59,29 +67,7 @@ test('the block leaves are the same for every book: stepping outward and down, c
   assert.ok(left.every(leaf => leaf.page % 2 === 0))
 })
 
-test('the top leaves lie under the page, filling exactly its rectangle (the case hole)', () => {
-  const g = geometry(true)
-  for (const side of ['left', 'right']) {
-    const spec = readerBindingBlockSpec(g, side, g.unit)
-    assert.deepEqual(spec.underBox, { x: spec.page.left, y: g.top, w: spec.page.width, h: g.pageH })
-  }
-})
-
-test('only the leaves that really remain lie under the page: none on the first and last spreads', () => {
-  const at = progress => {
-    const g = geometry(true, progress)
-    return ['left', 'right'].map(side => readerBindingBlockSpec(g, side, g.unit).underLeaves)
-  }
-  // First spread (pages 1-2): nothing read under the left page; the whole book under the right one.
-  assert.deepEqual(at(0), [0, 494])
-  // Last spread: the whole book under the left page; the back board under the right one.
-  assert.deepEqual(at(1), [494, 0])
-  // Mid book: both sides lie on leaves.
-  const [left, right] = at(0.5)
-  assert.ok(left > 3 && right > 3, `${left} ${right}`)
-})
-
-test('the painter keys the leaves under the page with the side and bottom strips', async () => {
+test('the painter keys the block as one stack image', async () => {
   const { readerBindingBlockPainter } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-binding-block.js')
   const saved = globalThis.document
   globalThis.document = { createElement: () => { throw new Error('no canvas here') }, querySelectorAll: () => [] }
@@ -89,7 +75,7 @@ test('the painter keys the leaves under the page with the side and bottom strips
     const g = geometry(true)
     const result = readerBindingBlockPainter({}, 990)(readerBindingBlockSpec(g, 'right', g.unit))
     assert.ok(result.key)
-    assert.deepEqual(Object.keys(result).sort(), ['bottom', 'key', 'side', 'under'])
+    assert.deepEqual(Object.keys(result).sort(), ['key', 'stack'])
   } finally {
     globalThis.document = saved
   }

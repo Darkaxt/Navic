@@ -27,6 +27,58 @@ const ReaderBindingLeaf = '#e3d6ba'
 const ReaderBindingLeafGap = '#a8977a'
 const ReaderBindingStackLight = 0.88
 const ReaderBindingThread = { colour: '#efe6cf', opacity: 0.85 }
+// The board under the pages: bare greyboard (the colour of the board the kits' worn corners expose),
+// a seamless fibre tile of this many CSS px, tinted with the cover like the case.
+export const ReaderBindingBoard = Object.freeze({ colour: [128, 112, 92], tile: 160, grain: 16, fibres: 420 })
+let boardTile = null
+
+/** The greyboard tile as a data URL (fixed seed: every book shares it), or '' without a canvas. */
+export const readerBindingBoardTile = doc => {
+  if (boardTile !== null) return boardTile
+  const size = ReaderBindingBoard.tile
+  const c = doc?.createElement?.('canvas')
+  const ctx = c?.getContext?.('2d')
+  if (!ctx) return ''
+  c.width = size
+  c.height = size
+  let state = 0x9e3779b9
+  const rnd = () => {
+    state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) >>> 0
+    state = (state + 0x6d2b79f5) >>> 0
+    return state / 4294967296
+  }
+  const [r, g, b] = ReaderBindingBoard.colour
+  const image = ctx.createImageData(size, size)
+  for (let i = 0; i < image.data.length; i += 4) {
+    const n = (rnd() + rnd() - 1) * ReaderBindingBoard.grain
+    image.data[i] = r + n
+    image.data[i + 1] = g + n
+    image.data[i + 2] = b + n * 0.8
+    image.data[i + 3] = 255
+  }
+  ctx.putImageData(image, 0, 0)
+  // Pressed fibres, light and dark, drawn at the tile's wrap offsets so the tile stays seamless.
+  ctx.lineCap = 'round'
+  for (let f = 0; f < ReaderBindingBoard.fibres; f++) {
+    const x = rnd() * size
+    const y = rnd() * size
+    const angle = rnd() * Math.PI
+    const length = 2 + rnd() * 9
+    const light = rnd() < 0.5
+    ctx.strokeStyle = light ? `rgba(196,182,160,${(0.15 + rnd() * 0.25).toFixed(2)})` : `rgba(60,50,40,${(0.12 + rnd() * 0.22).toFixed(2)})`
+    ctx.lineWidth = 0.6 + rnd() * 0.8
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        ctx.beginPath()
+        ctx.moveTo(x + ox, y + oy)
+        ctx.lineTo(x + ox + Math.cos(angle) * length, y + oy + Math.sin(angle) * length)
+        ctx.stroke()
+      }
+    }
+  }
+  boardTile = c.toDataURL('image/png')
+  return boardTile
+}
 
 /** The library 3D cover's thickness (BookCover3D.kt bookThicknessFraction), a share of the cover width. */
 export const readerBindingThicknessFraction = pages =>
@@ -236,10 +288,11 @@ export const readerBindingBlockSpec = (g, side, leafPx) => {
     page: { left: pageLeft, top: g.top, width: pageRight - pageLeft, height: g.pageH },
     sideBox: { x: left ? g.left - block - pad : g.right, y: g.top, w: block + pad, h: g.pageH + g.bottomBlock + pad },
     bottomBox: { x: pageLeft, y: g.top + g.pageH, w: pageRight - pageLeft, h: g.bottomBlock + pad },
-    // Under the page: the top leaves, seen only where the page's wear or burn cut it away, and how
-    // many leaves really lie under it (none on the book's first and last spreads: the board shows).
-    underLeaves: Math.max(0, left ? Math.floor((pages - 2) / 2) : Math.ceil((pages - 1) / 2)),
-    underBox: { x: pageLeft, y: g.top, w: pageRight - pageLeft, h: g.pageH },
+    // The painted block: the page's rect and the strips beside and below it (its leaves lie under the page).
+    stackBox: {
+      x: left ? g.left - block - pad : pageLeft, y: g.top,
+      w: pageRight - pageLeft + block + pad, h: g.pageH + g.bottomBlock + pad,
+    },
   }
 }
 // The deepest block drawn, in leaves (edge lines): thinner blocks drop leaves from the bottom.
@@ -351,20 +404,37 @@ export const updateReaderBindingLayer = (layer, { settings, width, height, sprea
     background: readerBindingStackBackground(blockPx, pages, dir, g.unit, leaf),
     filter: `brightness(${ReaderBindingStackLight})`,
   })
+  // Back cover > board > paper (owner): under each page and its block lies the bare board (greyboard,
+  // tinted with the cover like the case), so a worn or burnt page's cuts (the case copy) and the
+  // leaves' torn edges show the board's material, not the paper lining the inside of the case.
+  const boardTile = readerBindingBoardTile(doc)
+  for (const side of g.spread ? ['left', 'right'] : ['right']) {
+    const { stackBox: r } = readerBindingBlockSpec(g, side, leaf)
+    const [cr, cg, cb] = ReaderBindingBoard.colour
+    box(r.x, r.y, r.w, r.h, {
+      backgroundColor: `rgb(${cr}, ${cg}, ${cb})`,
+      ...(boardTile ? { backgroundImage: cssUrl(boardTile), backgroundSize: `${px(ReaderBindingBoard.tile)} ${px(ReaderBindingBoard.tile)}`, backgroundRepeat: 'repeat' } : {}),
+    })
+    if (coverTint) box(r.x, r.y, r.w, r.h, { backgroundColor: coverTint, mixBlendMode: 'color' })
+  }
   // The blocks as stacked worn leaves (navic-reader-binding-block.js): `paintBlock(spec)` returns
-  // { key, side, bottom, under } with image URLs once painted (null URLs until then: the plain lines show;
-  // the leaves under the page, seen only through its cuts in the case copy, wait for theirs).
+  // { key, stack } with the block's image URL once painted (null until then: the plain lines show).
   const painted = paintBlock ? (g.spread ? ['left', 'right'] : ['right']).map(side => {
     const spec = readerBindingBlockSpec(g, side, leaf)
     return { spec, result: paintBlock(spec) }
   }) : null
   if (painted?.every(entry => entry.result?.key)) {
     for (const { spec, result } of painted) {
-      for (const [part, rect] of [['under', spec.underBox], ['side', spec.sideBox], ['bottom', spec.bottomBox]]) {
+      if (result.stack) {
+        const rect = spec.stackBox
+        const el = box(rect.x, rect.y, rect.w, rect.h, { filter: `brightness(${ReaderBindingStackLight})`, background: readerBindingBlockImage(result.stack) })
+        el.setAttribute(ReaderBindingBlockAttribute, `${result.key}:stack`)
+        continue
+      }
+      for (const [part, rect] of [['side', spec.sideBox], ['bottom', spec.bottomBox]]) {
         const el = box(rect.x, rect.y, rect.w, rect.h, { filter: `brightness(${ReaderBindingStackLight})` })
-        el.setAttribute(ReaderBindingBlockAttribute, `${result.key}:${part}`)
-        if (result[part]) el.style.background = readerBindingBlockImage(result[part])
-        else if (part !== 'under') el.style.background = readerBindingStackBackground(part === 'side' ? spec.block : g.bottomBlock, g.bookPages, part === 'side' ? (spec.side === 'left' ? '270deg' : '90deg') : '180deg', g.unit, leaf)
+        if (part === 'side') el.setAttribute(ReaderBindingBlockAttribute, `${result.key}:stack`)
+        el.style.background = readerBindingStackBackground(part === 'side' ? spec.block : g.bottomBlock, g.bookPages, part === 'side' ? (spec.side === 'left' ? '270deg' : '90deg') : '180deg', g.unit, leaf)
       }
     }
   } else {
