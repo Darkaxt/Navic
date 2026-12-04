@@ -752,6 +752,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 	private val onReadinessStateChange: (ReaderPageRendererReadinessState) -> Unit = {},
 	private val onUnsafeLifecycleEvent: (ReaderPageHostLifecycleEvent) -> Unit = {},
 	private val onViewerContentInputSuppressed: () -> Unit = {},
+	private val onContentRejectedPage: (Int) -> Unit = {},
 	private val hasStaticRasterShieldOwnership: () -> Boolean = { true },
 	private val onOwnershipMutated: () -> Unit = {},
 	private val onOwnershipAvailabilityEdge: () -> Unit = {},
@@ -6500,6 +6501,8 @@ internal class ReaderPlayLikeCurlFoliateController(
 				interaction = ReaderPageInteractionState.Failed,
 				reason = "visual-handoff-content-validation-failed"
 			)
+			// The rejected raster is stored: without discarding it every visit shows it again.
+			onContentRejectedPage(request.destinationOrdinal)
 			requestLivePresentationRecovery(reason)
 			return
 		}

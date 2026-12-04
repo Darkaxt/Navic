@@ -1124,6 +1124,52 @@ class ReaderPageTurnBundleHydrationTest {
 	}
 
 	@Test
+	fun rejectedStoredRasterIsDeletedOnItsNextReadAndThePageMisses() = runTest {
+		Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+		val activity = Robolectric.buildActivity(Activity::class.java).setup()
+		val webView = WebView(activity.get())
+		activity.get().setContentView(webView)
+		Shadows.shadowOf(Looper.getMainLooper()).idle()
+		val events = mutableListOf<String>()
+		val source = ReaderPageTurnBundleSource(
+			descriptorPort = FakeDescriptorPort(events),
+			hydrationStorePort = AliasedHydrationStore(events)
+		)
+		val reference = referenceSnapshot()
+		try {
+			source.discardRejectedPage(4)
+			val rejected = CompletableDeferred<ReaderPageSlideSnapshot?>()
+			source.hydrateSnapshot(
+				webView = webView,
+				pageIndex = 4,
+				kind = ReaderPageTurnTransitionKind.PortraitSlide,
+				reference = reference
+			) { rejected.complete(it) }
+
+			// The stored raster (reached through its passive alias) is deleted, not shown.
+			assertNull(rejected.await())
+			assertTrue("remove:4:passive" in events, events.toString())
+
+			// The rejection is spent: a later read of a fresh raster for the page is used.
+			events.clear()
+			val fresh = CompletableDeferred<ReaderPageSlideSnapshot?>()
+			source.hydrateSnapshot(
+				webView = webView,
+				pageIndex = 4,
+				kind = ReaderPageTurnTransitionKind.PortraitSlide,
+				reference = reference
+			) { fresh.complete(it) }
+			assertNotNull(fresh.await(), events.toString()).release()
+			assertFalse(events.any { it.startsWith("remove:") })
+		} finally {
+			source.close()
+			reference.releaseCacheOwnership()
+			activity.destroy()
+			Dispatchers.resetMain()
+		}
+	}
+
+	@Test
 	fun warmPersistentHitCompletesWithoutRepublishingTheHydratedRaster() = runTest {
 		Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
 		val activity = Robolectric.buildActivity(Activity::class.java).setup()
@@ -2191,7 +2237,10 @@ class ReaderPageTurnBundleHydrationTest {
 		override suspend fun remove(
 			key: ReaderPageRasterKey,
 			expectedMetadata: ReaderPageRasterMetadata
-		): Boolean = false
+		): Boolean {
+			events += "remove:${key.visualPageOrdinal}:${key.paginationHash}"
+			return true
+		}
 	}
 
 	private class FakeHydrationStore(

@@ -208,6 +208,9 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
     private final float[] projectionMatrix = new float[16];
     private final float[] modelMatrix = new float[16];
     private final float[] mvpMatrix = new float[16];
+    private final float[] widenedMvpMatrix = new float[16];
+    /** The rectangle the last configureDisplayViewport call mapped the page projection onto. */
+    private PageDisplayRect configuredViewportRect;
     private final FloatBuffer shadowPositionBuffer = directFloatBuffer(12);
     private final FloatBuffer shadowGradientBuffer = directFloatBuffer(4);
     private final ShortBuffer shadowIndexBuffer = directShortBuffer(SHADOW_INDICES.length);
@@ -1660,6 +1663,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                 displayRect.glBottomPx(viewportHeight),
                 displayRect.getWidthPx(),
                 displayRect.getHeightPx());
+        configuredViewportRect = displayRect;
         updateMvp(
                 displayRect.getWidthPx(),
                 displayRect.getHeightPx(),
@@ -1824,14 +1828,42 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         mesh.uploadPositions();
 
         PageMaterial material = resource.getMaterial();
+        // A turning leaf lifts toward the viewer and its perspective reaches past its resting
+        // rectangle (most near vertical): it is drawn over the whole clipping area (the case),
+        // not cut at its own edges. Resting leaves stay inside their rectangle.
+        PageDisplayRect restingViewport = configuredViewportRect;
+        boolean widened = active && material != null && restingViewport != null;
         PageDisplayRect drawableRect = material == null
                 ? null
-                : inset(material.getDisplayRect(), material.getFixedBorderWidthPx());
+                : widened
+                        ? material.getClippingRect()
+                        : inset(material.getDisplayRect(), material.getFixedBorderWidthPx());
         PageDisplayRect clip = material == null || drawableRect == null
                 ? null
                 : intersect(drawableRect, material.getClippingRect());
         if (clip == null) {
             return false;
+        }
+        float[] matrix = mvpMatrix;
+        if (widened) {
+            PageDisplayRect area = material.getClippingRect();
+            remapViewportMvp(
+                    widenedMvpMatrix,
+                    mvpMatrix,
+                    restingViewport.getLeftPx(),
+                    restingViewport.glBottomPx(viewportHeight),
+                    restingViewport.getWidthPx(),
+                    restingViewport.getHeightPx(),
+                    area.getLeftPx(),
+                    area.glBottomPx(viewportHeight),
+                    area.getWidthPx(),
+                    area.getHeightPx());
+            GLES20.glViewport(
+                    area.getLeftPx(),
+                    area.glBottomPx(viewportHeight),
+                    area.getWidthPx(),
+                    area.getHeightPx());
+            matrix = widenedMvpMatrix;
         }
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
         GLES20.glFrontFace(mesh.horizontallyMirrored ? GLES20.GL_CW : GLES20.GL_CCW);
@@ -1841,7 +1873,7 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
                     clip.glBottomPx(viewportHeight),
                     clip.getWidthPx(),
                     clip.getHeightPx());
-            GLES20.glUniformMatrix4fv(matrixUniform, 1, false, mvpMatrix, 0);
+            GLES20.glUniformMatrix4fv(matrixUniform, 1, false, matrix, 0);
             // Hinged leaves shade with the same flex profile as their geometry; other pages don't.
             GLES20.glUniform1f(hingeAngleUniform, mesh.hinged ? mesh.hingeAngle : 0f);
             GLES20.glUniform1f(hingeFlexUniform,
@@ -1870,6 +1902,43 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
         } finally {
             GLES20.glFrontFace(GLES20.GL_CCW);
             GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+            if (widened) {
+                GLES20.glViewport(
+                        restingViewport.getLeftPx(),
+                        restingViewport.glBottomPx(viewportHeight),
+                        restingViewport.getWidthPx(),
+                        restingViewport.getHeightPx());
+            }
+        }
+    }
+
+    /**
+     * Writes into {@code out} the projection {@code mvp} re-expressed for a larger viewport, so a
+     * vertex lands on the same window pixel as it did in the original viewport. Viewports are
+     * given as left, GL bottom, width and height in pixels; matrices are column-major.
+     */
+    static void remapViewportMvp(
+            float[] out,
+            float[] mvp,
+            int fromLeft,
+            int fromBottom,
+            int fromWidth,
+            int fromHeight,
+            int toLeft,
+            int toBottom,
+            int toWidth,
+            int toHeight) {
+        float scaleX = fromWidth / (float) toWidth;
+        float scaleY = fromHeight / (float) toHeight;
+        float offsetX = (2f * (fromLeft - toLeft) + fromWidth - toWidth) / toWidth;
+        float offsetY = (2f * (fromBottom - toBottom) + fromHeight - toHeight) / toHeight;
+        for (int column = 0; column < 4; column++) {
+            int base = column * 4;
+            float w = mvp[base + 3];
+            out[base] = scaleX * mvp[base] + offsetX * w;
+            out[base + 1] = scaleY * mvp[base + 1] + offsetY * w;
+            out[base + 2] = mvp[base + 2];
+            out[base + 3] = w;
         }
     }
 

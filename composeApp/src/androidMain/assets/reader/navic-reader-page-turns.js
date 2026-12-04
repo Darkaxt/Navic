@@ -613,6 +613,8 @@ function pageTurnPassiveRasterManifestInputs(
     pageNumber: this.readerPageNumberRasterPresentation(ordinal, descriptor.pageCount),
     // The paper plan (7d) places effects by book-wide page.
     bookPageCount: descriptor.pageCount,
+    // The case takes the cover's colour, as on the live page (else the passive case stays beige).
+    coverTint: this.shellCoverDominantColor || null,
     viewportWidth,
     viewportHeight,
   })

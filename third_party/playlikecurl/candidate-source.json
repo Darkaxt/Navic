@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/Darkaxt/PlayLikeCurl",
-  "commit": "90918c29a283e4eb9a3513ae28f6536652be62ba",
+  "commit": "dd5d05fe1940ad0d844d5cace538bd35f36e1bb1",
   "apiVersion": 3,
-  "sourceManifestSha256": "807a68c1fd6012e3ff41a2a83843e9e6509aa93e6169b317d6bae418a495b36d",
+  "sourceManifestSha256": "ae310809adf5cec42cd7751464c13ede63f1f3a287a35571ad475c5dd5bd9126",
   "licenseBlob": "8aa26455d23acf904be3ed9dfb3a3efe3e49245a",
   "sourceFiles": [
     {
@@ -283,7 +283,7 @@
     },
     {
       "mode": "100644",
-      "blob": "d49ae5db684e234bb1d7095a83b5e5c3a840b432",
+      "blob": "29e101573277a9539eb08bac3e7a72d2ca1a866f",
       "path": "karackencurllib/src/main/java/karacken/curl/PageRenderer.java"
     },
     {
@@ -450,6 +450,11 @@
       "mode": "100644",
       "blob": "e442f61e0ba1eeb662df84f29c19584e87499738",
       "path": "karackencurllib/src/test/java/karacken/curl/PageMaterialBorderTest.java"
+    },
+    {
+      "mode": "100644",
+      "blob": "13b26d814ec9d976f7126f8b296ef39194eb04de",
+      "path": "karackencurllib/src/test/java/karacken/curl/ActiveLeafViewportTest.java"
     }
   ]
 }

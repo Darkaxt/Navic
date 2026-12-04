@@ -1455,6 +1455,8 @@ internal class ReaderPageTurnBundleSource(
 	private var leftRetentionChapter: ReaderPageRasterRetentionChapter? = null
 	private var rasterCache: ReaderPageRasterCache<Bitmap>? = null
 	private var persistentStore: ReaderPageRasterCacheStore<Bitmap>? = null
+	/** Pages whose stored raster failed the live content check: the next read deletes it. */
+	private val rejectedPersistentPages = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
 	private var rasterScheduler: ReaderPageRasterScheduler<Bitmap>? = null
 	private var activeWebView = WeakReference<WebView>(null)
 	@Volatile
@@ -2691,11 +2693,13 @@ internal class ReaderPageTurnBundleSource(
 			// #62: a live page whose passive render is already durable is stored only under the
 			// passive key; the live digest is recorded as that entry's issued alias.
 			var expectedIdentity = hydration.key.identity
+			var readKey = hydration.key
 			if (raster == null) {
 				persistentRasterAliasKey(webView, hydration.key.digest)
 					?.takeIf { aliasKey -> aliasKey != hydration.key }
 					?.let { aliasKey ->
 						expectedIdentity = aliasKey.identity
+						readKey = aliasKey
 						raster = readPersistentRaster(webView, aliasKey)
 					}
 			}
@@ -2704,6 +2708,17 @@ internal class ReaderPageTurnBundleSource(
 				logHydrationMiss(
 					hydration.key.visualPageOrdinal,
 					"persistent-store-miss key=${hydration.key.digest.take(12)}"
+				)
+				return
+			}
+			// A stored raster the live page rejected would be shown again on every visit; it is
+			// deleted (with its alias) so the page is rendered afresh.
+			if (rejectedPersistentPages.remove(hydration.key.visualPageOrdinal)) {
+				val removed = runCatching { removePersistentRaster(readKey, value.metadata) }
+					.getOrDefault(false)
+				logHydrationMiss(
+					hydration.key.visualPageOrdinal,
+					"live-content-rejected removed=$removed key=${readKey.digest.take(12)}"
 				)
 				return
 			}
@@ -4465,6 +4480,16 @@ internal class ReaderPageTurnBundleSource(
 			}
 		}
 		if (Looper.myLooper() == Looper.getMainLooper()) awaitCompositedPreview() else mainHandler.post(awaitCompositedPreview)
+	}
+
+	/**
+	 * The live page rejected this page's raster (content check failed): the in-memory copy goes
+	 * now and the stored raster is deleted when it is next read, so the page is rendered afresh
+	 * instead of the same bad raster coming back on every visit.
+	 */
+	fun discardRejectedPage(pageIndex: Int) {
+		rejectedPersistentPages += pageIndex
+		invalidatePage(pageIndex, "live-content-rejected")
 	}
 
 	fun invalidatePage(pageIndex: Int, reason: String) {

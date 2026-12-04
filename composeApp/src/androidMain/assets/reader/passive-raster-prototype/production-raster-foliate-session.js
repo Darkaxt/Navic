@@ -186,12 +186,18 @@ const renderPassiveDecorations = (view, target) => {
     spreadMode,
     foliateGap: pageBox.foliateGap,
     shellCoverVisible: false,
-    coverTint: null,
+    coverTint: typeof target.coverTint === 'string' && /^#[0-9a-f]{6}$/i.test(target.coverTint)
+      ? target.coverTint
+      : null,
     layoutProfile,
     viewport: { width: target.viewportWidth, height: target.viewportHeight },
     devicePixelRatio: Number(target.deviceScaleFactor) || window.devicePixelRatio || 1,
     bookProgress: Number(target.bookPageCount) > 1 && Number.isFinite(Number(target.visualPageOrdinal))
       ? Number(target.visualPageOrdinal) / (Number(target.bookPageCount) - 1)
+      : null,
+    // Physical pages, as the live reader counts them for the page blocks: a spread holds two.
+    bookPages: Number(target.bookPageCount) > 1
+      ? Number(target.bookPageCount) * (spreadMode === 'spread' ? 2 : 1)
       : null,
   })
   const slotsFor = resolveVariant => currentSlots(readerAdjacentPaperTextureSlots({

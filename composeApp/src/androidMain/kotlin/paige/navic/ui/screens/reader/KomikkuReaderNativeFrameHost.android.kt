@@ -1472,6 +1472,9 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		},
 		onReadinessStateChange = ::onRendererReadinessChanged,
 		onViewerContentInputSuppressed = ::suppressViewerContentPointerStream,
+		onContentRejectedPage = { pageIndex ->
+			pageRasterPreparationController.discardRejectedRasterPage(pageIndex)
+		},
 		onUnsafeLifecycleEvent = { event ->
 			require(
 				event == ReaderPageHostLifecycleEvent.UnsafeContextLost ||

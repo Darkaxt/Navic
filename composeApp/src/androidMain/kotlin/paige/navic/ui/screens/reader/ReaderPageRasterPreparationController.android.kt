@@ -1070,6 +1070,13 @@ internal class ReaderPageRasterPreparationController(
 		}
 	}
 
+	/** The live page rejected [pageIndex]'s stored raster: drop it so it is rendered again. */
+	fun discardRejectedRasterPage(pageIndex: Int) {
+		if (destroyed) return
+		bundleSource.discardRejectedPage(pageIndex)
+		durableRasterPageIndices -= pageIndex
+	}
+
 	fun synchronizeVisualPageIndex(pageIndex: Int?, reason: String?) {
 		if (destroyed) return
 		if (pageIndex == null) {
