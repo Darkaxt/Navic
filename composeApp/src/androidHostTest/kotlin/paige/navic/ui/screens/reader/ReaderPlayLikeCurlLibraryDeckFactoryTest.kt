@@ -777,6 +777,71 @@ class ReaderPlayLikeCurlLibraryDeckFactoryTest {
 		)
 	}
 
+	/** A cased book's block grows a device pixel every few spreads (tablet, v1.6.90). */
+	private fun steppedLeaf(generationId: Long, ordinal: Int, rightStep: Int, reference: Map<Boolean, PageDisplayRect>? = null): PageImage<String> {
+		// Left-to-right: even leaf ordinals are left pages, odd ones right pages.
+		val isRight = ordinal % 2 == 1
+		val spread = ordinal / 2
+		val own = if (isRight) {
+			PageDisplayRect(1480, 24, 2900 + if (spread >= 4) rightStep else 0, 1824)
+		} else {
+			PageDisplayRect(40, 24, 1480, 1824)
+		}
+		return PageImage(
+			generationId,
+			"page-$ordinal",
+			ordinal,
+			2960,
+			1848,
+			readerPlayLikeCurlAlignedDisplayRect(own, reference?.get(isRight)),
+			"content-$ordinal"
+		)
+	}
+
+	private fun steppedDeck(rightStep: Int, align: Boolean): LandscapePageDeck<String> {
+		// Current spread 3 (ordinals 6, 7): its own rectangles are the slot placement.
+		val reference = if (align) {
+			mapOf(
+				false to steppedLeaf(9L, 6, rightStep).displayRect,
+				true to steppedLeaf(9L, 7, rightStep).displayRect
+			)
+		} else {
+			null
+		}
+		return assertIs(
+			readerPlayLikeCurlLibraryDeck(
+				orientation = ReaderPlayLikeCurlOrientation.Landscape,
+				generationId = 9L,
+				currentOrdinal = 3,
+				pageCount = 10,
+				readerDirection = ReaderPlayLikeCurlReaderDirection.Ltr,
+				filler = ::fillerPage,
+				page = { generationId, ordinal -> steppedLeaf(generationId, ordinal, rightStep, reference) }
+			)
+		)
+	}
+
+	@Test
+	fun neighbouringSpreadsAPixelApartShareTheCurrentPlacement() {
+		// Unaligned, the next spread's right leaf is a pixel wider and the deck refuses it.
+		kotlin.test.assertFailsWith<IllegalArgumentException> { steppedDeck(rightStep = 1, align = false) }
+		val deck = steppedDeck(rightStep = 1, align = true)
+		val right = PageDisplayRect(1480, 24, 2900, 1824)
+		assertEquals(right, deck.currentRight.displayRect)
+		assertEquals(right, deck.nextRight.displayRect)
+		assertEquals(right, deck.previousRight.displayRect)
+	}
+
+	@Test
+	fun aDifferentLayoutIsNotHiddenByAlignment() {
+		val reference = PageDisplayRect(1480, 24, 2900, 1824)
+		assertSame(reference, readerPlayLikeCurlAlignedDisplayRect(PageDisplayRect(1479, 26, 2903, 1821), reference))
+		val far = PageDisplayRect(1480, 24, 2940, 1824)
+		assertSame(far, readerPlayLikeCurlAlignedDisplayRect(far, reference))
+		assertSame(far, readerPlayLikeCurlAlignedDisplayRect(far, null))
+		kotlin.test.assertFailsWith<IllegalArgumentException> { steppedDeck(rightStep = 40, align = true) }
+	}
+
 	private fun deck(
 		orientation: ReaderPlayLikeCurlOrientation,
 		generationId: Long,

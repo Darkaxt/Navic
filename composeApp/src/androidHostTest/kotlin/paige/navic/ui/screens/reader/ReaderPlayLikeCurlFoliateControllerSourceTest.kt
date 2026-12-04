@@ -4685,4 +4685,20 @@ class ReaderPlayLikeCurlFoliateControllerSourceTest {
 		assertContains(dispatch, "event.actionMasked == MotionEvent.ACTION_UP ||")
 		assertContains(dispatch, "event.actionMasked == MotionEvent.ACTION_CANCEL")
 	}
+
+	@Test
+	fun aDeckThatCannotBeBuiltStopsRetryingInsteadOfSpinning() {
+		val source = controllerFile.readText()
+		val failure = requiredFoliateSourceSlice(
+			source,
+			"\"leaves=\${pages.deckLeafRectSummary(ordinal)}\",",
+			"deckDiagnosticTracker?.begin("
+		)
+		assertContains(failure, "val failureKey = pages.profile to ordinal")
+		assertContains(failure, "if (deckBuildFailures <= ReaderPlayLikeCurlMaxDeckBuildRetries) {")
+		assertContains(failure, "event = \"deck-build-abandoned\"")
+		assertContains(failure, "deckBuildFailures = 0")
+		// Every library deck aligns near-equal leaves to the current spread's placement.
+		assertContains(source, "pages.page(pageGenerationId, pageOrdinal, referenceRects)")
+	}
 }

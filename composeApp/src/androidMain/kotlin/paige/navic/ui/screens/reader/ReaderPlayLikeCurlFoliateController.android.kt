@@ -950,6 +950,8 @@ internal class ReaderPlayLikeCurlFoliateController(
 	private var foliateSessionRelocationPending = false
 	private var hostResumed = false
 	private var preparationPhase = ReaderPagePreparationPhase.Idle
+	private var deckBuildFailureKey: Pair<ReaderPlayLikeCurlRasterProfile, Int>? = null
+	private var deckBuildFailures = 0
 	private var preparationGeneration = 0L
 	private var failedPreparationGeneration: Long? = null
 	private var activeDeckPreparationGeneration: Long? = null
@@ -5441,29 +5443,61 @@ internal class ReaderPlayLikeCurlFoliateController(
 		pages: PreparedPages,
 		ordinal: Int,
 		generationId: Long
-	): PageDeck<Bitmap> = readerPlayLikeCurlLibraryDeck(
-		orientation = pages.profile.orientation,
-		generationId = generationId,
-		currentOrdinal = ordinal,
-		pageCount = pages.profile.pageCount,
-		readerDirection = pages.profile.readerDirection,
-		requireCompleteMaterial = true,
-		closedBook = { pageGenerationId, leaf, fallbackOrdinal ->
-			pages.closedBookPage(pageGenerationId, leaf, fallbackOrdinal)
-		},
-		filler = { pageGenerationId, slotRole, sourcePageIndex, leaf, fallbackOrdinal ->
-			pages.filler(
-				generationId = pageGenerationId,
-				role = slotRole,
-				sourcePageIndex = sourcePageIndex,
-				leaf = leaf,
-				fallbackOrdinal = fallbackOrdinal
-			)
-		},
-		page = { pageGenerationId, pageOrdinal ->
-			pages.page(pageGenerationId, pageOrdinal)
+	): PageDeck<Bitmap> {
+		val referenceRects = pages.currentLeafRects(ordinal)
+		return readerPlayLikeCurlLibraryDeck(
+			orientation = pages.profile.orientation,
+			generationId = generationId,
+			currentOrdinal = ordinal,
+			pageCount = pages.profile.pageCount,
+			readerDirection = pages.profile.readerDirection,
+			requireCompleteMaterial = true,
+			closedBook = { pageGenerationId, leaf, fallbackOrdinal ->
+				pages.closedBookPage(pageGenerationId, leaf, fallbackOrdinal)
+			},
+			filler = { pageGenerationId, slotRole, sourcePageIndex, leaf, fallbackOrdinal ->
+				pages.filler(
+					generationId = pageGenerationId,
+					role = slotRole,
+					sourcePageIndex = sourcePageIndex,
+					leaf = leaf,
+					fallbackOrdinal = fallbackOrdinal
+				)
+			},
+			page = { pageGenerationId, pageOrdinal ->
+				pages.page(pageGenerationId, pageOrdinal, referenceRects)
+			}
+		)
+	}
+
+	/** Each prepared leaf's own rectangle around [ordinal], for a deck that failed to build. */
+	private fun PreparedPages.deckLeafRectSummary(ordinal: Int): String =
+		(readerPlayLikeCurlAnchorLeafOrdinal(profile.orientation, (ordinal - 1).coerceAtLeast(0))..
+			readerPlayLikeCurlAnchorLeafOrdinal(profile.orientation, ordinal + 1) +
+			if (profile.orientation == ReaderPlayLikeCurlOrientation.Landscape) 1 else 0)
+			.joinToString(" ") { leafOrdinal ->
+				val image = deck.value(leafOrdinal)
+				val rect = image?.let { runCatching { it.layout.displayRectInHost(it.leaf) }.getOrNull() }
+				"$leafOrdinal=${rect?.let { "${it.leftPx},${it.topPx},${it.rightPx},${it.bottomPx}" } ?: "-"}"
+			}
+
+	/** The current page's (or spread's) leaf rectangles: the deck's shared placement per slot. */
+	private fun PreparedPages.currentLeafRects(
+		ordinal: Int
+	): Map<ReaderPlayLikeCurlFoliateLeaf, karacken.curl.PageDisplayRect> {
+		val ordinals = when (profile.orientation) {
+			ReaderPlayLikeCurlOrientation.Portrait -> listOf(ordinal)
+			ReaderPlayLikeCurlOrientation.Landscape -> readerPlayLikeCurlVisualSpreadWindow(
+				currentOrdinal = ordinal,
+				pageCount = profile.pageCount,
+				readerDirection = profile.readerDirection
+			).current.let { listOf(it.physicalLeftOrdinal, it.physicalRightOrdinal).distinct() }
 		}
-	)
+		return ordinals.mapNotNull { leafOrdinal ->
+			val image = deck.value(leafOrdinal) ?: return@mapNotNull null
+			runCatching { image.leaf to image.layout.displayRectInHost(image.leaf) }.getOrNull()
+		}.toMap()
+	}
 
 	private fun setSurfaceReadingDirection(profile: ReaderPlayLikeCurlRasterProfile) {
 		surfaceView.setReadingDirection(
@@ -5502,12 +5536,27 @@ internal class ReaderPlayLikeCurlFoliateController(
 			}
 			Logger.e(
 				ReaderPlayLikeCurlFoliateControllerTag,
-				"Failed to build PlayLikeCurl deck ordinal=$ordinal phase=$preparationPhase",
+				"Failed to build PlayLikeCurl deck ordinal=$ordinal phase=$preparationPhase " +
+					"leaves=${pages.deckLeafRectSummary(ordinal)}",
 				error
 			)
-			requestPrewarmIfIdle("deck-build-failed")
+			// The same prepared pages rebuild the same deck: retry a bounded number of times
+			// instead of spinning on refresh (a deck can only change once its pages do).
+			val failureKey = pages.profile to ordinal
+			deckBuildFailures = if (deckBuildFailureKey == failureKey) deckBuildFailures + 1 else 1
+			deckBuildFailureKey = failureKey
+			if (deckBuildFailures <= ReaderPlayLikeCurlMaxDeckBuildRetries) {
+				requestPrewarmIfIdle("deck-build-failed")
+			} else if (deckBuildFailures == ReaderPlayLikeCurlMaxDeckBuildRetries + 1) {
+				logActivationState(
+					event = "deck-build-abandoned",
+					detail = "ordinal=$ordinal failures=$deckBuildFailures"
+				)
+			}
 			return
 		}
+		deckBuildFailureKey = null
+		deckBuildFailures = 0
 		deckDiagnosticTracker?.begin(
 			generation = generationId,
 			repairAttempt = null,
@@ -5703,12 +5752,16 @@ internal class ReaderPlayLikeCurlFoliateController(
 
 	private fun PreparedPages.page(
 		generationId: Long,
-		ordinal: Int
+		ordinal: Int,
+		referenceRects: Map<ReaderPlayLikeCurlFoliateLeaf, karacken.curl.PageDisplayRect> = emptyMap()
 	): PageImage<Bitmap> {
 		val image = checkNotNull(deck.value(ordinal)) {
 			"Missing prepared Foliate page $ordinal for ${profile.orientation}"
 		}
-		val displayRect = image.layout.displayRectInHost(image.leaf)
+		val displayRect = readerPlayLikeCurlAlignedDisplayRect(
+			image.layout.displayRectInHost(image.leaf),
+			referenceRects[image.leaf]
+		)
 		val material = PageMaterial(
 			generationId,
 			image.material.frontPaperColorArgb,

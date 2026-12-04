@@ -304,3 +304,27 @@ internal fun <T : Any> readerPlayLikeCurlLibraryDeck(
 		)
 	)
 }
+
+/**
+ * A cased book's page block grows a device pixel every few spreads, so neighbouring rasters can
+ * place their paper a pixel or two apart. One deck draws every leaf of a slot in one rectangle, so
+ * near-equal leaves take the current spread's rectangle; anything further apart is a different
+ * layout and stays as it is (the deck then refuses it).
+ */
+internal const val ReaderPlayLikeCurlDeckRectTolerancePx = 3
+
+internal fun readerPlayLikeCurlAlignedDisplayRect(
+	own: karacken.curl.PageDisplayRect,
+	reference: karacken.curl.PageDisplayRect?,
+	tolerancePx: Int = ReaderPlayLikeCurlDeckRectTolerancePx
+): karacken.curl.PageDisplayRect {
+	if (reference == null || reference == own) return own
+	val near = kotlin.math.abs(own.leftPx - reference.leftPx) <= tolerancePx &&
+		kotlin.math.abs(own.topPx - reference.topPx) <= tolerancePx &&
+		kotlin.math.abs(own.rightPx - reference.rightPx) <= tolerancePx &&
+		kotlin.math.abs(own.bottomPx - reference.bottomPx) <= tolerancePx
+	return if (near) reference else own
+}
+
+/** Rebuilds of a deck that failed from the same prepared pages before the controller stops asking. */
+internal const val ReaderPlayLikeCurlMaxDeckBuildRetries = 3
