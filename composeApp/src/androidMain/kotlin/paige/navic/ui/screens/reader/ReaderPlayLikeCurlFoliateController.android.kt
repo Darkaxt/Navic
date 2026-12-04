@@ -5774,7 +5774,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 			displayRect,
 			image.layout.clippingRectInHost(),
 			image.layout.pageBackingRectInHost(image.leaf),
-			1
+			image.layout.fixedBorderWidthPx
 		)
 		return PageImage(
 			generationId,
@@ -5812,7 +5812,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 			displayRect,
 			borrowed.layout.clippingRectInHost(),
 			borrowed.layout.pageBackingRectInHost(foliateLeaf),
-			1
+			borrowed.layout.fixedBorderWidthPx
 		)
 		return PageImage.filler(
 			generationId,
@@ -5867,7 +5867,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 			displayRect,
 			borrowed.layout.clippingRectInHost(),
 			borrowed.layout.pageBackingRectInHost(foliateLeaf),
-			1
+			borrowed.layout.fixedBorderWidthPx
 		)
 		return PageImage(
 			generationId,

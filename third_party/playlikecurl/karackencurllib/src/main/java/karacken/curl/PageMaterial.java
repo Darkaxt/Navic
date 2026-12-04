@@ -43,8 +43,9 @@ public final class PageMaterial {
         if (uncoveredBackgroundColorArgb != TRANSPARENT_UNCOVERED_BACKGROUND) {
             requireOpaque(uncoveredBackgroundColorArgb, "Uncovered background");
         }
-        if (fixedBorderWidthPx <= 0) {
-            throw new IllegalArgumentException("Fixed border width must be positive");
+        // Zero: the page image already runs to its edges (a cased book's leaf), so no border.
+        if (fixedBorderWidthPx < 0) {
+            throw new IllegalArgumentException("Fixed border width must not be negative");
         }
         this.generationId = generationId;
         this.frontPaperColorArgb = frontPaperColorArgb;

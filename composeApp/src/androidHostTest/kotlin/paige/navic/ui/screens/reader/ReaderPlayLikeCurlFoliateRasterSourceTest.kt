@@ -653,5 +653,8 @@ class ReaderPlayLikeCurlFoliateRasterSourceTest {
 			assertNull(layout.pageBackingRect(leaf, 0, 0, 1_000, 500))
 		}
 		assertEquals(karacken.curl.PageDisplayRect(40, 25, 500, 475), layout.displayRect(ReaderPlayLikeCurlFoliateLeaf.Left))
+		// No paper border: two 1 px borders met at the spine as a bare line after every curl.
+		assertEquals(0, layout.fixedBorderWidthPx)
+		assertEquals(1, layout.copy(carriesCase = false).fixedBorderWidthPx)
 	}
 }

@@ -99,6 +99,13 @@ internal data class ReaderPlayLikeCurlRasterLayout(
 	fun displayRect(leaf: ReaderPlayLikeCurlFoliateLeaf): PageDisplayRect? =
 		physicalRect(leaf)?.asDisplayRect()
 
+	/**
+	 * The renderer's paper border around each leaf. A cased leaf's image already runs to its edges:
+	 * a border there drew a bare paper line down the spine after every curl.
+	 */
+	val fixedBorderWidthPx: Int
+		get() = if (carriesCase) 0 else 1
+
 	fun displayRect(
 		leaf: ReaderPlayLikeCurlFoliateLeaf,
 		rendererLeftInWindow: Int,

@@ -1557,6 +1557,9 @@ public final class PageRenderer implements GLSurfaceView.Renderer {
             PageDisplayRect clippingRect,
             int widthPx,
             int colorArgb) {
+        if (widthPx <= 0) {
+            return;
+        }
         int horizontalWidth = Math.min(widthPx, rect.getWidthPx());
         int verticalWidth = Math.min(widthPx, rect.getHeightPx());
         clearMaterialRect(
