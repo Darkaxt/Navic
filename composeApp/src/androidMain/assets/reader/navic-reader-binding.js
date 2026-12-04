@@ -236,6 +236,8 @@ export const readerBindingBlockSpec = (g, side, leafPx) => {
     page: { left: pageLeft, top: g.top, width: pageRight - pageLeft, height: g.pageH },
     sideBox: { x: left ? g.left - block - pad : g.right, y: g.top, w: block + pad, h: g.pageH + g.bottomBlock + pad },
     bottomBox: { x: pageLeft, y: g.top + g.pageH, w: pageRight - pageLeft, h: g.bottomBlock + pad },
+    // Under the page: the top leaves, seen only where the page's wear or burn cut it away.
+    underBox: { x: pageLeft, y: g.top, w: pageRight - pageLeft, h: g.pageH },
   }
 }
 // The deepest block drawn, in leaves (edge lines): thinner blocks drop leaves from the bottom.
@@ -348,18 +350,19 @@ export const updateReaderBindingLayer = (layer, { settings, width, height, sprea
     filter: `brightness(${ReaderBindingStackLight})`,
   })
   // The blocks as stacked worn leaves (navic-reader-binding-block.js): `paintBlock(spec)` returns
-  // { key, side, bottom } with image URLs once painted (null URLs until then: the plain lines show).
+  // { key, side, bottom, under } with image URLs once painted (null URLs until then: the plain lines show;
+  // the leaves under the page, seen only through its cuts in the case copy, wait for theirs).
   const painted = paintBlock ? (g.spread ? ['left', 'right'] : ['right']).map(side => {
     const spec = readerBindingBlockSpec(g, side, leaf)
     return { spec, result: paintBlock(spec) }
   }) : null
   if (painted?.every(entry => entry.result?.key)) {
     for (const { spec, result } of painted) {
-      for (const [part, rect] of [['side', spec.sideBox], ['bottom', spec.bottomBox]]) {
+      for (const [part, rect] of [['under', spec.underBox], ['side', spec.sideBox], ['bottom', spec.bottomBox]]) {
         const el = box(rect.x, rect.y, rect.w, rect.h, { filter: `brightness(${ReaderBindingStackLight})` })
         el.setAttribute(ReaderBindingBlockAttribute, `${result.key}:${part}`)
         if (result[part]) el.style.background = readerBindingBlockImage(result[part])
-        else el.style.background = readerBindingStackBackground(part === 'side' ? spec.block : g.bottomBlock, g.bookPages, part === 'side' ? (spec.side === 'left' ? '270deg' : '90deg') : '180deg', g.unit, leaf)
+        else if (part !== 'under') el.style.background = readerBindingStackBackground(part === 'side' ? spec.block : g.bottomBlock, g.bookPages, part === 'side' ? (spec.side === 'left' ? '270deg' : '90deg') : '180deg', g.unit, leaf)
       }
     }
   } else {

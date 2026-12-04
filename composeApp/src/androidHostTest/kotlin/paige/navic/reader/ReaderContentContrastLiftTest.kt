@@ -53,7 +53,8 @@ class ReaderContentContrastLiftTest {
 		// Revision 30: a mid-chapter plate spacer is 1px, so spread plates no longer flip sides.
 		// Revision 31: the cased gutter snaps to device pixels, so the spine has no half-shaded column.
 		// Revision 32: passive pages carry the cover tint and the book page count (case and blocks).
-		assertTrue(revision == "32", "Pages baked with an old tint clamp, a deckled spine or printed-page blocks must be retired")
+		// Revision 33: the page blocks are the book's paper and lie under the page (no board in worn corners).
+		assertTrue(revision == "33", "Pages baked with an old tint clamp, a deckled spine, printed-page or flat-tint blocks must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")

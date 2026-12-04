@@ -58,3 +58,25 @@ test('the block leaves are the same for every book: stepping outward and down, c
   const left = readerBlockLeaves(readerBindingBlockSpec(g, 'left', g.unit))
   assert.ok(left.every(leaf => leaf.page % 2 === 0))
 })
+
+test('the top leaves lie under the page, filling exactly its rectangle (the case hole)', () => {
+  const g = geometry(true)
+  for (const side of ['left', 'right']) {
+    const spec = readerBindingBlockSpec(g, side, g.unit)
+    assert.deepEqual(spec.underBox, { x: spec.page.left, y: g.top, w: spec.page.width, h: g.pageH })
+  }
+})
+
+test('the painter keys the leaves under the page with the side and bottom strips', async () => {
+  const { readerBindingBlockPainter } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-binding-block.js')
+  const saved = globalThis.document
+  globalThis.document = { createElement: () => { throw new Error('no canvas here') }, querySelectorAll: () => [] }
+  try {
+    const g = geometry(true)
+    const result = readerBindingBlockPainter({}, 990)(readerBindingBlockSpec(g, 'right', g.unit))
+    assert.ok(result.key)
+    assert.deepEqual(Object.keys(result).sort(), ['bottom', 'key', 'side', 'under'])
+  } finally {
+    globalThis.document = saved
+  }
+})
