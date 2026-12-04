@@ -1466,7 +1466,7 @@ export const updateReaderSurfaceSpreadGutterOverlayLayer = (layer, spreadGutterO
   // A cased book draws the binding lab's gutter (pages curving into the spine) in place of the artwork.
   const lab = decorationGeometry?.backCoverVisible === true && readerBindingGutterBackground({
     settings, width, height, spread: decorationGeometry?.boundedSpread === true, progress: decorationGeometry?.bookProgress ?? 0,
-    bookPages: decorationGeometry?.bookPages ?? null,
+    bookPages: decorationGeometry?.bookPages ?? null, devicePixelRatio: window.devicePixelRatio,
   })
   layer.dataset.navicBindingGutter = lab ? lab.shade.toFixed(3) : ''
   const widthPx = `${width}px`

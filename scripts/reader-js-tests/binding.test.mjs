@@ -221,10 +221,32 @@ test('the gutter sits on both sides of the spine, 7% of the spread wide, only fo
   assert.equal(readerBindingGutterBackground({ settings: {}, width: 1280, height: 800, spread: true, progress: 0 }), null)
   const gutter = readerBindingGutterBackground({ settings, width: 1280, height: 800, spread: true, progress: 0 })
   const g = readerBindingGeometry({ width: 1280, height: 800, spread: true, progress: 0, pages: 149, kit: readerBindingKit(settings) })
-  const gw = Number(((g.right - g.left) * 0.07).toFixed(2))
-  assert.equal(gutter.size, `${gw}px ${Number(g.pageH.toFixed(2))}px, ${gw}px ${Number(g.pageH.toFixed(2))}px`)
-  assert.equal(gutter.position, `${Number((640 - (g.right - g.left) * 0.07).toFixed(2))}px ${Number(g.top.toFixed(2))}px, 640px ${Number(g.top.toFixed(2))}px`)
+  const gw = (g.right - g.left) * 0.07
+  const start = Math.round(640 - gw)
+  const end = Math.round(640 + gw)
+  const top = Math.round(g.top)
+  const pageH = Math.round(g.top + g.pageH) - top
+  assert.equal(gutter.size, `${640 - start}px ${pageH}px, ${end - 640}px ${pageH}px`)
+  assert.equal(gutter.position, `${start}px ${top}px, 640px ${top}px`)
   assert.match(gutter.image, /^linear-gradient\(90deg, transparent 0, rgba\(255,255,255,0\.02\) 55%, rgba\(40,25,10,0\.132\) 80%, rgba\(20,12,5,0\.372\) 100%\), linear-gradient\(270deg, /)
+})
+
+test('both gutter shadows end on the shared device pixel of the pages, with no half-shaded column at the spine', () => {
+  // The tablet: a 1691 CSS px viewport at 1.75 puts the unsnapped spine at device x 1479.625.
+  const settings = { paperPlan: { binding: binding({ kit: 'paperback', pages: 149 }) } }
+  const view = { settings, width: 1691, height: 1056, spread: true, progress: 0.5, bookPages: 460, devicePixelRatio: 1.75 }
+  const gutter = readerBindingGutterBackground(view)
+  const pages = readerBindingPageRects(view)
+  const px = value => Number.parseFloat(value) * 1.75
+  const [[leftX, topY], [spineX]] = gutter.position.split(', ').map(part => part.split(' ').map(px))
+  const [[leftW, heightH], [rightW]] = gutter.size.split(', ').map(part => part.split(' ').map(px))
+  close(leftX + leftW, 1480, 1e-3)
+  close(spineX, 1480, 1e-3)
+  close(pages.right.left * 1.75, 1480, 1e-3)
+  close((pages.left.left + pages.left.width) * 1.75, 1480, 1e-3)
+  for (const edge of [leftX, leftX + leftW, spineX + rightW, topY, topY + heightH]) close(edge, Math.round(edge), 1e-3)
+  close(topY / 1.75, pages.left.top, 1e-3)
+  close(heightH / 1.75, pages.left.height, 1e-3)
 })
 
 test('the blocks follow the reader page count; the text layout keeps the printed pages', () => {

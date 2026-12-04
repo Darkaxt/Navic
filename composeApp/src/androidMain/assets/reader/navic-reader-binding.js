@@ -136,22 +136,32 @@ export const readerBindingGutterShade = (kit, progress, pages) => {
 /**
  * The lab gutter for a cased spread as CSS backgrounds over the viewport (normal blend), or null
  * without a kit or outside a spread: a light bulge then the shadow into the spine, on both pages.
+ * Edges snap to device pixels like the page rects (readerBindingPageRects), so both shadows end
+ * exactly on the pages' shared edge: an unsnapped spine left the left page's last pixel column
+ * half shaded, a light line down the spine.
  */
-export const readerBindingGutterBackground = ({ settings, width, height, spread, progress, bookPages = null }) => {
+export const readerBindingGutterBackground = ({ settings, width, height, spread, progress, bookPages = null, devicePixelRatio = 1 }) => {
   const kit = readerBindingKit(settings)
   if (!kit || !spread) return null
   const pages = readerBindingBlockPages(kit, bookPages)
   const g = readerBindingGeometry({ width, height, spread: true, progress, pages, kit })
   const shade = readerBindingGutterShade(kit, g.progress, pages)
   const gw = (g.right - g.left) * ReaderBindingGutter.widthPercent / 100
+  const ratio = Math.max(1, Number(devicePixelRatio) || 1)
+  const snap = value => Math.round(value * ratio) / ratio
+  const spine = snap(g.mid)
+  const start = snap(g.mid - gw)
+  const end = snap(g.mid + gw)
+  const top = snap(g.top)
+  const pageH = snap(g.top + g.pageH) - top
   const a = n => Number(n.toFixed(4))
   const stops = `transparent 0, rgba(255,255,255,${a(kit.bulge * 0.1)}) 55%, rgba(40,25,10,${a(shade * 0.22)}) 80%, rgba(20,12,5,${a(shade * 0.62)}) 100%`
-  const r = n => `${Number(n.toFixed(2))}px`
+  const r = n => `${Number(n.toFixed(4))}px`
   return {
     shade,
     image: `linear-gradient(90deg, ${stops}), linear-gradient(270deg, ${stops})`,
-    size: `${r(gw)} ${r(g.pageH)}, ${r(gw)} ${r(g.pageH)}`,
-    position: `${r(g.mid - gw)} ${r(g.top)}, ${r(g.mid)} ${r(g.top)}`,
+    size: `${r(spine - start)} ${r(pageH)}, ${r(end - spine)} ${r(pageH)}`,
+    position: `${r(start)} ${r(top)}, ${r(spine)} ${r(top)}`,
   }
 }
 

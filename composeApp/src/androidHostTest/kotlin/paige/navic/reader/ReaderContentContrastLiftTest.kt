@@ -51,7 +51,8 @@ class ReaderContentContrastLiftTest {
 		// Revision 26: cased pages sit inside their binding at the lab margins; cut regions show the page underneath.
 		// Revision 28: a cased spread draws the binding lab gutter (pages curving into the spine).
 		// Revision 30: a mid-chapter plate spacer is 1px, so spread plates no longer flip sides.
-		assertTrue(revision == "30", "Pages baked with an old tint clamp, a deckled spine or printed-page blocks must be retired")
+		// Revision 31: the cased gutter snaps to device pixels, so the spine has no half-shaded column.
+		assertTrue(revision == "31", "Pages baked with an old tint clamp, a deckled spine or printed-page blocks must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")
