@@ -772,21 +772,31 @@ const loadRasterImage = url => new Promise(resolve => {
 const rasterAssetUrlsEqual = (left, right) =>
   left.length === right.length && left.every((url, index) => right[index] === url)
 
+// A finished paint may swap its layer's image (the page blocks get theirs when painted), so the
+// images are loaded again until the set no longer changes once the paints have settled.
+const RasterAssetSettleRounds = 4
+
 export const waitForReaderRasterAssets = async (root = document) => {
-  const urls = readerRasterDecorationAssetUrls(root)
-  const request = Object.freeze({ urls: Object.freeze(urls) })
+  const request = {}
   rasterAssetVerificationRequests.set(root, request)
-  const results = await Promise.all(urls.map(loadRasterImage))
-  await readerPaperPlanPaintsSettled()
-  await readerPaperShowThroughPaintsSettled()
-  if (rasterAssetVerificationRequests.get(root) !== request) return false
-  if (!rasterAssetUrlsEqual(readerRasterDecorationAssetUrls(root), urls)) return false
-  if (results.some(loaded => !loaded)) {
-    loadedRasterAssets.delete(root)
-    return false
+  let urls = readerRasterDecorationAssetUrls(root)
+  for (let round = 0; round < RasterAssetSettleRounds; round++) {
+    const results = await Promise.all(urls.map(loadRasterImage))
+    await readerPaperPlanPaintsSettled()
+    await readerPaperShowThroughPaintsSettled()
+    if (rasterAssetVerificationRequests.get(root) !== request) return false
+    if (results.some(loaded => !loaded)) {
+      loadedRasterAssets.delete(root)
+      return false
+    }
+    const settled = readerRasterDecorationAssetUrls(root)
+    if (rasterAssetUrlsEqual(settled, urls)) {
+      loadedRasterAssets.set(root, Object.freeze(urls))
+      return true
+    }
+    urls = settled
   }
-  loadedRasterAssets.set(root, request.urls)
-  return true
+  return false
 }
 
 const transformedDocumentProof = doc => {
