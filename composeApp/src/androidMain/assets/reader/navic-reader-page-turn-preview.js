@@ -549,7 +549,7 @@ function pageTurnRasterDescriptor(pageIndex) {
       .join(','),  // Mirrors readerLivingPlateGreyKey (navic-reader-render-profile.js).
     pageNumberLook: readerPageNumberLookKey(settings),
     // Mirrors ReaderContentRenderRevision (navic-reader-render-profile.js).
-    contentRenderRevision: 33,
+    contentRenderRevision: 34,
   }
   return Object.freeze({
     publicationUrl: String(this.publicationUrl || ''),

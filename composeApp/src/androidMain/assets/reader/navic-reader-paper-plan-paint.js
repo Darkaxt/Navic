@@ -261,6 +261,29 @@ const drawWearAndRim = async (ctx, wear, burn, width, height, mirrored, shade = 
   if (wear && shade) shadeSpine(ctx, width, height, mirrored)
 }
 
+/**
+ * A leaf's face, uncut: its paper (stock and plan texture), its wear toning, scorch and char rim,
+ * on `canvas` at its size. Shared by the leaves below a cut page and the case's page blocks.
+ */
+export const drawReaderPlanLeafFace = async (canvas, { page, paper = '', wear = null, burn = null }, stock, mirrored) => {
+  const { width, height } = canvas
+  drawReaderPaperLeaf(canvas, {
+    stock,
+    key: `plan|${page}`,
+    width,
+    height,
+    texture: paper ? await loadReaderPaperStockTexture(paper) : null,
+  })
+  const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
+  await drawWearAndRim(ctx, wear, burn, width, height, mirrored)
+  await drawBurnScorch(ctx, burn, width, height, mirrored)
+  if (burn?.rim) {
+    const rim = await pageTemplate(burn.rim, 'stretch', width, height)
+    if (rim) framed(ctx, width, height, mirrored, burn.flipY, () => ctx.drawImage(rim, 0, 0, width, height))
+  }
+  return canvas
+}
+
 // Leaves below: url|page|k|parts|size -> composited leaf (paper, wear, cuts, burn, shade).
 const leaves = new Map()
 const LeafCacheSize = 18
@@ -269,21 +292,8 @@ const leafCanvas = async (leaf, page, stock, rtl, width, height) => {
   const cached = leaves.get(key)
   if (cached) return cached
   const mirrored = readerPlanPageMirrored(leaf.page, rtl)
-  const canvas = canvasOf(width, height)
-  drawReaderPaperLeaf(canvas, {
-    stock,
-    key: `plan|${leaf.page}`,
-    width,
-    height,
-    texture: leaf.paper ? await loadReaderPaperStockTexture(leaf.paper) : null,
-  })
+  const canvas = await drawReaderPlanLeafFace(canvasOf(width, height), leaf, stock, mirrored)
   const ctx = canvas.getContext('2d', ReaderPaperCanvasContext)
-  await drawWearAndRim(ctx, leaf.wear, leaf.burn, width, height, mirrored)
-  await drawBurnScorch(ctx, leaf.burn, width, height, mirrored)
-  if (leaf.burn?.rim) {
-    const rim = await pageTemplate(leaf.burn.rim, 'stretch', width, height)
-    if (rim) framed(ctx, width, height, mirrored, leaf.burn.flipY, () => ctx.drawImage(rim, 0, 0, width, height))
-  }
   await cutOut(ctx, { wear: leaf.wear, burn: leaf.burn, cuts: page.cuts }, width, height, mirrored, (leaf.k & 1) === 1)
   ctx.globalCompositeOperation = 'source-atop'
   ctx.fillStyle = `rgba(0,0,0,${PlanBelowShade * leaf.k})`

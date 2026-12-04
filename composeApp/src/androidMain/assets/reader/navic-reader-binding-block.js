@@ -5,13 +5,15 @@
 // corners show them instead of the bare board.
 import { readerBindingCaseWear } from './navic-reader-binding.js'
 import { paperHash } from './navic-reader-paper-effects.js'
-import { readerPaperLeafSheet, trackReaderPaperPlanPaint } from './navic-reader-paper-plan-paint.js'
+import { drawReaderPlanLeafFace, readerPaperLeafSheet, trackReaderPaperPlanPaint } from './navic-reader-paper-plan-paint.js'
 import { PlanBelowShade, readerPaperPlan, readerPlanBurn, readerPlanPaperUrl, readerPlanWear } from './navic-reader-paper-plan.js'
-import { drawReaderPaperLeaf, loadReaderPaperStockTexture } from './navic-reader-paper-stock.js'
 
 export const ReaderBlockLine = '#857256'
-// Leaves painted under the page (the deepest of them uncut: the rest of the block), and their scale.
+// Leaves painted under the page (the deepest of them uncut: the rest of the block), their scale and
+// their shade per leaf of depth (half the cut page's below-leaf shade: at full shade the uncut
+// leaf read as a dark band round every worn edge).
 export const ReaderBlockUnderLeaves = 3
+export const ReaderBlockUnderShade = PlanBelowShade / 2
 const ReaderBlockUnderScale = 0.5
 // Corner radius of a leaf without cuts, in lab px.
 export const ReaderBlockCornerRadius = 5
@@ -81,16 +83,13 @@ const tinted = (source, colour) => {
   return out
 }
 
-// One leaf of the book's paper (its stock and plan texture), at width x height.
-const paperLeaf = (stock, url, page, width, height) => {
-  const key = JSON.stringify([stock, url, page, Math.round(width), Math.round(height)])
+// One leaf's face as the page below a cut shows it (paper, wear toning, scorch), at width x height:
+// the block's edges take the same tone as the page's edge.
+const paperLeaf = (stock, leaf, mirrored, width, height) => {
+  const key = JSON.stringify([stock, leaf, mirrored, Math.round(width), Math.round(height)])
   let entry = papers.get(key)
   if (!entry) {
-    entry = (async () => {
-      const out = canvas(width, height)
-      const texture = url ? await loadReaderPaperStockTexture(url) : null
-      return drawReaderPaperLeaf(out, { stock, key: `plan|${page}`, width: out.width, height: out.height, texture })
-    })()
+    entry = drawReaderPlanLeafFace(canvas(width, height), leaf, stock, mirrored)
     papers.set(key, entry)
     if (papers.size > PaperCacheSize) papers.delete(papers.keys().next().value)
   }
@@ -177,10 +176,10 @@ const paintUnder = async (spec, leaves, cuts, scale, paperOf) => {
     const leaf = leaves[index]
     const deepest = index === count - 1
     const sheet = await readerPaperLeafSheet(deepest ? {} : cuts(leaf.page), out.width, out.height, left, radius)
-    const face = papered(sheet, await paperOf(leaf.page, out.width, out.height))
+    const face = papered(sheet, await paperOf(leaf.page, left, out.width, out.height))
     const fctx = face.getContext('2d')
     fctx.globalCompositeOperation = 'source-atop'
-    fctx.fillStyle = `rgba(0,0,0,${PlanBelowShade * (index + 1)})`
+    fctx.fillStyle = `rgba(0,0,0,${ReaderBlockUnderShade * (index + 1)})`
     fctx.fillRect(0, 0, face.width, face.height)
     ctx.drawImage(face, (left ? -leaf.dx : leaf.dx) * u, leaf.dy * u)
   }
@@ -200,7 +199,7 @@ const paintBlock = async (spec, cuts, scale, paperOf) => {
   const step = spec.block / spec.leaves
   const bottomStep = spec.bottom / spec.leaves
   const bandPage = leaves[0]?.page ?? 0
-  const bandPaper = { key: bandPage, canvas: paperOf(bandPage, page.width * ReaderBlockUnderScale, page.height * ReaderBlockUnderScale) }
+  const bandPaper = { key: bandPage, canvas: paperOf(bandPage, left, page.width * ReaderBlockUnderScale, page.height * ReaderBlockUnderScale) }
   // Deepest leaf first: its line, then its face a little inside it, then the leaf above covers it.
   for (let index = leaves.length - 1; index >= 0; index--) {
     const leaf = leaves[index]
@@ -241,13 +240,14 @@ export const readerBindingBlockPainter = (settings, bookPages) => {
   const wear = readerBindingCaseWear(settings)
   const scale = Math.max(1, Number(globalThis.devicePixelRatio) || 1)
   const stock = settings?.paperStock
-  const paperOf = (p, width, height) => paperLeaf(stock, plan ? readerPlanPaperUrl(plan, p) : '', p, width, height)
   return spec => {
     const count = Math.max(2 * spec.leaves + 2, Number(bookPages) || 0)
     const cuts = p => ({
       wear: plan && wear.wear ? readerPlanWear(plan, p) : null,
       burn: plan && wear.burn ? readerPlanBurn(plan, p, count) : null,
     })
+    const paperOf = (p, mirrored, width, height) =>
+      paperLeaf(stock, { page: p, paper: plan ? readerPlanPaperUrl(plan, p) : '', ...cuts(p) }, mirrored, width, height)
     const cutKeys = readerBlockLeaves(spec).map(leaf => {
       const c = cuts(leaf.page)
       return [c.wear?.cut || '', !!c.wear?.flipY, c.burn?.cut || '', !!c.burn?.flipY].join(',')
