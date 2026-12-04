@@ -15,7 +15,8 @@ export const ReaderBlockCornerRadius = 5
 // Per-leaf lean (x shift per px of height) and tone range: "not perfectly vertical".
 export const ReaderBlockLean = 0.0012
 export const ReaderBlockTone = [0.92, 1.04]
-// How far a leaf's light face sits inside its edge line, in leaf steps.
+// How far a leaf's edge line shows round its light face, in leaf steps (at least one device px):
+// on every side, so each leaf keeps its border at the head and the spine side too.
 export const ReaderBlockFace = 0.4
 
 const blocks = new Map()
@@ -129,20 +130,22 @@ const paintBlock = async (spec, cuts, scale, paperOf) => {
   const bottomStep = spec.bottom / spec.leaves
   const paperPage = leaves[0]?.page ?? 0
   const paper = { key: paperPage, canvas: paperOf(paperPage, left, page.width * ReaderBlockPaperScale, page.height * ReaderBlockPaperScale) }
-  // Deepest leaf first: its line, then its face a little inside it, then the leaf above covers it.
+  // Deepest leaf first: its edge line spread round it on every side, then its face, then the leaf
+  // above covers it.
+  const edge = Math.max(1, s(ReaderBlockFace * Math.min(step, bottomStep || step)))
+  const around = [[-edge, 0], [edge, 0], [0, -edge], [0, edge]]
   for (let index = leaves.length - 1; index >= 0; index--) {
     const leaf = leaves[index]
     const shape = await leafShape(cuts(leaf.page), page, left, radius, paper)
-    for (const [kind, inset] of [['line', 0], ['leaf', ReaderBlockFace]]) {
-      const dx = s(leaf.dx - inset * step)
-      const dy = s(leaf.dy - inset * bottomStep)
-      ctx.save()
-      ctx.filter = `brightness(${leaf.tone.toFixed(3)})`
-      // Not perfectly vertical: each leaf leans a little about mid-height.
-      ctx.setTransform(1, 0, leaf.lean, 1, -leaf.lean * (oy + page.height / 2), 0)
-      ctx.drawImage(shape[kind], ox + (left ? -dx : dx), oy + dy)
-      ctx.restore()
-    }
+    const x = ox + (left ? -s(leaf.dx) : s(leaf.dx))
+    const y = oy + s(leaf.dy)
+    ctx.save()
+    ctx.filter = `brightness(${leaf.tone.toFixed(3)})`
+    // Not perfectly vertical: each leaf leans a little about mid-height.
+    ctx.setTransform(1, 0, leaf.lean, 1, -leaf.lean * (oy + page.height / 2), 0)
+    for (const [ex, ey] of around) ctx.drawImage(shape.line, x + ex, y + ey)
+    ctx.drawImage(shape.leaf, x, y)
+    ctx.restore()
   }
   return { stack: out.toDataURL('image/png') }
 }

@@ -56,8 +56,8 @@ class ReaderContentContrastLiftTest {
 		// Revision 33: the page blocks are the book's paper and lie under the page (no board in worn corners).
 		// Revision 34: the block leaves carry the page's edge toning and a lighter depth shade.
 		// Revision 35: a cased page leaves its worn border transparent (no shadow) over the real leaves or board.
-		// Revision 36: a cased page lies on one stack of whole torn leaves over the cover-tinted greyboard.
-		assertTrue(revision == "36", "Pages baked with an old tint clamp, a deckled spine, printed-page or flat-tint blocks or shadowed cased borders must be retired")
+		// Revision 37: the head and tail tears curve off the page toward the spine, crisp (no see-through fade).
+		assertTrue(revision == "37", "Pages baked with an old tint clamp, a deckled spine, printed-page or flat-tint blocks or shadowed cased borders must be retired")
 		assertContains(renderProfile, "contentRenderRevision: ReaderContentRenderRevision,")
 		val descriptor = preview
 			.substringAfter("function pageTurnRasterDescriptor(")

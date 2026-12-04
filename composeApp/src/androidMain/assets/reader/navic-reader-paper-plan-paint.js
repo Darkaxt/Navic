@@ -156,8 +156,8 @@ const drawBurnScorch = async (ctx, burn, width, height, mirrored) => {
 
 // The spine edge is sewn into the binding: the wear cut deckles the head, tail and fore-edge only,
 // so the two pages of a spread meet at the gutter. Fully kept within PlanSpineBound of the page
-// width from the spine, fading back to the template's cut by PlanSpineFade (long enough that the
-// head and tail deckle resumes without a step).
+// width from the spine; from there to PlanSpineFade the head and tail tears grow back to their full
+// depth (taperSpine), their edges crisp: a faded cut left see-through paper over the case.
 export const PlanSpineBound = 0.03
 export const PlanSpineFade = 0.12
 // The wear toning is drawn this much (of the page width) past the spine, so its own deckled outline
@@ -177,27 +177,40 @@ const shadeSpine = (ctx, width, height, mirrored) => {
   ctx.fillRect(0, 0, width, height)
   ctx.restore()
 }
-// Clears lctx (page space) along the spine. The recto's spine is its left edge; a mirrored
-// (left-hand) page's is its right edge.
-const clearSpine = (lctx, width, height, mirrored) => {
-  const spineX = mirrored ? width : 0
-  const towards = mirrored ? -1 : 1
-  const gradient = lctx.createLinearGradient(spineX, 0, spineX + towards * PlanSpineFade * width, 0)
-  gradient.addColorStop(0, 'rgba(0,0,0,1)')
-  gradient.addColorStop(PlanSpineBound / PlanSpineFade, 'rgba(0,0,0,1)')
-  gradient.addColorStop(1, 'rgba(0,0,0,0)')
-  lctx.save()
-  lctx.globalCompositeOperation = 'destination-out'
-  lctx.fillStyle = gradient
-  lctx.fillRect(0, 0, width, height)
-  lctx.restore()
+// How far (share of the page height) the head and tail tears are pushed off the page at the spine
+// bound (quadratic toward PlanSpineFade): a typical tear curves off the edge over ~3% of the width.
+export const PlanSpineTaperReach = 0.04
+// Narrow columns (canvas px) for the taper: each is one vertical stretch, so the tears' depth steps
+// by less than a device pixel between columns.
+const PlanSpineTaperColumn = 2
+
+// The wear cut (`cut`, page space) tapered along the spine. The recto's spine is its left edge; a
+// mirrored (left-hand) page's is its right edge. Each column between PlanSpineBound and PlanSpineFade
+// is stretched about the page's middle so its head and tail tears slide off the page (shallower
+// toward the spine, edges crisp); within PlanSpineBound nothing is cut.
+const taperSpine = (cut, width, height, mirrored) => {
+  const out = canvasOf(width, height)
+  const octx = out.getContext('2d', ReaderPaperCanvasContext)
+  const bound = PlanSpineBound * width
+  const fade = PlanSpineFade * width
+  // The untouched part beyond the fade.
+  const keepX = mirrored ? 0 : fade
+  octx.drawImage(cut, keepX, 0, width - fade, height, keepX, 0, width - fade, height)
+  for (let d = bound; d < fade; d += PlanSpineTaperColumn) {
+    const w = Math.min(PlanSpineTaperColumn, fade - d)
+    const x = mirrored ? width - d - w : d
+    const g = (d + w / 2 - bound) / (fade - bound)
+    const stretch = 1 + 2 * PlanSpineTaperReach * (1 - g) * (1 - g)
+    const h = height * stretch
+    octx.drawImage(cut, x, 0, w, height, x, (height - h) / 2, w, h)
+  }
+  return out
 }
 const spineBoundCut = (template, width, height, mirrored, flipY) => {
   const layer = canvasOf(width, height)
   const lctx = layer.getContext('2d', ReaderPaperCanvasContext)
   framed(lctx, width, height, mirrored, flipY, () => lctx.drawImage(template, 0, 0, width, height))
-  clearSpine(lctx, width, height, mirrored)
-  return layer
+  return taperSpine(layer, width, height, mirrored)
 }
 
 // Cuts out of ctx (destination-out): the wear cut, the liquid cuts (flipped on alternate leaves
