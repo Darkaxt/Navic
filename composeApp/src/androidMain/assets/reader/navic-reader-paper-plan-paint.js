@@ -353,19 +353,22 @@ const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored, 
     bctx.drawImage(kept, 0, 0)
     bctx.restore()
   }
-  // The sheet's soft shadow on them (light from the head-left).
-  const unit = width / LabPageWidth
-  const shadow = canvasOf(width, height)
-  const shctx = shadow.getContext('2d', ReaderPaperCanvasContext)
-  shctx.filter = `blur(${(1.2 * unit).toFixed(2)}px)`
-  shctx.drawImage(sheet, 0.8 * unit, 1 * unit, width, height)
-  shctx.filter = 'none'
-  shctx.globalCompositeOperation = 'source-in'
-  shctx.fillStyle = 'rgba(0,0,0,0.45)'
-  shctx.fillRect(0, 0, width, height)
-  // On the case the shadow falls on the case copy under this canvas, so it is drawn on its own.
-  bctx.globalCompositeOperation = cased ? 'source-over' : 'source-atop'
-  bctx.drawImage(shadow, 0, 0)
+  // The sheet's soft shadow on them (light from the head-left). A cased page lies flat on its block
+  // and leaves its worn or burnt border transparent (owner): what lies under it (the block's leaves,
+  // or the board at the book's ends) shows as it is.
+  if (!cased) {
+    const unit = width / LabPageWidth
+    const shadow = canvasOf(width, height)
+    const shctx = shadow.getContext('2d', ReaderPaperCanvasContext)
+    shctx.filter = `blur(${(1.2 * unit).toFixed(2)}px)`
+    shctx.drawImage(sheet, 0.8 * unit, 1 * unit, width, height)
+    shctx.filter = 'none'
+    shctx.globalCompositeOperation = 'source-in'
+    shctx.fillStyle = 'rgba(0,0,0,0.45)'
+    shctx.fillRect(0, 0, width, height)
+    bctx.globalCompositeOperation = 'source-atop'
+    bctx.drawImage(shadow, 0, 0)
+  }
   // Only where the sheet is gone.
   bctx.globalCompositeOperation = 'destination-out'
   bctx.drawImage(sheet, 0, 0)
@@ -376,7 +379,7 @@ const drawBelow = async (ctx, page, sheet, stock, rtl, width, height, mirrored, 
 }
 
 // The case shows through a cased page's cuts at this share of the page's resolution (its edge lies
-// under the wear rim and the sheet's shadow).
+// under the wear rim).
 const CaseMaskScale = 0.5
 
 /** Opaque where the sheet is cut away, at CaseMaskScale, as a PNG data URL. */

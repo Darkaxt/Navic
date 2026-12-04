@@ -236,7 +236,9 @@ export const readerBindingBlockSpec = (g, side, leafPx) => {
     page: { left: pageLeft, top: g.top, width: pageRight - pageLeft, height: g.pageH },
     sideBox: { x: left ? g.left - block - pad : g.right, y: g.top, w: block + pad, h: g.pageH + g.bottomBlock + pad },
     bottomBox: { x: pageLeft, y: g.top + g.pageH, w: pageRight - pageLeft, h: g.bottomBlock + pad },
-    // Under the page: the top leaves, seen only where the page's wear or burn cut it away.
+    // Under the page: the top leaves, seen only where the page's wear or burn cut it away, and how
+    // many leaves really lie under it (none on the book's first and last spreads: the board shows).
+    underLeaves: Math.max(0, left ? Math.floor((pages - 2) / 2) : Math.ceil((pages - 1) / 2)),
     underBox: { x: pageLeft, y: g.top, w: pageRight - pageLeft, h: g.pageH },
   }
 }

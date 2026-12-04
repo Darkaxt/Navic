@@ -67,6 +67,20 @@ test('the top leaves lie under the page, filling exactly its rectangle (the case
   }
 })
 
+test('only the leaves that really remain lie under the page: none on the first and last spreads', () => {
+  const at = progress => {
+    const g = geometry(true, progress)
+    return ['left', 'right'].map(side => readerBindingBlockSpec(g, side, g.unit).underLeaves)
+  }
+  // First spread (pages 1-2): nothing read under the left page; the whole book under the right one.
+  assert.deepEqual(at(0), [0, 494])
+  // Last spread: the whole book under the left page; the back board under the right one.
+  assert.deepEqual(at(1), [494, 0])
+  // Mid book: both sides lie on leaves.
+  const [left, right] = at(0.5)
+  assert.ok(left > 3 && right > 3, `${left} ${right}`)
+})
+
 test('the painter keys the leaves under the page with the side and bottom strips', async () => {
   const { readerBindingBlockPainter } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-binding-block.js')
   const saved = globalThis.document

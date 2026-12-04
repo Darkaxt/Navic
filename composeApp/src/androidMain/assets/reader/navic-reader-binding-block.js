@@ -170,11 +170,14 @@ const paintUnder = async (spec, leaves, cuts, scale, paperOf) => {
   const out = canvas(spec.underBox.w * u, spec.underBox.h * u)
   const ctx = out.getContext('2d')
   const left = spec.side === 'left'
-  const count = Math.min(leaves.length, ReaderBlockUnderLeaves)
+  const real = spec.underLeaves ?? Infinity
+  const count = Math.min(leaves.length, ReaderBlockUnderLeaves, real)
+  if (count <= 0) return null
   const radius = ReaderBlockCornerRadius * spec.unit * u
   for (let index = count - 1; index >= 0; index--) {
     const leaf = leaves[index]
-    const deepest = index === count - 1
+    // The deepest stands for the rest of the block (uncut) unless it is the book's last leaf.
+    const deepest = index === count - 1 && real > count
     const sheet = await readerPaperLeafSheet(deepest ? {} : cuts(leaf.page), out.width, out.height, left, radius)
     const face = papered(sheet, await paperOf(leaf.page, left, out.width, out.height))
     const fctx = face.getContext('2d')
@@ -256,7 +259,7 @@ export const readerBindingBlockPainter = (settings, bookPages) => {
     const key = paperHash(JSON.stringify([
       spec.side, spec.leaves, round(spec.block), round(spec.bottom), round(spec.page.width), round(spec.page.height),
       round(spec.sideBox.w), round(spec.sideBox.h), round(spec.bottomBox.w), round(spec.bottomBox.h),
-      round(spec.underBox?.w || 0), round(spec.underBox?.h || 0), scale, cutKeys, stock || '', plan?.papers || [],
+      round(spec.underBox?.w || 0), round(spec.underBox?.h || 0), Math.min(ReaderBlockUnderLeaves, spec.underLeaves ?? ReaderBlockUnderLeaves), scale, cutKeys, stock || '', plan?.papers || [],
     ])).toString(36)
     let entry = blocks.get(key)
     if (!entry) {
