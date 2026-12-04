@@ -205,13 +205,45 @@ export const readerBindingWearLayers = (wear, w, h) => {
   return { dark, light }
 }
 
-/** A repeating leaf-edge pattern for a page-block side (`dir` the CSS gradient direction). */
-export const readerBindingStackBackground = (blockPx, pages, dir, unit, leafPx) => {
+/** The spacing of a page block's edge lines: one per signature, merged under 3 lab px. */
+export const readerBindingLeafPeriod = (blockPx, pages, unit, leafPx) => {
   const signatures = Math.max(1, pages / ReaderBindingStitchPages)
-  // Under 3 lab px a signature is too thin to draw on its own, so its lines merge.
   const labPeriod = blockPx / unit / signatures
   const merge = labPeriod < 3 ? Math.ceil(3 / labPeriod) : 1
-  const period = Math.max(1.5 * leafPx, labPeriod * merge * unit)
+  return Math.max(1.5 * leafPx, labPeriod * merge * unit)
+}
+
+/**
+ * The page block beside one page and under it (CSS px): the strip boxes outside the page, the page's
+ * own rect (its leaves are this size) and how many leaves the block shows (one per edge line).
+ * `side`: 'left' (read pages, spread only) or 'right' (unread pages).
+ */
+export const readerBindingBlockSpec = (g, side, leafPx) => {
+  const left = side === 'left'
+  const block = left ? g.leftBlock : g.rightBlock
+  const pages = left ? g.readPages : g.unreadPages
+  const pad = 2 * g.unit
+  const pageLeft = left ? g.left : (g.spread ? g.mid : g.left)
+  const pageRight = left ? g.mid : g.right
+  const period = readerBindingLeafPeriod(block, Math.max(1, pages), g.unit, leafPx)
+  return {
+    side,
+    block,
+    bottom: g.bottomBlock,
+    pad,
+    unit: g.unit,
+    leaves: Math.max(1, Math.min(ReaderBindingBlockMaxLeaves, Math.round(block / period))),
+    page: { left: pageLeft, top: g.top, width: pageRight - pageLeft, height: g.pageH },
+    sideBox: { x: left ? g.left - block - pad : g.right, y: g.top, w: block + pad, h: g.pageH + g.bottomBlock + pad },
+    bottomBox: { x: pageLeft, y: g.top + g.pageH, w: pageRight - pageLeft, h: g.bottomBlock + pad },
+  }
+}
+// The deepest block drawn, in leaves (edge lines): thinner blocks drop leaves from the bottom.
+export const ReaderBindingBlockMaxLeaves = 160
+
+/** A repeating leaf-edge pattern for a page-block side (`dir` the CSS gradient direction). */
+export const readerBindingStackBackground = (blockPx, pages, dir, unit, leafPx) => {
+  const period = readerBindingLeafPeriod(blockPx, pages, unit, leafPx)
   const line = Math.max(0, period - leafPx)
   return `repeating-linear-gradient(${dir}, transparent 0 ${line.toFixed(2)}px, rgba(70,52,30,.6) ${line.toFixed(2)}px ${period.toFixed(2)}px), ` +
     `repeating-linear-gradient(${dir}, ${ReaderBindingLeaf} 0 ${leafPx.toFixed(2)}px, ${ReaderBindingLeafGap} ${leafPx.toFixed(2)}px ${(leafPx * 2).toFixed(2)}px)`
@@ -225,6 +257,9 @@ export const readerBindingClipPath = g => {
 }
 
 export const ReaderBindingCaseAttribute = 'data-navic-binding-case'
+export const ReaderBindingBlockAttribute = 'data-navic-binding-block'
+/** A painted block strip as its CSS background. */
+export const readerBindingBlockImage = url => `${cssUrl(url)} 0 0 / 100% 100% no-repeat`
 
 /**
  * A copy of the case drawn in `root` (updateReaderBindingLayer), whole (no page hole) and moved so a
@@ -245,7 +280,7 @@ const cssUrl = url => `url("${String(url).replace(/["\\\n]/g, '')}")`
  * Fill `layer` (a fixed, viewport-sized element) with the case for `settings`. Returns false (and
  * empties the layer) when the plan has no kit, so the caller keeps the plain board.
  */
-export const updateReaderBindingLayer = (layer, { settings, width, height, spread, progress, bookPages = null, coverTint = null }) => {
+export const updateReaderBindingLayer = (layer, { settings, width, height, spread, progress, bookPages = null, coverTint = null, paintBlock = null }) => {
   if (!layer) return false
   const kit = readerBindingKit(settings)
   const doc = layer.ownerDocument
@@ -312,10 +347,27 @@ export const updateReaderBindingLayer = (layer, { settings, width, height, sprea
     background: readerBindingStackBackground(blockPx, pages, dir, g.unit, leaf),
     filter: `brightness(${ReaderBindingStackLight})`,
   })
-  if (g.spread) stack(g.left - g.leftBlock, g.top + 2 * g.unit, g.leftBlock, g.pageH + g.bottomBlock - 2 * g.unit, g.leftBlock, g.readPages, '270deg')
-  stack(g.right, g.top + 2 * g.unit, g.rightBlock, g.pageH + g.bottomBlock - 2 * g.unit, g.rightBlock, g.unreadPages, '90deg')
-  const bottomLeft = g.spread ? g.left - g.leftBlock * 0.5 : g.left
-  stack(bottomLeft, g.top + g.pageH, g.right + g.rightBlock * 0.5 - bottomLeft, g.bottomBlock, g.bottomBlock, g.bookPages, '180deg')
+  // The blocks as stacked worn leaves (navic-reader-binding-block.js): `paintBlock(spec)` returns
+  // { key, side, bottom } with image URLs once painted (null URLs until then: the plain lines show).
+  const painted = paintBlock ? (g.spread ? ['left', 'right'] : ['right']).map(side => {
+    const spec = readerBindingBlockSpec(g, side, leaf)
+    return { spec, result: paintBlock(spec) }
+  }) : null
+  if (painted?.every(entry => entry.result?.key)) {
+    for (const { spec, result } of painted) {
+      for (const [part, rect] of [['side', spec.sideBox], ['bottom', spec.bottomBox]]) {
+        const el = box(rect.x, rect.y, rect.w, rect.h, { filter: `brightness(${ReaderBindingStackLight})` })
+        el.setAttribute(ReaderBindingBlockAttribute, `${result.key}:${part}`)
+        if (result[part]) el.style.background = readerBindingBlockImage(result[part])
+        else el.style.background = readerBindingStackBackground(part === 'side' ? spec.block : g.bottomBlock, g.bookPages, part === 'side' ? (spec.side === 'left' ? '270deg' : '90deg') : '180deg', g.unit, leaf)
+      }
+    }
+  } else {
+    if (g.spread) stack(g.left - g.leftBlock, g.top + 2 * g.unit, g.leftBlock, g.pageH + g.bottomBlock - 2 * g.unit, g.leftBlock, g.readPages, '270deg')
+    stack(g.right, g.top + 2 * g.unit, g.rightBlock, g.pageH + g.bottomBlock - 2 * g.unit, g.rightBlock, g.unreadPages, '90deg')
+    const bottomLeft = g.spread ? g.left - g.leftBlock * 0.5 : g.left
+    stack(bottomLeft, g.top + g.pageH, g.right + g.rightBlock * 0.5 - bottomLeft, g.bottomBlock, g.bottomBlock, g.bookPages, '180deg')
+  }
   if (g.spread && kit.headband) {
     const headband = { borderRadius: px(2 * g.unit), background: `repeating-linear-gradient(90deg, ${kit.headband[0]} 0 ${px(3 * g.unit)}, ${kit.headband[1]} ${px(3 * g.unit)} ${px(6 * g.unit)})`, boxShadow: `0 ${px(g.unit)} ${px(2 * g.unit)} rgba(0,0,0,.5)` }
     box(g.mid - g.spine / 2, g.top - 6 * g.unit, g.spine, 7 * g.unit, headband)

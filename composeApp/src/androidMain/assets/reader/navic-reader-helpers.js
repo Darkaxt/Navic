@@ -52,7 +52,9 @@ import {
   readerSurfacePageDecorationGeometry,
 } from './navic-reader-paper-surface.js'
 import { readerBindingCaseCopy, readerBindingGutterBackground, readerBindingKit, updateReaderBindingLayer } from './navic-reader-binding.js'
+import { readerBindingBlockPainter } from './navic-reader-binding-block.js'
 import { readerSlotPages } from './navic-reader-paper-plan-slots.js'
+import { readerPageSlotFrame, readerPageSlotFrameStyles, readerPageSlotOffset } from './navic-reader-paper-slot-frame.js'
 import {
   ReaderPaperStockTextureAlpha,
   paintReaderPaperStockArtwork,
@@ -1104,6 +1106,7 @@ export const updateReaderStaticPaperBackingLayer = (layer, textureSlots, setting
     progress: decorationGeometry?.bookProgress ?? 0,
     bookPages: decorationGeometry?.bookPages ?? null,
     coverTint: decorationGeometry?.coverTint || null,
+    paintBlock: readerBindingBlockPainter(settings, decorationGeometry?.bookPages),
   })
   if (!binding && layer.hasAttribute('data-navic-binding-kit')) updateReaderBindingLayer(layer, { settings: null })
   const backCoverBackground = binding ? 'none' : readerSurfaceBackCoverBackground(settings, decorationGeometry)
@@ -1163,11 +1166,10 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
     pruneReaderSurfaceTextureSlotArtwork(slotLayer, pages.map(page => page.page))
     slotLayer.dataset.navicSurfacePaperTextureKey = slot.key || ''
     slotLayer.dataset.navicSurfacePaperTextureAsset = slot.variant.asset || ''
+    const frame = readerPageSlotFrame(pages.map(page => page.page), decorationGeometry, width, height)
     setStylesImportant(slotLayer, {
       position: 'absolute',
-      inset: '0px',
-      width: widthPx,
-      height: heightPx,
+      ...readerPageSlotFrameStyles(frame),
       transform: readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection }),
       'transform-origin': 'center',
       'will-change': 'transform',
@@ -1184,11 +1186,11 @@ export const updateReaderSurfaceTextureLayer = (layer, textureSlots, settings, s
       const layoutProfile = decorationGeometry?.layoutProfile || null
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: pageTop,
+        top: readerPageSlotOffset(pageTop, frame.top, height),
         bottom: 'auto',
-        left: pageLeft,
-        width: pageWidth,
-        height: pageHeight,
+        left: readerPageSlotOffset(pageLeft, frame.left, width),
+        width: `${readerCssLength(pageWidth, width)}px`,
+        height: `${readerCssLength(pageHeight, height)}px`,
         'background-image': 'none',
         'background-color': 'transparent',
         overflow: 'hidden',
@@ -1270,11 +1272,10 @@ export const updateReaderPaperPlanLayer = (layer, kind, textureSlots, settings, 
     const slotLayer = ensureReaderSurfaceTextureSlot(layer, slot.slot || 'current', attribute)
     const pages = readerSlotPages(slot).filter(page => page?.planPage)
     pruneReaderSurfaceTextureSlotArtwork(slotLayer, pages.map(page => page.page))
+    const frame = readerPageSlotFrame(pages.map(page => page.page), decorationGeometry, width, height)
     setStylesImportant(slotLayer, {
       position: 'absolute',
-      inset: '0px',
-      width: widthPx,
-      height: heightPx,
+      ...readerPageSlotFrameStyles(frame),
       transform: readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection }),
       'transform-origin': 'center',
       'will-change': 'transform',
@@ -1289,11 +1290,11 @@ export const updateReaderPaperPlanLayer = (layer, kind, textureSlots, settings, 
       const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: pageTop,
+        top: readerPageSlotOffset(pageTop, frame.top, height),
         bottom: 'auto',
-        left: pageLeft,
-        width: pageWidth,
-        height: pageHeight,
+        left: readerPageSlotOffset(pageLeft, frame.left, width),
+        width: `${readerCssLength(pageWidth, width)}px`,
+        height: `${readerCssLength(pageHeight, height)}px`,
         'background-color': 'transparent',
         overflow: 'hidden',
       })
@@ -1346,11 +1347,10 @@ export const updateReaderSurfaceBorderOverlayLayer = (layer, borderOverlaySlots,
     pruneReaderSurfaceTextureSlotArtwork(slotLayer, pages.map(page => page.page))
     slotLayer.dataset.navicSurfacePageBorderOverlayKey = slot.key || ''
     slotLayer.dataset.navicSurfacePageBorderOverlayAsset = slot.variant.asset || ''
+    const frame = readerPageSlotFrame(pages.map(page => page.page), decorationGeometry, width, height)
     setStylesImportant(slotLayer, {
       position: 'absolute',
-      inset: '0px',
-      width: widthPx,
-      height: heightPx,
+      ...readerPageSlotFrameStyles(frame),
       transform: readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection }),
       'transform-origin': 'center',
       'will-change': 'transform',
@@ -1366,11 +1366,11 @@ export const updateReaderSurfaceBorderOverlayLayer = (layer, borderOverlaySlots,
       const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: pageTop,
+        top: readerPageSlotOffset(pageTop, frame.top, height),
         bottom: 'auto',
-        left: pageLeft,
-        width: pageWidth,
-        height: pageHeight,
+        left: readerPageSlotOffset(pageLeft, frame.left, width),
+        width: `${readerCssLength(pageWidth, width)}px`,
+        height: `${readerCssLength(pageHeight, height)}px`,
         'background-image': readerSurfacePageBorderOverlayBackgroundImage(page.variant),
         'background-size': '100% 100%, 100% 100%',
         'background-position': [
@@ -1419,11 +1419,10 @@ export const updateReaderSurfaceStainOverlayLayer = (layer, stainOverlaySlots, s
     pruneReaderSurfaceTextureSlotArtwork(slotLayer, pages.map(page => page.page))
     slotLayer.dataset.navicSurfacePageStainOverlayKey = slot.key || ''
     slotLayer.dataset.navicSurfacePageStainOverlayAsset = slot.variant.asset || ''
+    const frame = readerPageSlotFrame(pages.map(page => page.page), decorationGeometry, width, height)
     setStylesImportant(slotLayer, {
       position: 'absolute',
-      inset: '0px',
-      width: widthPx,
-      height: heightPx,
+      ...readerPageSlotFrameStyles(frame),
       transform: readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection }),
       'transform-origin': 'center',
       'will-change': 'transform',
@@ -1439,11 +1438,11 @@ export const updateReaderSurfaceStainOverlayLayer = (layer, stainOverlaySlots, s
       const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: pageTop,
+        top: readerPageSlotOffset(pageTop, frame.top, height),
         bottom: 'auto',
-        left: pageLeft,
-        width: pageWidth,
-        height: pageHeight,
+        left: readerPageSlotOffset(pageLeft, frame.left, width),
+        width: `${readerCssLength(pageWidth, width)}px`,
+        height: `${readerCssLength(pageHeight, height)}px`,
         'background-image': readerSurfacePageStainOverlayBackgroundImage(page.variant),
         'background-size': '100% 100%',
         'background-position': readerPaperTextureBackgroundPosition(null),

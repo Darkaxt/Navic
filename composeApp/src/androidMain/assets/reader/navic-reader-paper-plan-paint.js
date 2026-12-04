@@ -415,6 +415,25 @@ export const drawReaderPaperPlan = async (canvas, kind, page, { stock, rtl = fal
   return canvas
 }
 
+/**
+ * One leaf of the case's page block (navic-reader-binding-block.js): opaque where the leaf survives
+ * its wear and burn cuts, at width x height, its corners rounded by `radius`.
+ */
+export const readerPaperLeafSheet = async ({ wear = null, burn = null }, width, height, mirrored, radius = 0) => {
+  const sheet = canvasOf(width, height)
+  const ctx = sheet.getContext('2d', ReaderPaperCanvasContext)
+  ctx.fillStyle = '#000'
+  if (radius > 0 && typeof ctx.roundRect === 'function') {
+    ctx.beginPath()
+    ctx.roundRect(0, 0, sheet.width, sheet.height, radius)
+    ctx.fill()
+  } else {
+    ctx.fillRect(0, 0, sheet.width, sheet.height)
+  }
+  await cutOut(ctx, { wear, burn, cuts: [] }, sheet.width, sheet.height, mirrored)
+  return sheet
+}
+
 // --- Cut masks for the page curl ----------------------------------------------------------------
 
 // Owner: the cut regions are transparent while the leaf curls (the page underneath shows). The curl
@@ -467,6 +486,13 @@ export const readerPaperPlanPaintsSettled = async () => {
   ])
   clearTimeout(timer)
   return settled
+}
+
+/** Makes page rasters wait for another paint of the page's paper (the case's page blocks). */
+export const trackReaderPaperPlanPaint = promise => {
+  const tracked = Promise.resolve(promise).catch(() => {}).then(() => { pendingPaints.delete(tracked) })
+  pendingPaints.add(tracked)
+  return tracked
 }
 
 /** True while a plan canvas in root is still painting. */

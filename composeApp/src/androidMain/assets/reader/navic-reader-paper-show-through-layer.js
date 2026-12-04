@@ -2,6 +2,7 @@
 // in per-page slots that move with the paper, in the live reader and the passive raster WebView.
 import { ReaderDirectionRtl, ReaderPaperShowThroughLayerSelector } from './navic-reader-settings-core.js'
 import { readerCssLength } from './navic-reader-paper-stock.js'
+import { readerPageSlotFrame, readerPageSlotFrameStyles, readerPageSlotOffset } from './navic-reader-paper-slot-frame.js'
 import { readerRoot } from './navic-reader-bridge-core.js'
 import {
   drawReaderCutBelowText,
@@ -120,11 +121,10 @@ export const updateReaderPaperShowThroughLayer = (layer, textureSlots, settings,
     const slotLayer = ensureReaderSurfaceTextureSlot(layer, slot.slot || 'current', attribute)
     const pages = readerSlotPages(slot).filter(page => page?.showThrough)
     pruneReaderSurfaceTextureSlotArtwork(slotLayer, pages.map(page => page.page))
+    const frame = readerPageSlotFrame(pages.map(page => page.page), decorationGeometry, width, height)
     setStylesImportant(slotLayer, {
       position: 'absolute',
-      inset: '0px',
-      width: widthPx,
-      height: heightPx,
+      ...readerPageSlotFrameStyles(frame),
       transform: readerSurfaceTextureSlotTransform({ slot: slot.slot, scrollOffset, width, height, flowMode, readerDirection }),
       'transform-origin': 'center',
       'will-change': 'transform',
@@ -139,11 +139,11 @@ export const updateReaderPaperShowThroughLayer = (layer, textureSlots, settings,
       const pageHeight = pageBounds?.height || heightPx
       setStylesImportant(artwork, {
         position: 'absolute',
-        top: pageTop,
+        top: readerPageSlotOffset(pageTop, frame.top, height),
         bottom: 'auto',
-        left: pageLeft,
-        width: pageWidth,
-        height: pageHeight,
+        left: readerPageSlotOffset(pageLeft, frame.left, width),
+        width: `${readerCssLength(pageWidth, width)}px`,
+        height: `${readerCssLength(pageHeight, height)}px`,
         'background-color': 'transparent',
         overflow: 'hidden',
       })
