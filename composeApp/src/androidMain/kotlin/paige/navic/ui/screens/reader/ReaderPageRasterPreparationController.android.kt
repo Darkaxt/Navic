@@ -38,6 +38,9 @@ import paige.navic.util.core.Logger
 
 private const val ReaderPageRasterPreparationControllerTag = "ReaderPageRasterPreparation"
 private const val ReaderPageRasterMaxAutomaticRetries = 1
+// A repair whose page keeps deferring hands the page back to its caller (one more repair, then
+// the bounded prewarm) instead of re-arming forever behind the preparation screen (#86).
+internal const val ReaderPageRasterMaxRepairDeferrals = 8
 
 private data class ReaderPageRasterBackgroundPrefetch(
 	val webView: WebView,
@@ -336,6 +339,7 @@ internal class ReaderPageRasterPreparationController(
 		mutableMapOf<Int, ReaderPageDiagnosticOperation>()
 	private val rasterRepairQaFaultCorrelations =
 		mutableMapOf<Int, ReaderPageQaFaultCorrelation>()
+	private val rasterRepairDeferrals = mutableMapOf<Int, Int>()
 	private var activeRasterRepairPageIndex: Int? = null
 	private var activeRasterRepairSessionId: Long? = null
 	private var deferredRasterRepairPageIndex: Int? = null
@@ -1371,6 +1375,16 @@ internal class ReaderPageRasterPreparationController(
 		detail: String
 	) {
 		if (rasterRepairCallbacks[pageIndex].isNullOrEmpty()) return
+		val deferrals = (rasterRepairDeferrals[pageIndex] ?: 0) + 1
+		if (deferrals > ReaderPageRasterMaxRepairDeferrals) {
+			finishRasterRepair(
+				pageIndex,
+				ReaderPageRasterRepairResult.Deferred(reason),
+				"deferral-limit:$detail"
+			)
+			return
+		}
+		rasterRepairDeferrals[pageIndex] = deferrals
 		clearActiveRasterRepair(pageIndex, "repair-deferred:$reason")
 		deferredRasterRepairPageIndex = pageIndex
 		deferredRasterRepairSessionId = retryAttempt.sessionId
@@ -1422,6 +1436,7 @@ internal class ReaderPageRasterPreparationController(
 	) {
 		val callbacks = rasterRepairCallbacks.remove(pageIndex) ?: return
 		rasterRepairQaFaultCorrelations.remove(pageIndex)
+		rasterRepairDeferrals.remove(pageIndex)
 		val repairDiagnostic = rasterRepairDiagnostics.remove(pageIndex)
 		repairDiagnostic?.let { operation ->
 			when (result) {
@@ -1501,6 +1516,7 @@ internal class ReaderPageRasterPreparationController(
 		}
 		rasterRepairDiagnostics.clear()
 		rasterRepairQaFaultCorrelations.clear()
+		rasterRepairDeferrals.clear()
 		rasterRepairCallbacks.clear()
 		val hadActiveRepair = activeRasterRepairPageIndex != null
 		activeRasterRepairPageIndex = null

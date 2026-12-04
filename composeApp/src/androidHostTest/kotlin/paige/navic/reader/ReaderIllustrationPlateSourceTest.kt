@@ -49,7 +49,7 @@ class ReaderIllustrationPlateSourceTest {
 		assertContains(anchorBlock, "readerExtractedByteWordStartPoint(doc, placement.ebookStart)")
 		assertContains(anchorBlock, "point.node.parentElement?.closest?.(ReaderIllustrationAnchorBlockSelector)")
 		assertContains(plate, "if (!block) continue")
-		assertContains(plate, "block.parentNode.insertBefore(createReaderIllustrationSpacer(doc, placement, height), block)")
+		assertContains(plate, "block.parentNode.insertBefore(createReaderIllustrationSpacer(doc, placement), block)")
 		assertContains(plate, "block.parentNode.insertBefore(figure, block)")
 		val point = wordSync
 			.substringAfter("export const readerExtractedByteWordStartPoint = (doc, byteOffset) => {")
@@ -74,6 +74,9 @@ class ReaderIllustrationPlateSourceTest {
 			.substringBefore("export const applyReaderIllustrationPlate")
 		assertContains(spacer, "spacer.setAttribute(ReaderIllustrationAttribute, placement.sceneId)")
 		assertContains(spacer, "spacer.setAttribute(ReaderIllustrationSpacerAttribute, 'off')")
+		// One column, never two: a page-tall spacer spilled into the next column and the toggle never settled.
+		assertContains(spacer, "spacer.style.setProperty('height', ReaderIllustrationSpacerHeight, 'important')")
+		assertContains(renderProfile, "const ReaderIllustrationSpacerHeight = '1px'")
 		val paginator = root.resolve("vendor/foliate-js/paginator.js").readText()
 		val expand = paginator.substringAfter("    expand() {").substringBefore("this.#contentRange.selectNodeContents")
 		assertContains(expand, "this.#alignNavicIllustrationPlates()")
@@ -214,12 +217,12 @@ class ReaderIllustrationPlateSourceTest {
 			.substringAfter("function pageTurnRasterDescriptor(")
 			.substringBefore("function pageTurnRasterPreparationPlan(")
 		assertContains(preview, "illustrationsDigest: readerIllustrationsDigest(settings),")
-		assertContains(preview, "contentRenderRevision: 29,")
+		assertContains(preview, "contentRenderRevision: 30,")
 		// Living plates are drawn grey on the page; which ones is part of both raster fingerprints.
 		assertContains(planned, "livingPlateGrey: readerLivingPlateGreyKey(settings),")
 		assertContains(preview, "livingPlateGrey: readerIllustrationPlacements(settings)")
 		assertContains(renderProfile, "[${'$'}{ReaderLivingPlateGreyAttribute}] {\n    filter: grayscale(1) !important;")
-		assertContains(renderProfile, "export const ReaderContentRenderRevision = 29")
+		assertContains(renderProfile, "export const ReaderContentRenderRevision = 30")
 	}
 
 	@Test

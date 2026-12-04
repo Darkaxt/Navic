@@ -35,7 +35,7 @@ import {
 
 // Bump when the content render changes pixels for the same settings, so cached rasters retire.
 // Mirrored in pageTurnRasterDescriptor (navic-reader-page-turn-preview.js).
-export const ReaderContentRenderRevision = 29
+export const ReaderContentRenderRevision = 30
 const originalPublicationDirections = new WeakMap()
 const RasterDecorationSelectors = Object.freeze([
   '[data-navic-surface-paper-texture-layer="true"]',
@@ -334,13 +334,16 @@ const createReaderIllustrationPlate = (doc, placement, height, block) => {
 // A mid-chapter plate brings a hidden blank page. The paginator shows it (vendor paginator.js
 // #alignNavicIllustrationPlates) when the plate would fall on the right page of a two-page spread,
 // so the plate faces its text. Toggling an attribute, not inserting nodes, keeps WordSync's DOM
-// points valid after mapping.
-const createReaderIllustrationSpacer = (doc, placement, height) => {
+// points valid after mapping. The spacer only has to open a column (the plate's own column break
+// does the rest), so it is 1px: a page-tall spacer can leave an empty fragment in the next column,
+// shifting the plate by two columns, and the paginator then toggles it forever (tablet Hobbit).
+const ReaderIllustrationSpacerHeight = '1px'
+const createReaderIllustrationSpacer = (doc, placement) => {
   const spacer = doc.createElement('div')
   spacer.setAttribute(ReaderIllustrationAttribute, placement.sceneId)
   spacer.setAttribute(ReaderIllustrationSpacerAttribute, 'off')
   spacer.setAttribute('aria-hidden', 'true')
-  spacer.style.setProperty('height', height, 'important')
+  spacer.style.setProperty('height', ReaderIllustrationSpacerHeight, 'important')
   return spacer
 }
 
@@ -479,7 +482,7 @@ export const applyReaderIllustrationPlate = (doc, settings = {}, sectionIndex = 
     const block = readerIllustrationAnchorBlock(doc, placement)
     if (!block) continue
     const figure = createReaderIllustrationPlate(doc, placement, height, true)
-    block.parentNode.insertBefore(createReaderIllustrationSpacer(doc, placement, height), block)
+    block.parentNode.insertBefore(createReaderIllustrationSpacer(doc, placement), block)
     block.parentNode.insertBefore(figure, block)
     inserted.push(figure)
   }

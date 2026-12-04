@@ -8,6 +8,28 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ReaderPageRasterPreparationSourceTest {
+	// #86: a passive host that never commits must not keep a repair deferring forever.
+	@Test
+	fun repairDeferralsAreBoundedAndHandTheResultBack() {
+		assertEquals(8, ReaderPageRasterMaxRepairDeferrals)
+		val defer = readerRasterPreparationSource()
+			.substringAfter("private fun deferRasterRepair(")
+			.substringBefore("private fun finishRasterRepair(")
+		assertContains(defer, "if (deferrals > ReaderPageRasterMaxRepairDeferrals) {")
+		assertContains(defer, "ReaderPageRasterRepairResult.Deferred(reason),")
+		assertTrue(
+			defer.indexOf("ReaderPageRasterMaxRepairDeferrals") < defer.indexOf("deferredRetryCoordinator.defer("),
+			"The limit must be checked before the repair re-arms"
+		)
+		val finish = readerRasterPreparationSource()
+			.substringAfter("private fun finishRasterRepair(")
+			.substringBefore("private fun readerPageRasterDeferralReason(")
+		assertContains(finish, "rasterRepairDeferrals.remove(pageIndex)")
+		val cancel = readerRasterPreparationSource()
+			.substringAfter("private fun cancelRasterRepairs(")
+		assertContains(cancel.substringBefore("rasterRepairCallbacks.clear()"), "rasterRepairDeferrals.clear()")
+	}
+
 	@Test
 	fun productionAcquisitionTriggerDistinguishesColdWarmAndLiveRefill() {
 		assertEquals(
