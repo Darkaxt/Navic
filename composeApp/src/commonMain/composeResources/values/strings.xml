@@ -650,6 +650,14 @@
 	<string name="option_ebook_reader_theme">Reader theme</string>
 	<string name="option_ebook_reader_paper_texture">Paper texture</string>
 	<string name="option_ebook_reader_page_edges">Page edges</string>
+	<string name="option_ebook_reader_page_number_style">Page number style</string>
+	<string name="subtitle_ebook_reader_page_number_style">How the page number is printed.</string>
+	<string name="option_ebook_reader_page_number_position">Page number position</string>
+	<string name="subtitle_ebook_reader_page_number_position">Centred under the page, or at its outer edge.</string>
+	<string name="option_ebook_reader_page_number_position_center">Centre</string>
+	<string name="option_ebook_reader_page_number_position_edge">Outer edge</string>
+	<string name="option_ebook_reader_page_number_total">Show total pages</string>
+	<string name="subtitle_ebook_reader_page_number_total">Print the book's page count beside the page number.</string>
 	<string name="option_ebook_reader_paper_stains">Paper stains</string>
 	<string name="option_ebook_reader_illustrations">Show illustrations</string>
 	<string name="option_ebook_reader_cover_backdrop">Cover backdrop</string>

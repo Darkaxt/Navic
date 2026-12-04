@@ -169,6 +169,25 @@ internal fun KomikkuGeneralSettingsPage(
 			)
 		}
 		}
+		SettingsSection(title = "Page numbers") {
+			SettingsSelectableChipRow(
+				title = "Style",
+				options = ReaderSupportedPageNumberStyles.map { style -> style to readerPageNumberStyleSample(style) },
+				selectedValue = normalizedReaderPageNumberStyle(settings.pageNumberStyle),
+				onSelect = { style -> onSettingsChange(settings.copy(pageNumberStyle = style)) }
+			)
+			SettingsSelectableChipRow(
+				title = "Position",
+				options = listOf(ReaderPageNumberPositionCenter to "Centre", ReaderPageNumberPositionEdge to "Outer edge"),
+				selectedValue = normalizedReaderPageNumberPosition(settings.pageNumberPosition),
+				onSelect = { position -> onSettingsChange(settings.copy(pageNumberPosition = position)) }
+			)
+			CheckboxItem(
+				label = "Show total pages",
+				checked = settings.pageNumberTotal != false,
+				onClick = { onSettingsChange(settings.copy(pageNumberTotal = settings.pageNumberTotal == false)) }
+			)
+		}
 		SettingsSection(title = "Device") {
 			SettingsSelectableChipRow(
 				title = "Rotation",

@@ -241,6 +241,9 @@ data class ReaderSettings(
 	val direction: String? = null,
 	val paperTextureEnabled: Boolean? = null,
 	val pageEdgesEnabled: Boolean? = null,
+	val pageNumberStyle: String? = null,
+	val pageNumberTotal: Boolean? = null,
+	val pageNumberPosition: String? = null,
 	val paperStainsEnabled: Boolean? = null,
 	val coverBackdropEnabled: Boolean? = null,
 	val navBarType: String? = null,
@@ -1615,6 +1618,9 @@ private fun ReaderSettings.toJsonObject(): JsonObject =
 		direction?.let { put("direction", it) }
 		paperTextureEnabled?.let { put("paperTextureEnabled", it) }
 		pageEdgesEnabled?.let { put("pageEdgesEnabled", it) }
+		pageNumberStyle?.let { put("pageNumberStyle", it) }
+		pageNumberTotal?.let { put("pageNumberTotal", it) }
+		pageNumberPosition?.let { put("pageNumberPosition", it) }
 		paperStainsEnabled?.let { put("paperStainsEnabled", it) }
 		coverBackdropEnabled?.let { put("coverBackdropEnabled", it) }
 		navBarType?.let { put("navBarType", it) }

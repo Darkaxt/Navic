@@ -149,6 +149,24 @@ export const readerPaginationProfileWithObservedChapterCount = (
   })
 }
 
+/**
+ * Readable units per page pooled over every laid-out chapter (`{ size, pageCount }`), so unmeasured
+ * chapters are estimated from the book's density rather than one chapter's (a nearly empty title
+ * page or a footnote page would skew the whole book's page total). Null when nothing is measured.
+ */
+export const readerPaginationPooledUnitsPerPage = measured => {
+  let units = 0
+  let pages = 0
+  for (const entry of measured || []) {
+    const size = Number(entry?.size)
+    const count = Number(entry?.pageCount)
+    if (!(size > 0) || !(count > 0)) continue
+    units += size
+    pages += count
+  }
+  return pages > 0 ? units / pages : null
+}
+
 export const readerPaginationObservedChapterEntries = profile =>
   (profile?.chapters || [])
     .filter(chapter => chapter?.source === 'observed')

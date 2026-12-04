@@ -18,6 +18,7 @@ import {
   readerNormalizeChapterOpeningMargins,
   readerFitOverlongHeadingWords,
   readerCentreSpacePaddedNumerals,
+  readerPageNumberLookKey,
 } from './navic-reader-typography.js'
 import { stableHash } from './navic-reader-identity.js'
 import { readerPaperPlanDigest } from './navic-reader-paper-plan.js'
@@ -865,6 +866,7 @@ export const readerLiveIssuedRasterPlan = target => {
     coverBackdropEnabled: settings.coverBackdropEnabled !== false,
     illustrationsDigest: readerIllustrationsDigest(settings),
     livingPlateGrey: readerLivingPlateGreyKey(settings),
+    pageNumberLook: readerPageNumberLookKey(settings),
     contentRenderRevision: ReaderContentRenderRevision,
   }))
   const rasterProfileKey = stableHash(JSON.stringify({

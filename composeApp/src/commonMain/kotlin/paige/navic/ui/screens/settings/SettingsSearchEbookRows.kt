@@ -136,6 +136,37 @@ internal fun settingsSearchEbookRows(context: SettingsSearchContext): List<Searc
 			value = preferenceManager.readerPageEdgesEnabled,
 			onSetValue = { enabled -> preferenceManager.readerPageEdgesEnabled = enabled }
 		))
+		add(selectionRow(
+			id = "ebooks.page-number-style",
+			path = path(ebooks),
+			title = stringResource(Res.string.option_ebook_reader_page_number_style),
+			subtitle = stringResource(Res.string.subtitle_ebook_reader_page_number_style),
+			keywords = listOf("reader", "ebook", "page", "number", "folio", "style", "dashes", "dots"),
+			items = readerPageNumberStyleSearchOptions,
+			label = { style -> paige.navic.reader.readerPageNumberStyleSample(style) },
+			selection = paige.navic.reader.normalizedReaderPageNumberStyle(readerSettings.pageNumberStyle),
+			onSelect = { style -> preferenceManager.readerPageNumberStyle = style }
+		))
+		add(selectionRow(
+			id = "ebooks.page-number-position",
+			path = path(ebooks),
+			title = stringResource(Res.string.option_ebook_reader_page_number_position),
+			subtitle = stringResource(Res.string.subtitle_ebook_reader_page_number_position),
+			keywords = listOf("reader", "ebook", "page", "number", "folio", "position", "centre", "center", "edge", "corner"),
+			items = readerPageNumberPositionSearchOptions,
+			label = { position -> readerPageNumberPositionSearchLabel(position) },
+			selection = paige.navic.reader.normalizedReaderPageNumberPosition(readerSettings.pageNumberPosition),
+			onSelect = { position -> preferenceManager.readerPageNumberPosition = position }
+		))
+		add(switchRow(
+			id = "ebooks.page-number-total",
+			path = path(ebooks),
+			title = stringResource(Res.string.option_ebook_reader_page_number_total),
+			subtitle = stringResource(Res.string.subtitle_ebook_reader_page_number_total),
+			keywords = listOf("reader", "ebook", "page", "number", "total", "count", "folio"),
+			value = preferenceManager.readerPageNumberTotal,
+			onSetValue = { enabled -> preferenceManager.readerPageNumberTotal = enabled }
+		))
 		add(switchRow(
 			id = "ebooks.paper-stains",
 			path = path(ebooks),

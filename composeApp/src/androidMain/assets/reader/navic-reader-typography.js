@@ -1114,3 +1114,38 @@ export const readerContentCss = settings => {
   }
 `
 }
+
+// Page-number look (reader settings): a style, the book's total on or off, and the position
+// (centred under each page, or at the text column's outer edge). Defaults keep "12 / 966", centred.
+export const ReaderPageNumberStyles = ['plain', 'dashes', 'dots']
+
+export const readerPageNumberStyle = settings =>
+  ReaderPageNumberStyles.includes(settings?.pageNumberStyle) ? settings.pageNumberStyle : 'plain'
+
+export const readerPageNumberAtEdge = settings => settings?.pageNumberPosition === 'edge'
+
+export const readerFormatPageNumber = (page, total, settings) => {
+  const number = settings?.pageNumberTotal === false || !(Number(total) > 0) ? `${page}` : `${page} / ${total}`
+  const style = readerPageNumberStyle(settings)
+  return style === 'dashes' ? `– ${number} –` : style === 'dots' ? `· ${number} ·` : number
+}
+
+// Part of the page-cache key: page numbers are drawn into cached pages.
+export const readerPageNumberLookKey = settings =>
+  [
+    readerPageNumberStyle(settings),
+    settings?.pageNumberTotal === false ? 'no-total' : 'total',
+    readerPageNumberAtEdge(settings) ? 'edge' : 'center',
+  ].join('|')
+
+// The text column's outer edge in CSS px from the screen side: Foliate pads the view by gap/2 and
+// each column by G/2, G = c / (1 - c) * container (as in readerBindingTextLayout).
+export const readerPageNumberEdgeInset = pageBox => {
+  const width = Number(pageBox?.viewportWidth) || 0
+  const gap = parseFloat(pageBox?.foliateGap) / 100
+  const content = parseFloat(pageBox?.foliateContentGap) / 100
+  if (!Number.isFinite(gap)) return Math.round(width * 0.06)
+  const outer = width * gap / 2
+  const columnGap = Number.isFinite(content) && content < 1 ? content / (1 - content) * (width - 2 * outer) : 0
+  return Math.round((outer + columnGap / 2) * 100) / 100
+}

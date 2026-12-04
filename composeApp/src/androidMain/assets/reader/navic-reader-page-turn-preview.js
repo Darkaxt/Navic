@@ -17,6 +17,7 @@ import {
   readerIllustrationPlacements,
   readerViewportSize,
   setStylesImportant,
+  readerPageNumberLookKey,
 } from './navic-reader-helpers.js'
 import { readerPaperPalette } from './navic-reader-settings.js'
 import { readerBindingCaptureRects } from './navic-reader-binding.js'
@@ -546,6 +547,7 @@ function pageTurnRasterDescriptor(pageIndex) {
       .filter(placement => placement.livingPlayable === true)
       .map(placement => placement.sceneId)
       .join(','),  // Mirrors readerLivingPlateGreyKey (navic-reader-render-profile.js).
+    pageNumberLook: readerPageNumberLookKey(settings),
     // Mirrors ReaderContentRenderRevision (navic-reader-render-profile.js).
     contentRenderRevision: 29,
   }

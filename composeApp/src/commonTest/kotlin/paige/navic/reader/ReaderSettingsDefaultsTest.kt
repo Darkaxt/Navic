@@ -59,6 +59,9 @@ class ReaderSettingsDefaultsTest {
 				direction = ReaderDirectionDefault,
 				paperTextureEnabled = true,
 				pageEdgesEnabled = true,
+				pageNumberStyle = ReaderPageNumberStylePlain,
+				pageNumberTotal = true,
+				pageNumberPosition = ReaderPageNumberPositionCenter,
 				paperStainsEnabled = true,
 				illustrationsEnabled = true,
 				animationLevel = ReaderAnimationLevelModerate,
@@ -154,6 +157,9 @@ class ReaderSettingsDefaultsTest {
 				direction = ReaderDirectionRtl,
 				paperTextureEnabled = true,
 				pageEdgesEnabled = true,
+				pageNumberStyle = ReaderPageNumberStylePlain,
+				pageNumberTotal = true,
+				pageNumberPosition = ReaderPageNumberPositionCenter,
 				paperStainsEnabled = true,
 				illustrationsEnabled = true,
 				animationLevel = ReaderAnimationLevelModerate,
@@ -652,6 +658,24 @@ class ReaderSettingsDefaultsTest {
 				paged = true,
 				tapZone = ReaderTapZoneDisabled
 			).tapZone
+		)
+	}
+
+	@Test
+	fun readerSettingsNormalizePageNumberLook() {
+		val normalized = ReaderSettings(
+			pageNumberStyle = "roman",
+			pageNumberTotal = false,
+			pageNumberPosition = ReaderPageNumberPositionEdge
+		).normalizedReaderSettings()
+		assertEquals(ReaderPageNumberStylePlain, normalized.pageNumberStyle)
+		assertEquals(false, normalized.pageNumberTotal)
+		assertEquals(ReaderPageNumberPositionEdge, normalized.pageNumberPosition)
+		assertEquals("– 12 –", readerPageNumberStyleSample(ReaderPageNumberStyleDashes))
+		// Page numbers are drawn over the pages: they never ask the reader to keep a new layout.
+		assertEquals(
+			defaultReaderSettings().readerPageLayoutKey(),
+			defaultReaderSettings().copy(pageNumberPosition = ReaderPageNumberPositionEdge).readerPageLayoutKey()
 		)
 	}
 }

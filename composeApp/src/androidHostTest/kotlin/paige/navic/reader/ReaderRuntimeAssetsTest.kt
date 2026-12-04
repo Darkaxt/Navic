@@ -1326,7 +1326,8 @@ class ReaderRuntimeAssetsTest {
 		assertContains(shellCover, "if (!this.suppressedCoverSectionIndexes.has(sectionIndex) && !readerContentDocumentLooksLikeCover(")
 		// A page map cached while the cover still had pages must not be reused once it is suppressed.
 		val pagination = readerAssetRoot().resolve("navic-reader-pagination.js").readText()
-		assertContains(pagination, "coverSections: [...(this.suppressedCoverSectionIndexes || [])],")
+		assertContains(pagination, "function readerPaginationRenderMetadata(coverSections = this.suppressedCoverSectionIndexes) {")
+		assertContains(pagination, "coverSections: [...(coverSections || [])],")
 	}
 
 	@Test

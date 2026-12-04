@@ -37,6 +37,10 @@ internal fun ReaderSettings.readerPageLayoutKey(): Int =
 		paperPlan = null,
 		paperTextureEnabled = null,
 		pageEdgesEnabled = null,
+		// Page numbers are drawn over the pages; they never move the text.
+		pageNumberStyle = null,
+		pageNumberTotal = null,
+		pageNumberPosition = null,
 		paperStainsEnabled = null,
 		coverBackdropEnabled = null,
 		dragAnimationMode = null,

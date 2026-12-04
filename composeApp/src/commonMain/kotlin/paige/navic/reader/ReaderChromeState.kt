@@ -71,6 +71,14 @@ const val ReaderFontSourceSystem = "system"
 const val ReaderFontSourcePublisher = "publisher"
 const val ReaderFontSourceCustom = "custom"
 const val ReaderDirectionDefault = "default"
+// Page-number look: the style, the book's total on or off, and the position (navic-reader-typography.js).
+const val ReaderPageNumberStylePlain = "plain"
+const val ReaderPageNumberStyleDashes = "dashes"
+const val ReaderPageNumberStyleDots = "dots"
+val ReaderSupportedPageNumberStyles = listOf(ReaderPageNumberStylePlain, ReaderPageNumberStyleDashes, ReaderPageNumberStyleDots)
+const val ReaderPageNumberPositionCenter = "center"
+const val ReaderPageNumberPositionEdge = "edge"
+val ReaderSupportedPageNumberPositions = listOf(ReaderPageNumberPositionCenter, ReaderPageNumberPositionEdge)
 const val ReaderDirectionLtr = "ltr"
 const val ReaderDirectionRtl = "rtl"
 const val ReaderNavBarTypeVerticalRight = "vertical-right"
@@ -256,6 +264,20 @@ fun normalizedReaderTapZoneInvertMode(tapZoneInvertMode: String?): String =
 
 fun normalizedReaderOrientation(orientation: String?): String =
 	ReaderSupportedOrientations.firstOrNull { supported -> supported == orientation } ?: ReaderOrientationDefault
+
+fun normalizedReaderPageNumberStyle(style: String?): String =
+	ReaderSupportedPageNumberStyles.firstOrNull { supported -> supported == style } ?: ReaderPageNumberStylePlain
+
+fun normalizedReaderPageNumberPosition(position: String?): String =
+	ReaderSupportedPageNumberPositions.firstOrNull { supported -> supported == position } ?: ReaderPageNumberPositionCenter
+
+/** How a style prints page 12, shown as the style's own label. */
+fun readerPageNumberStyleSample(style: String?): String =
+	when (normalizedReaderPageNumberStyle(style)) {
+		ReaderPageNumberStyleDashes -> "– 12 –"
+		ReaderPageNumberStyleDots -> "· 12 ·"
+		else -> "12"
+	}
 
 fun normalizedReaderDirection(direction: String?): String =
 	ReaderSupportedDirections.firstOrNull { supported -> supported == direction } ?: ReaderDirectionDefault
@@ -724,6 +746,9 @@ fun defaultReaderSettings(): ReaderSettings =
 		direction = ReaderDirectionDefault,
 		paperTextureEnabled = true,
 		pageEdgesEnabled = true,
+		pageNumberStyle = ReaderPageNumberStylePlain,
+		pageNumberTotal = true,
+		pageNumberPosition = ReaderPageNumberPositionCenter,
 		paperStainsEnabled = true,
 		illustrationsEnabled = true,
 		animationLevel = ReaderAnimationLevelModerate,
@@ -779,6 +804,9 @@ fun normalizedReaderSettings(
 	direction: String? = ReaderDirectionDefault,
 	paperTextureEnabled: Boolean = true,
 	pageEdgesEnabled: Boolean = true,
+	pageNumberStyle: String? = ReaderPageNumberStylePlain,
+	pageNumberTotal: Boolean = true,
+	pageNumberPosition: String? = ReaderPageNumberPositionCenter,
 	paperStainsEnabled: Boolean = true,
 	illustrationsEnabled: Boolean = true,
 	animationLevel: String? = ReaderAnimationLevelModerate,
@@ -876,6 +904,9 @@ fun normalizedReaderSettings(
 		direction = normalizedReaderDirection(direction),
 		paperTextureEnabled = paperTextureEnabled,
 		pageEdgesEnabled = pageEdgesEnabled,
+		pageNumberStyle = normalizedReaderPageNumberStyle(pageNumberStyle),
+		pageNumberTotal = pageNumberTotal,
+		pageNumberPosition = normalizedReaderPageNumberPosition(pageNumberPosition),
 		paperStainsEnabled = paperStainsEnabled,
 		illustrationsEnabled = illustrationsEnabled,
 		animationLevel = normalizedReaderAnimationLevel(animationLevel),
@@ -942,6 +973,9 @@ fun ReaderSettings.normalizedReaderSettings(): ReaderSettings =
 		direction = direction,
 		paperTextureEnabled = paperTextureEnabled ?: true,
 		pageEdgesEnabled = pageEdgesEnabled ?: true,
+		pageNumberStyle = pageNumberStyle,
+		pageNumberTotal = pageNumberTotal ?: true,
+		pageNumberPosition = pageNumberPosition,
 		paperStainsEnabled = paperStainsEnabled ?: true,
 		illustrationsEnabled = illustrationsEnabled ?: true,
 		animationLevel = normalizedReaderAnimationLevel(animationLevel),

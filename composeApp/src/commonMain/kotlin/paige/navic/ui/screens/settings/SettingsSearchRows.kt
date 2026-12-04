@@ -27,6 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.toImmutableList
 import navic.composeapp.generated.resources.Res
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_position
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_position_center
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_position_edge
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_style
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_total
+import navic.composeapp.generated.resources.subtitle_ebook_reader_page_number_position
+import navic.composeapp.generated.resources.subtitle_ebook_reader_page_number_style
+import navic.composeapp.generated.resources.subtitle_ebook_reader_page_number_total
 import navic.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import paige.navic.domain.models.BinderyMaxBookGridColumns
@@ -288,6 +296,8 @@ internal val readerDimOverlaySearchOptions = listOf(0, 10, 20, 30, 40, 50, 60, 7
 internal val readerOrientationSearchOptions = ReaderSupportedOrientations
 internal val readerDirectionSearchOptions = ReaderSupportedDirections
 internal val readerNavBarTypeSearchOptions = ReaderSupportedNavBarTypes
+internal val readerPageNumberStyleSearchOptions = paige.navic.reader.ReaderSupportedPageNumberStyles
+internal val readerPageNumberPositionSearchOptions = paige.navic.reader.ReaderSupportedPageNumberPositions
 internal val readerFlowSearchOptions = ReaderSupportedFlowModes
 internal val readerPdfFitSearchOptions = ReaderSupportedPdfFitModes
 internal val readerPdfPageGapSearchOptions = listOf(0, 4, 8, 12, 16, 24, 32, 48)
@@ -334,6 +344,14 @@ internal fun readerDirectionSearchLabel(direction: String): String =
 		ReaderDirectionLtr -> stringResource(Res.string.option_ebook_reader_direction_ltr)
 		ReaderDirectionRtl -> stringResource(Res.string.option_ebook_reader_direction_rtl)
 		else -> stringResource(Res.string.option_ebook_reader_direction_default)
+	}
+
+@Composable
+internal fun readerPageNumberPositionSearchLabel(position: String): String =
+	if (position == paige.navic.reader.ReaderPageNumberPositionEdge) {
+		stringResource(Res.string.option_ebook_reader_page_number_position_edge)
+	} else {
+		stringResource(Res.string.option_ebook_reader_page_number_position_center)
 	}
 
 @Composable

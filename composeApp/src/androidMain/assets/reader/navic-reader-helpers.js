@@ -774,7 +774,11 @@ export const applyReaderPageNumberLayer = (layer, presentation) => {
     color,
     fontSize,
     bottom,
+    edgeInset = null,
   } = presentation
+  // At the outer edge each label is pinned to its side instead of centred.
+  const edge = Number.isFinite(edgeInset)
+  const side = slot => (edge && slot !== 'center' ? `${edgeInset}px` : null)
   if (spreadSlots) {
     layer.replaceChildren()
     for (const label of labels) {
@@ -784,9 +788,10 @@ export const applyReaderPageNumberLayer = (layer, presentation) => {
       slot.textContent = label.text
       setStylesImportant(slot, {
         position: 'absolute',
-        left: label.slot === 'left' ? '25%' : '75%',
+        left: edge ? (label.slot === 'left' ? side('left') : 'auto') : label.slot === 'left' ? '25%' : '75%',
+        right: edge && label.slot === 'right' ? side('right') : 'auto',
         bottom: '0',
-        transform: 'translateX(-50%)',
+        transform: edge ? 'none' : 'translateX(-50%)',
         background: 'transparent',
         border: '0',
         padding: '0',
@@ -801,10 +806,10 @@ export const applyReaderPageNumberLayer = (layer, presentation) => {
   layer.dataset.navicPageNumberTotal = String(pageCount || '')
   setStylesImportant(layer, {
     position: 'fixed',
-    left: spreadSlots ? '0' : '50%',
-    right: spreadSlots ? '0' : 'auto',
+    left: spreadSlots ? '0' : edge ? (labels[0]?.slot === 'left' ? side('left') : 'auto') : '50%',
+    right: spreadSlots ? '0' : edge && labels[0]?.slot === 'right' ? side('right') : 'auto',
     bottom,
-    transform: spreadSlots ? 'none' : 'translateX(-50%)',
+    transform: spreadSlots || edge ? 'none' : 'translateX(-50%)',
     'z-index': '2147483644',
     'pointer-events': 'none',
     'user-select': 'none',

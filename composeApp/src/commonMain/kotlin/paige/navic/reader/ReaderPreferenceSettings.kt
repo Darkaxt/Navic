@@ -87,6 +87,9 @@ fun PreferenceManager.readerDefaultSettings(): ReaderSettings {
 		direction = readerDirection,
 		paperTextureEnabled = readerPaperTextureEnabled,
 		pageEdgesEnabled = readerPageEdgesEnabled,
+		pageNumberStyle = readerPageNumberStyle,
+		pageNumberTotal = readerPageNumberTotal,
+		pageNumberPosition = readerPageNumberPosition,
 		paperStainsEnabled = readerPaperStainsEnabled,
 		illustrationsEnabled = readerIllustrationsEnabled,
 		animationLevel = readerAnimationLevel,
@@ -147,6 +150,9 @@ fun PreferenceManager.setReaderDefaultSettings(settings: ReaderSettings) {
 	readerDirection = normalized.direction ?: ReaderDirectionDefault
 	readerPaperTextureEnabled = normalized.paperTextureEnabled ?: true
 	readerPageEdgesEnabled = normalized.pageEdgesEnabled ?: true
+	readerPageNumberStyle = normalizedReaderPageNumberStyle(normalized.pageNumberStyle)
+	readerPageNumberTotal = normalized.pageNumberTotal ?: true
+	readerPageNumberPosition = normalizedReaderPageNumberPosition(normalized.pageNumberPosition)
 	readerPaperStainsEnabled = normalized.paperStainsEnabled ?: true
 	readerIllustrationsEnabled = normalized.illustrationsEnabled ?: true
 	readerAnimationLevel = normalizedReaderAnimationLevel(normalized.animationLevel)
@@ -245,6 +251,9 @@ private fun ReaderSettings.withReaderSettingsOverride(override: ReaderSettings):
 		direction = override.direction ?: direction,
 		paperTextureEnabled = override.paperTextureEnabled ?: paperTextureEnabled,
 		pageEdgesEnabled = override.pageEdgesEnabled ?: pageEdgesEnabled,
+		pageNumberStyle = override.pageNumberStyle ?: pageNumberStyle,
+		pageNumberTotal = override.pageNumberTotal ?: pageNumberTotal,
+		pageNumberPosition = override.pageNumberPosition ?: pageNumberPosition,
 		paperStainsEnabled = override.paperStainsEnabled ?: paperStainsEnabled,
 		illustrationsEnabled = override.illustrationsEnabled ?: illustrationsEnabled,
 		animationLevel = override.animationLevel ?: animationLevel,
@@ -305,6 +314,9 @@ private fun ReaderSettings.normalizedReaderOverrideSettings(): ReaderSettings {
 		direction = if (direction != null) normalized.direction else null,
 		paperTextureEnabled = if (paperTextureEnabled != null) normalized.paperTextureEnabled else null,
 		pageEdgesEnabled = if (pageEdgesEnabled != null) normalized.pageEdgesEnabled else null,
+		pageNumberStyle = if (pageNumberStyle != null) normalized.pageNumberStyle else null,
+		pageNumberTotal = if (pageNumberTotal != null) normalized.pageNumberTotal else null,
+		pageNumberPosition = if (pageNumberPosition != null) normalized.pageNumberPosition else null,
 		paperStainsEnabled = if (paperStainsEnabled != null) normalized.paperStainsEnabled else null,
 		illustrationsEnabled = if (illustrationsEnabled != null) normalized.illustrationsEnabled else null,
 		animationLevel = if (animationLevel != null) normalized.animationLevel else null,
@@ -404,6 +416,9 @@ private fun JsonObject.toReaderSettings(): ReaderSettings =
 		direction = stringValue("direction"),
 		paperTextureEnabled = booleanValue("paperTextureEnabled"),
 		pageEdgesEnabled = booleanValue("pageEdgesEnabled"),
+		pageNumberStyle = stringValue("pageNumberStyle"),
+		pageNumberTotal = booleanValue("pageNumberTotal"),
+		pageNumberPosition = stringValue("pageNumberPosition"),
 		paperStainsEnabled = booleanValue("paperStainsEnabled"),
 		illustrationsEnabled = booleanValue("illustrationsEnabled"),
 		animationLevel = stringValue("animationLevel"),
@@ -461,6 +476,9 @@ private fun ReaderSettings.toJsonObject(): JsonObject =
 		direction?.let { put("direction", it) }
 		paperTextureEnabled?.let { put("paperTextureEnabled", it) }
 		pageEdgesEnabled?.let { put("pageEdgesEnabled", it) }
+		pageNumberStyle?.let { put("pageNumberStyle", it) }
+		pageNumberTotal?.let { put("pageNumberTotal", it) }
+		pageNumberPosition?.let { put("pageNumberPosition", it) }
 		paperStainsEnabled?.let { put("paperStainsEnabled", it) }
 		illustrationsEnabled?.let { put("illustrationsEnabled", it) }
 		animationLevel?.let { put("animationLevel", it) }

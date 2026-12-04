@@ -411,7 +411,7 @@ class ReaderRuntimeNavigationFlowTest {
 			.substringAfter("applyReaderViewportLayoutToProfilerView(profileView, settings = this.readerSettings) {")
 			.substringBefore("\n  applyPdfImageSettings")
 		val renderMetadata = bridgeText
-			.substringAfter("readerPaginationRenderMetadata() {")
+			.substringAfter("readerPaginationRenderMetadata(coverSections = this.suppressedCoverSectionIndexes) {")
 			.substringBefore("\n  readerPaginationRenderFingerprint")
 
 		assertContains(bridgeText, "readerAdaptiveFoliatePageBox")

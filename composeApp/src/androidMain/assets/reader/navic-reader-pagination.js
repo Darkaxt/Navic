@@ -128,6 +128,9 @@ import {
   readerViewportSize,
   withReaderViewportOverride,
   readerAdaptiveFoliatePageBox,
+  readerFormatPageNumber,
+  readerPageNumberAtEdge,
+  readerPageNumberEdgeInset,
   readerStartLocatorHasPosition,
   flattenReaderNavigationItems,
   readerNavigationItemMatches,
@@ -135,6 +138,7 @@ import {
   readerBuildPaginationProfile,
   readerPaginationProfileWithObservedChapterCount,
   readerPaginationObservedChapterEntries,
+  readerPaginationPooledUnitsPerPage,
   readerPaginationPositionForLocator,
   readerTypographyCss,
   readerParagraphSpacingCss,
@@ -454,7 +458,7 @@ function readerSettingsRequirePaginationReplacement(currentSettings = {}, nextSe
     JSON.stringify(readerPaginationSettingsMetadata(nextSettings))
 }
 
-function readerPaginationRenderMetadata() {
+function readerPaginationRenderMetadata(coverSections = this.suppressedCoverSectionIndexes) {
   const viewport = readerViewportSize()
   const settings = this.readerSettings || {}
   const width = Number(viewport.width)
@@ -470,7 +474,7 @@ function readerPaginationRenderMetadata() {
     spreadMode: width >= height ? 'dual' : 'single',
     ...this.readerPaginationSettingsMetadata(settings),
     adaptivePageBox,
-    coverSections: [...(this.suppressedCoverSectionIndexes || [])],
+    coverSections: [...(coverSections || [])],
     runtimeVersion: 'navic-reader-pagination-profile-7',
   }
 }
@@ -893,10 +897,15 @@ function readerBuildPaginationProfileFromSectionPosition(detail, sectionPosition
     this.observedChapterKey(normalizedSectionIndex, currentSection),
     Math.max(1, Math.floor(currentSectionPageCount))
   )
+  const measured = sections.map((section, index) => ({
+    size: readerSectionIsReadable(section) && !this.sectionTargetsCover(section, index) ? Number(sectionSizes[index]) : 0,
+    pageCount: this.observedChapterPageCounts.get(this.observedChapterKey(index, section)) || 0,
+  }))
   const readableUnitsPerPage =
-    Number.isFinite(currentSectionSize) && currentSectionSize > 0
+    readerPaginationPooledUnitsPerPage(measured) ??
+    (Number.isFinite(currentSectionSize) && currentSectionSize > 0
       ? currentSectionSize / currentSectionPageCount
-      : ReaderReflowableReadableUnitsPerSyntheticPage
+      : ReaderReflowableReadableUnitsPerSyntheticPage)
   if (!Number.isFinite(readableUnitsPerPage) || readableUnitsPerPage <= 0) return null
   const chapters = sections.map((section, index) => {
     if (!readerSectionIsReadable(section) || this.sectionTargetsCover(section, index)) {
@@ -925,6 +934,36 @@ function readerBuildPaginationProfileFromSectionPosition(detail, sectionPosition
   return readerBuildPaginationProfile({ fingerprint, chapters, render: this.readerPaginationRenderMetadata() })
 }
 
+// A cover is recognised only when its document loads, often after the complete measurement, and that
+// changes the fingerprint by the cover set alone. Carry the measured profile over without the cover's
+// pages instead of falling back to estimates from the few chapters laid out so far.
+function readerPaginationProfileAcrossCoverChange(previous, fingerprint) {
+  if (!this.isCompletePaginationProfile(previous)) return null
+  // Covers are only ever added, so the measured profile's cover set is a subset of today's (books have one or two).
+  const covers = [...(this.suppressedCoverSectionIndexes || [])]
+  if (!covers.length || covers.length > 4) return null
+  let newCovers = null
+  for (let mask = 0; mask < (1 << covers.length) - 1 && !newCovers; mask += 1) {
+    const earlier = covers.filter((_, bit) => mask & (1 << bit))
+    if (readerPaginationFingerprint(this.readerPaginationRenderMetadata(earlier)) === previous.fingerprint) {
+      newCovers = new Set(covers.filter(index => !earlier.includes(index)))
+    }
+  }
+  if (!newCovers) return null
+  const profile = this.paginationProfileWithCommitReceiptAuthority(readerBuildPaginationProfile({
+    fingerprint,
+    chapters: previous.chapters.filter(chapter => !newCovers.has(chapter.spineIndex)),
+    render: this.readerPaginationRenderMetadata(),
+  }))
+  this.writeCachedPaginationProfile(profile)
+  readerTrace('pagination-profile:cover-carried', {
+    fingerprint,
+    pageCount: profile.pageCount,
+    previousPageCount: previous.pageCount,
+  })
+  return profile
+}
+
 function readerEnsurePaginationProfile(detail, sectionPosition) {
   if (this.view?.isFixedLayout === true) return null
   const fingerprint = this.readerPaginationRenderFingerprint()
@@ -940,7 +979,8 @@ function readerEnsurePaginationProfile(detail, sectionPosition) {
   }
   if (this.paginationFingerprint !== fingerprint) {
     this.paginationFingerprint = fingerprint
-    const cachedProfile = this.readCachedPaginationProfile(fingerprint)
+    const cachedProfile = this.readCachedPaginationProfile(fingerprint) ??
+      this.readerPaginationProfileAcrossCoverChange(this.paginationProfile, fingerprint)
     this.paginationProfile = this.paginationProfileMeasurementInProgress && !this.isCompletePaginationProfile(cachedProfile)
       ? null
       : cachedProfile
@@ -1384,15 +1424,22 @@ function readerPageNumberSpreadLabels(pagePosition) {
     .filter(label => Number.isFinite(label.page) && label.page > 0)
     .map(label => ({
       ...label,
-      text: `${label.page} / ${pageCount}`,
+      text: readerFormatPageNumber(label.page, pageCount, this.readerSettings),
     }))
 }
 
 function readerPageNumberPresentation(pageNumberPosition, label, fontFamily = this.readerPageNumberFontFamily()) {
   const spreadSlots = this.readerPageNumberUsesSpreadSlots(pageNumberPosition)
+  const settings = this.readerSettings || {}
+  const pageBox = readerAdaptiveFoliatePageBox(readerViewportSize(), settings)
+  const edge = readerPageNumberAtEdge(settings)
+  const page = Math.floor(Number(pageNumberPosition.pageIndex)) + 1
+  // A single page's outer edge alternates like a printed book: odd pages right, even pages left.
+  const single = { slot: edge ? (page % 2 ? 'right' : 'left') : 'center', text: readerFormatPageNumber(page, pageNumberPosition.pageCount, settings) }
   return {
     spreadSlots,
-    labels: spreadSlots ? this.readerPageNumberSpreadLabels(pageNumberPosition) : [{ slot: 'center', text: label }],
+    labels: spreadSlots ? this.readerPageNumberSpreadLabels(pageNumberPosition) : [single],
+    edgeInset: edge ? readerPageNumberEdgeInset(pageBox) : null,
     pageCount: pageNumberPosition.pageCount,
     fontFamily,
     fontWeight: readerFontWeightValue(this.readerSettings),
@@ -1401,7 +1448,7 @@ function readerPageNumberPresentation(pageNumberPosition, label, fontFamily = th
     blendMode: readerPageNumberBlendMode(this.readerSettings),
     color: 'var(--reader-foreground)',
     fontSize: '0.82rem',
-    bottom: readerPageNumberBottom(readerAdaptiveFoliatePageBox(readerViewportSize(), this.readerSettings || {})),
+    bottom: readerPageNumberBottom(pageBox),
   }
 }
 
@@ -1528,6 +1575,7 @@ export const NavicReaderPaginationMethods = {
   ensureCompletePaginationProfile,
   shouldUseFreshPaginationProfile,
   readerBuildPaginationProfileFromSectionPosition,
+  readerPaginationProfileAcrossCoverChange,
   readerEnsurePaginationProfile,
   readerPaginationProfilePosition,
   reflowableStableBookPageModel,

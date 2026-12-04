@@ -18,6 +18,14 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import kotlinx.coroutines.launch
 import kotlinx.collections.immutable.toImmutableList
 import navic.composeapp.generated.resources.Res
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_position
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_position_center
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_position_edge
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_style
+import navic.composeapp.generated.resources.option_ebook_reader_page_number_total
+import navic.composeapp.generated.resources.subtitle_ebook_reader_page_number_position
+import navic.composeapp.generated.resources.subtitle_ebook_reader_page_number_style
+import navic.composeapp.generated.resources.subtitle_ebook_reader_page_number_total
 import navic.composeapp.generated.resources.action_cancel
 import navic.composeapp.generated.resources.action_delete
 import navic.composeapp.generated.resources.action_download
@@ -457,6 +465,28 @@ fun SettingsEbooksScreen() {
 						subtitle = { Text(stringResource(Res.string.subtitle_ebook_reader_page_edges)) },
 						value = preferenceManager.readerPageEdgesEnabled,
 						onSetValue = { enabled -> preferenceManager.readerPageEdgesEnabled = enabled }
+					)
+					SettingSelectionRow(
+						title = { Text(stringResource(Res.string.option_ebook_reader_page_number_style)) },
+						items = paige.navic.reader.ReaderSupportedPageNumberStyles.toImmutableList(),
+						label = { style -> paige.navic.reader.readerPageNumberStyleSample(style) },
+						description = stringResource(Res.string.subtitle_ebook_reader_page_number_style),
+						selection = paige.navic.reader.normalizedReaderPageNumberStyle(settings.pageNumberStyle),
+						onSelect = { style -> preferenceManager.readerPageNumberStyle = style }
+					)
+					SettingSelectionRow(
+						title = { Text(stringResource(Res.string.option_ebook_reader_page_number_position)) },
+						items = paige.navic.reader.ReaderSupportedPageNumberPositions.toImmutableList(),
+						label = { position -> readerPageNumberPositionSearchLabel(position) },
+						description = stringResource(Res.string.subtitle_ebook_reader_page_number_position),
+						selection = paige.navic.reader.normalizedReaderPageNumberPosition(settings.pageNumberPosition),
+						onSelect = { position -> preferenceManager.readerPageNumberPosition = position }
+					)
+					SettingSwitchRow(
+						title = { Text(stringResource(Res.string.option_ebook_reader_page_number_total)) },
+						subtitle = { Text(stringResource(Res.string.subtitle_ebook_reader_page_number_total)) },
+						value = preferenceManager.readerPageNumberTotal,
+						onSetValue = { enabled -> preferenceManager.readerPageNumberTotal = enabled }
 					)
 					SettingSwitchRow(
 						title = { Text(stringResource(Res.string.option_ebook_reader_paper_stains)) },
