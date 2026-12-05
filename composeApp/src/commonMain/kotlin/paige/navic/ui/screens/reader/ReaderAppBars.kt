@@ -30,6 +30,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,17 +111,37 @@ internal fun KomikkuReaderAppBars(
 	// Frosted menu (the default): the page shows blurred through the bars; off, they stay solid.
 	val preferenceManager = koinInject<PreferenceManager>()
 	val frosted = preferenceManager.readerFrostedMenuEnabled
-	var backdrop by remember { mutableStateOf<ReaderPageBackdropImage?>(null) }
+	// Kept while the menu hides for the settings sheet's filter tab; replaced on the next opening.
+	// While frosted, the menu waits for its backdrop (or a failed copy, then solid): showing it
+	// before would flash the solid bars for a frame or two.
+	var backdropSettled by remember { mutableStateOf(false) }
 	LaunchedEffect(visible, frosted) {
-		backdrop = null
-		if (visible && frosted) ReaderPageBackdropSource.capture?.invoke { captured -> backdrop = captured }
+		if (!frosted) {
+			ReaderPageBackdropSource.current = null
+			backdropSettled = true
+		} else if (visible) {
+			ReaderPageBackdropSource.current = null
+			backdropSettled = false
+			val capture = ReaderPageBackdropSource.capture
+			if (capture == null) {
+				backdropSettled = true
+			} else {
+				capture { captured ->
+					ReaderPageBackdropSource.current = captured
+					backdropSettled = true
+				}
+			}
+		}
 	}
-	val frostedTint = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surface else Color.White
-	val showChapterNavigator = visible && !controllerState.shellCoverVisible
-	val showBottomBar = visible && !controllerState.shellCoverVisible
+	val backdrop = ReaderPageBackdropSource.current
+	val menuShown = visible && (!frosted || backdropSettled)
+	val showChapterNavigator = menuShown && !controllerState.shellCoverVisible
+	val showBottomBar = menuShown && !controllerState.shellCoverVisible
+	CompositionLocalProvider(LocalReaderMenuBackdrop provides backdrop) {
+	ReaderFrostedMenuTheme {
 	Column(modifier = modifier.fillMaxHeight()) {
 		AnimatedVisibility(
-			visible = visible,
+			visible = menuShown,
 			enter = slideInVertically(initialOffsetY = { -it }, animationSpec = readerBarsSlideAnimationSpec) +
 				fadeIn(animationSpec = readerBarsFadeAnimationSpec),
 			exit = slideOutVertically(targetOffsetY = { -it }, animationSpec = readerBarsSlideAnimationSpec) +
@@ -135,7 +157,7 @@ internal fun KomikkuReaderAppBars(
 				onWhispersyncPlayer = onWhispersyncPlayer,
 				modifier = Modifier
 					.fillMaxWidth()
-					.readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Bottom)
+					.readerMenuGlass(RectangleShape, backgroundColor)
 					.pointerInput(Unit) {}
 			)
 		}
@@ -241,12 +263,14 @@ internal fun KomikkuReaderAppBars(
 					onSettings = onSettings,
 					modifier = Modifier
 						.fillMaxWidth()
-						.readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Top)
+						.readerMenuGlass(RectangleShape, backgroundColor)
 						.padding(horizontal = 36.dp, vertical = 12.dp)
 						.windowInsetsPadding(WindowInsets.navigationBars)
 				)
 			}
 		}
+	}
+	}
 	}
 }
 

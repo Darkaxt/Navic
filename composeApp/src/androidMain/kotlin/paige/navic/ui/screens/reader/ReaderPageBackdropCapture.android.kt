@@ -36,7 +36,7 @@ internal fun readerCapturePageBackdrop(
 		(height / ReaderPageBackdropDownscale).coerceAtLeast(1),
 		Bitmap.Config.ARGB_8888
 	)
-	val location = IntArray(2).also(view::getLocationInWindow)
+	val location = IntArray(2).also(view::getLocationOnScreen)
 	val radius = readerBackdropBoxRadius(ReaderFrostedMenuLook.BlurPx.toFloat() / ReaderPageBackdropDownscale)
 	try {
 		PixelCopy.request(view, copy, { result ->
@@ -52,8 +52,8 @@ internal fun readerCapturePageBackdrop(
 			onResult(
 				ReaderPageBackdropImage(
 					image = copy.asImageBitmap(),
-					leftInWindow = location[0].toFloat(),
-					topInWindow = location[1].toFloat(),
+					leftOnScreen = location[0].toFloat(),
+					topOnScreen = location[1].toFloat(),
 					width = width.toFloat(),
 					height = height.toFloat()
 				)

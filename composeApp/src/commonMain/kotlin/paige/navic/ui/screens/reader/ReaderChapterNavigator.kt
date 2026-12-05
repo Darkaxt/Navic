@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -84,10 +85,13 @@ internal fun KomikkuChapterNavigator(
 	val backgroundColor = MaterialTheme.colorScheme
 		.surfaceColorAtElevation(3.dp)
 		.copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
+	// Frosted menu: the buttons' fill is the frosted surface behind them.
+	val buttonFill = if (readerMenuIsFrosted()) Color.Transparent else backgroundColor
+	val buttonSurface = Modifier.readerMenuGlass(CircleShape, backgroundColor)
 	val buttonColor = IconButtonDefaults.filledIconButtonColors(
-		containerColor = backgroundColor,
-		disabledContainerColor = backgroundColor,
-		contentColor = MaterialTheme.colorScheme.primary
+		containerColor = buttonFill,
+		disabledContainerColor = buttonFill,
+		contentColor = if (readerMenuIsFrosted()) ReaderFrostedMenuLook.Ink else MaterialTheme.colorScheme.primary
 	)
 	val textColor = MaterialTheme.colorScheme.onSurface
 	val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -102,7 +106,8 @@ internal fun KomikkuChapterNavigator(
 			FilledIconButton(
 				enabled = if (isRtl) enabledNext else enabledPrevious,
 				onClick = if (isRtl) onNextChapter else onPreviousChapter,
-				colors = buttonColor
+				colors = buttonColor,
+				modifier = buttonSurface
 			) {
 				Icon(
 					Icons.Outlined.SkipPrevious,
@@ -117,8 +122,7 @@ internal fun KomikkuChapterNavigator(
 					Row(
 						modifier = Modifier
 							.weight(1f)
-							.clip(RoundedCornerShape(24.dp))
-							.background(backgroundColor)
+							.readerMenuGlass(RoundedCornerShape(24.dp), backgroundColor)
 							.padding(horizontal = 16.dp),
 						verticalAlignment = Alignment.CenterVertically
 					) {
@@ -168,7 +172,8 @@ internal fun KomikkuChapterNavigator(
 			FilledIconButton(
 				enabled = if (isRtl) enabledPrevious else enabledNext,
 				onClick = if (isRtl) onPreviousChapter else onNextChapter,
-				colors = buttonColor
+				colors = buttonColor,
+				modifier = buttonSurface
 			) {
 				Icon(
 					Icons.Outlined.SkipNext,
@@ -220,6 +225,7 @@ private fun KomikkuChapterProgressSlider(
 		enabled = enabled,
 		valueRange = valueRange,
 		steps = (valueRange.last - valueRange.first - 1).coerceAtLeast(0),
+		colors = readerMenuSliderColors(),
 		interactionSource = interactionSource
 	)
 }
@@ -241,10 +247,13 @@ private fun KomikkuChapterNavigatorVertical(
 	val backgroundColor = MaterialTheme.colorScheme
 		.surfaceColorAtElevation(3.dp)
 		.copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
+	// Frosted menu: the buttons' fill is the frosted surface behind them.
+	val buttonFill = if (readerMenuIsFrosted()) Color.Transparent else backgroundColor
+	val buttonSurface = Modifier.readerMenuGlass(CircleShape, backgroundColor)
 	val buttonColor = IconButtonDefaults.filledIconButtonColors(
-		containerColor = backgroundColor,
-		disabledContainerColor = backgroundColor,
-		contentColor = MaterialTheme.colorScheme.primary
+		containerColor = buttonFill,
+		disabledContainerColor = buttonFill,
+		contentColor = if (readerMenuIsFrosted()) ReaderFrostedMenuLook.Ink else MaterialTheme.colorScheme.primary
 	)
 	val textColor = MaterialTheme.colorScheme.onSurface
 
@@ -257,7 +266,8 @@ private fun KomikkuChapterNavigatorVertical(
 		FilledIconButton(
 			enabled = enabledPrevious,
 			onClick = onPreviousChapter,
-			colors = buttonColor
+			colors = buttonColor,
+			modifier = buttonSurface
 		) {
 			Icon(
 				Icons.Outlined.SkipPrevious,
@@ -270,8 +280,7 @@ private fun KomikkuChapterNavigatorVertical(
 			Column(
 				modifier = Modifier
 					.weight(1f)
-					.clip(RoundedCornerShape(24.dp))
-					.background(backgroundColor)
+					.readerMenuGlass(RoundedCornerShape(24.dp), backgroundColor)
 					.padding(vertical = 16.dp),
 				horizontalAlignment = Alignment.CenterHorizontally
 			) {
@@ -302,7 +311,8 @@ private fun KomikkuChapterNavigatorVertical(
 		FilledIconButton(
 			enabled = enabledNext,
 			onClick = onNextChapter,
-			colors = buttonColor
+			colors = buttonColor,
+			modifier = buttonSurface
 		) {
 			Icon(
 				Icons.Outlined.SkipNext,

@@ -467,7 +467,7 @@ class ReaderRuntimeCommonChromeTest {
 		val bottomChromeBody = appBarsText.substringAfter("private fun KomikkuReaderBottomBar(")
 
 		assertContains(navigatorText, "KomikkuChapterNavigatorVertical(")
-		assertContains(appBarsBody, "val showChapterNavigator = visible && !controllerState.shellCoverVisible")
+		assertContains(appBarsBody, "val showChapterNavigator = menuShown && !controllerState.shellCoverVisible")
 		assertContains(appBarsBody, "visible = showChapterNavigator")
 		assertContains(appBarsBody, "if (navBarType == ReaderNavBarTypeBottom && !controllerState.shellCoverVisible)")
 		assertContains(appBarsBody, "ReaderNavBarTypeVerticalRight")
@@ -610,7 +610,8 @@ class ReaderRuntimeCommonChromeTest {
 	fun commonReaderBottomMenuDoesNotRenderOverShellCover() {
 		val appBarsText = readerCommonUiFile("ReaderAppBars.kt").readText()
 
-		assertContains(appBarsText, "val showBottomBar = visible && !controllerState.shellCoverVisible")
+		assertContains(appBarsText, "val showBottomBar = menuShown && !controllerState.shellCoverVisible")
+		assertContains(appBarsText, "val menuShown = visible && (!frosted || backdropSettled)")
 		assertContains(appBarsText, "visible = showBottomBar")
 		assertFalse(
 			appBarsText.contains("visible = visible,\n\t\t\tenter = slideInVertically(initialOffsetY = { it }"),
@@ -868,8 +869,8 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(appBarsBody, ".surfaceColorAtElevation(3.dp)")
 		assertContains(appBarsBody, ".copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)")
 		// The solid Komikku colour stays the fallback of the Frosted menu's bar background.
-		assertContains(appBarsBody, ".readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Bottom)")
-		assertContains(appBarsBody, ".readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Top)")
+		assertContains(appBarsBody, ".readerMenuGlass(RectangleShape, backgroundColor)")
+		assertContains(appBarsBody, "LocalReaderMenuBackdrop provides backdrop")
 		assertContains(appBarsBody, "preferenceManager.readerFrostedMenuEnabled")
 		assertContains(appBarsBody, ".windowInsetsPadding(WindowInsets.navigationBars)")
 		assertFalse(

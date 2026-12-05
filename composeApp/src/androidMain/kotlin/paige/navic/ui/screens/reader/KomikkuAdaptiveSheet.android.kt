@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -131,7 +132,8 @@ private fun KomikkuAdaptiveSheetContent(
 					)
 					.systemBarsPadding()
 					.padding(vertical = 16.dp)
-					.then(modifier),
+					.then(modifier)
+					.readerSheetGlass(),
 				shape = MaterialTheme.shapes.extraLarge,
 				color = MaterialTheme.colorScheme.surfaceContainerHigh,
 				contentColor = MaterialTheme.colorScheme.onSurface,
@@ -209,6 +211,7 @@ private fun KomikkuAdaptiveSheetContent(
 								?: 0
 						)
 					}
+					.readerSheetGlass()
 					.anchoredDraggable(
 						state = anchoredDraggableState,
 						orientation = Orientation.Vertical,
@@ -288,3 +291,8 @@ private fun <T> AnchoredDraggableState<T>.preUpPostDownNestedScrollConnection(
 	@JvmName("offsetToFloat")
 	private fun Offset.toFloat(): Float = this.y
 }
+
+/** The settings sheet opened from a Frosted menu is the menu's glass; otherwise unchanged. */
+@Composable
+private fun Modifier.readerSheetGlass(): Modifier =
+	if (readerMenuIsFrosted()) readerMenuGlass(MaterialTheme.shapes.extraLarge, Color.Transparent) else this

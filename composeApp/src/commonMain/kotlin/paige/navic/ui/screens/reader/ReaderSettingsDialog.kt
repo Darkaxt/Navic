@@ -32,6 +32,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -261,6 +262,9 @@ internal fun KomikkuReaderSettingsDialog(
 		}
 	}
 
+	// Frosted menu: the sheet is the same glass as the menu it opens from.
+	CompositionLocalProvider(LocalReaderMenuBackdrop provides ReaderPageBackdropSource.current) {
+	ReaderFrostedMenuTheme {
 	BoxWithConstraints {
 		val compactTabLabels = maxWidth < 520.dp
 		val settingsDimAmount = if (tabs[pagerState.currentPage] == KomikkuSettingsTab.CustomFilter) 0f else 0.5f
@@ -316,6 +320,8 @@ internal fun KomikkuReaderSettingsDialog(
 				}
 			}
 		}
+	}
+	}
 	}
 }
 
