@@ -1216,7 +1216,8 @@ private enum class ReaderPagePhysicalDispatchMode {
 
 private class KomikkuReaderNativeViewerContainer(context: Context) :
 	FrameLayout(context),
-	ReaderSettingsWebViewMutationHost {
+	ReaderSettingsWebViewMutationHost,
+	ReaderJumpObserver {
 	private val viewerContentContainer = FrameLayout(context)
 	private val livingPlateOverlay = ReaderLivingPlateOverlay(context)
 	private val livingPlateStorage = AndroidReaderIllustrationStorage(context)
@@ -1230,6 +1231,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			size > LivingPlatePageMemoryLimit
 	}
 	private val livingPlateProbe = Runnable { probeLivingPlates() }
+	// A jump was sent: the page's plates belong to the page it leaves until its new location arrives.
+	private var livingPlatesAwaitJumpLocation = false
 	/** #82: the document figures on the settled page, in this view's pixels, for the tap that shows their text. */
 	private var documentFigureTargets: List<Pair<String, android.graphics.Rect>> = emptyList()
 	private var documentFigureRevealed = false
@@ -2035,6 +2038,12 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		livingPlateOverlay.clear()
 	}
 
+	override fun onReaderJumpDispatched() {
+		livingPlatesAwaitJumpLocation = true
+		stopLivingPlates()
+		closeDocumentFigures()
+	}
+
 	/**
 	 * The startup cover and the preparation panel hide the page without moving it, so lifting
 	 * them is when a book opened onto a plate starts its living plate.
@@ -2054,7 +2063,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	}
 
 	private fun probeLivingPlates() {
-		if (livingPlatesCovered || !isAttachedToWindow || windowVisibility != VISIBLE || shellCoverVisible) return
+		if (livingPlatesAwaitJumpLocation || livingPlatesCovered || !isAttachedToWindow || windowVisibility != VISIBLE || shellCoverVisible) return
 		val curlVisible = playLikeCurlController.surfaceView.alpha != 0f
 		if (curlVisible || playLikeCurlController.ownsInlineRasterShieldPresentation) {
 			if (++livingPlateProbeAttempts < LivingPlateProbeAttemptLimit) {
@@ -2429,7 +2438,9 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			)
 		}
 		val visualLocationBecameKnown = pageTurnVisualPageIndex == null && normalized != null
-		if (pageTurnVisualPageIndex != normalized || sessionChanged) {
+		val jumpLanded = livingPlatesAwaitJumpLocation
+		livingPlatesAwaitJumpLocation = false
+		if (pageTurnVisualPageIndex != normalized || sessionChanged || jumpLanded) {
 			scheduleLivingPlateProbe()
 			if (sessionChanged) livingPlatePages.clear() else showRememberedLivingPlates(normalized)
 		}

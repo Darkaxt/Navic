@@ -23,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,9 +122,10 @@ internal fun KomikkuChapterNavigator(
 							.padding(horizontal = 16.dp),
 						verticalAlignment = Alignment.CenterVertically
 					) {
+						var previewPage by remember { mutableStateOf<Int?>(null) }
 						Box(contentAlignment = Alignment.CenterEnd) {
 							Text(
-								text = currentPageText,
+								text = previewPage?.toString() ?: currentPageText,
 								color = textColor
 							)
 							Text(text = totalPages.toString(), color = Color.Transparent)
@@ -130,7 +133,7 @@ internal fun KomikkuChapterNavigator(
 						val haptic = LocalHapticFeedback.current
 						val interactionSource = remember { MutableInteractionSource() }
 						val sliderDragged by interactionSource.collectIsDraggedAsState()
-						LaunchedEffect(currentPage) {
+						LaunchedEffect(previewPage ?: currentPage) {
 							if (sliderDragged) {
 								haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 							}
@@ -149,6 +152,7 @@ internal fun KomikkuChapterNavigator(
 									onPageIndexChange(page - 1)
 								}
 							},
+							onPreviewChange = { previewPage = it },
 							interactionSource = interactionSource
 						)
 						Text(
@@ -186,11 +190,32 @@ private fun KomikkuChapterProgressSlider(
 	onValueChange: (Int) -> Unit,
 	modifier: Modifier = Modifier,
 	enabled: Boolean = true,
+	onPreviewChange: (Int?) -> Unit = {},
 	interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
 ) {
+	// A book jump takes seconds to land. Seeking on every drag step queued a stream of jumps that
+	// landed late and out of order while the thumb followed them, so follow the finger and jump once.
+	var dragValue by remember { mutableStateOf<Int?>(null) }
+	// The thumb and label stay on the chosen page until the jump lands, instead of springing back.
+	LaunchedEffect(value) {
+		dragValue = null
+		onPreviewChange(null)
+	}
 	KomikkuIntegerSlider(
-		value = value,
-		onValueChange = onValueChange,
+		value = dragValue ?: value,
+		onValueChange = { page ->
+			dragValue = page
+			onPreviewChange(page)
+		},
+		onValueChangeFinished = {
+			val target = dragValue
+			if (target == null || target == value) {
+				dragValue = null
+				onPreviewChange(null)
+			} else {
+				onValueChange(target)
+			}
+		},
 		modifier = modifier,
 		enabled = enabled,
 		valueRange = valueRange,
@@ -250,8 +275,9 @@ private fun KomikkuChapterNavigatorVertical(
 					.padding(vertical = 16.dp),
 				horizontalAlignment = Alignment.CenterHorizontally
 			) {
+				var previewPage by remember { mutableStateOf<Int?>(null) }
 				Text(
-					text = currentPageText,
+					text = previewPage?.toString() ?: currentPageText,
 					color = textColor
 				)
 				KomikkuVerticalChapterProgressRail(
@@ -261,7 +287,8 @@ private fun KomikkuChapterNavigatorVertical(
 						},
 					currentPage = currentPage,
 					totalPages = totalPages,
-					onPageChange = { page -> onPageIndexChange(page - 1) }
+					onPageChange = { page -> onPageIndexChange(page - 1) },
+					onPreviewChange = { previewPage = it }
 				)
 				Text(
 					text = totalPages.toString(),
@@ -291,6 +318,7 @@ private fun ColumnScope.KomikkuVerticalChapterProgressRail(
 	currentPage: Int,
 	totalPages: Int,
 	onPageChange: (Int) -> Unit,
+	onPreviewChange: (Int?) -> Unit,
 	modifier: Modifier = Modifier
 ) {
 	val haptic = LocalHapticFeedback.current
@@ -298,8 +326,9 @@ private fun ColumnScope.KomikkuVerticalChapterProgressRail(
 	val currentValue = currentPage.coerceIn(1, pageCount)
 	val interactionSource = remember { MutableInteractionSource() }
 	val sliderDragged by interactionSource.collectIsDraggedAsState()
+	var railPreview by remember { mutableStateOf<Int?>(null) }
 
-	LaunchedEffect(currentValue) {
+	LaunchedEffect(railPreview ?: currentValue) {
 		if (sliderDragged) {
 			haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 		}
@@ -332,6 +361,10 @@ private fun ColumnScope.KomikkuVerticalChapterProgressRail(
 			if (page != currentValue) {
 				onPageChange(page)
 			}
+		},
+		onPreviewChange = { page ->
+			railPreview = page
+			onPreviewChange(page)
 		},
 		interactionSource = interactionSource
 	)

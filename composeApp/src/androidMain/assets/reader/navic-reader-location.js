@@ -609,6 +609,9 @@ function beginControlledRelocation(reason) {
   this.beginExactWordSyncOverlayRelocation()
   if (!String(reason || '').startsWith('page-turn:')) {
     this.surfacePaperTextureFallbackDirection = null
+    // A jump paints its new text before its relocate: the numbers of the page it leaves go now.
+    this.pageNumberLayer?.remove?.()
+    this.pageNumberLayer = null
   }
   this.controlledRelocateStartSequence = this.relocateSequence
   log('controlled-relocate:begin', this.controlledRelocateReason || 'none', `seq=${this.controlledRelocateStartSequence}`)
@@ -627,6 +630,7 @@ function cancelControlledRelocation(owner) {
   this.controlledRelocateOwner = null
   this.controlledRelocateReason = null
   this.controlledRelocateStartSequence = this.relocateSequence
+  if (!this.pageNumberLayer) this.updateReaderPageNumberLayer()
   this.dropDeferredExactWordSyncOverlayFragment()
   return true
 }

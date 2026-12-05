@@ -27,7 +27,7 @@ class ReaderLivingPlateRestoreSourceTest {
 
 	@Test
 	fun turningBackPutsRememberedPlatesUpUnderTheCurl() {
-		val location = host.substringAfter("if (pageTurnVisualPageIndex != normalized || sessionChanged) {")
+		val location = host.substringAfter("if (pageTurnVisualPageIndex != normalized || sessionChanged || jumpLanded) {")
 			.substringBefore("\n\t\t}\n")
 		assertContains(location, "scheduleLivingPlateProbe()")
 		assertContains(location, "showRememberedLivingPlates(normalized)")
@@ -37,6 +37,26 @@ class ReaderLivingPlateRestoreSourceTest {
 		val epoch = host.substringAfter("private fun onRasterProfileEpochChanged(epoch: Long?) {")
 			.substringBefore("rasterProfileEpoch = epoch")
 		assertContains(epoch, "playLikeCurlController.forgetLivingPlateRecordings()")
+	}
+
+	@Test
+	fun jumpDropsThePlatesOfThePageItLeavesUntilItsLocationArrives() {
+		// The page paints a jump's text before the app learns where it landed: the old plate must not sit on it.
+		val webViewHost = listOf(
+			File("src/androidMain/kotlin/paige/navic/reader/ReaderEngineWebViewHost.android.kt"),
+			File("composeApp/src/androidMain/kotlin/paige/navic/reader/ReaderEngineWebViewHost.android.kt")
+		).first { it.isFile }.readText()
+		assertContains(webViewHost, "if (dispatch.command.isReaderJump()) findReaderJumpObserver()?.onReaderJumpDispatched()")
+		assertContains(host, "ReaderSettingsWebViewMutationHost,\n\tReaderJumpObserver {")
+		val jump = host.substringAfter("override fun onReaderJumpDispatched() {").substringBefore("\n\t}\n")
+		assertContains(jump, "livingPlatesAwaitJumpLocation = true")
+		assertContains(jump, "stopLivingPlates()")
+		val probe = host.substringAfter("private fun probeLivingPlates() {\n").substringBefore("\n")
+		assertContains(probe, "livingPlatesAwaitJumpLocation ||")
+		val location = host.substringAfter("val jumpLanded = livingPlatesAwaitJumpLocation")
+			.substringBefore("showRememberedLivingPlates(normalized)")
+		assertContains(location, "livingPlatesAwaitJumpLocation = false")
+		assertContains(location, "scheduleLivingPlateProbe()")
 	}
 
 	@Test

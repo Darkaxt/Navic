@@ -504,7 +504,7 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(sideRailBody, "val textColor = MaterialTheme.colorScheme.onSurface")
 		assertContains(sideRailBody, "KomikkuVerticalChapterProgressRail(")
 		assertContains(sideRailBody, "onPageIndexChange(page - 1)")
-		assertContains(sideRailBody, "text = currentPageText")
+		assertContains(sideRailBody, "text = previewPage?.toString() ?: currentPageText")
 		assertContains(sideRailBody, "text = totalPages.toString()")
 		assertContains(sideRailBody, "color = textColor")
 		assertContains(sideRailBody, "Icons.Outlined.SkipPrevious")

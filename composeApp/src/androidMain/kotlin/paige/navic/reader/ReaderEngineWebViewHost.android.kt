@@ -408,6 +408,7 @@ actual fun ReaderEngineWebViewHost(
 					ReaderEngineWebViewHostTag,
 					ReaderEngineLogProjector.command(dispatch)
 				)
+				if (dispatch.command.isReaderJump()) findReaderJumpObserver()?.onReaderJumpDispatched()
 				evaluateJavascript(
 					ReaderWebRuntime.commandScript(dispatch),
 					null
@@ -728,6 +729,22 @@ actual fun ReaderEngineWebViewHost(
 			}
 		)
 	}
+}
+
+internal fun ReaderBridgeCommand.isReaderJump(): Boolean =
+	this is ReaderBridgeCommand.GoToLocator ||
+		this is ReaderBridgeCommand.GoToCfi ||
+		this is ReaderBridgeCommand.GoToHref ||
+		this is ReaderBridgeCommand.GoToProgress ||
+		this is ReaderBridgeCommand.GoToChapterProgress
+
+private fun View.findReaderJumpObserver(): ReaderJumpObserver? {
+	var candidate: View? = this
+	while (candidate != null) {
+		if (candidate is ReaderJumpObserver) return candidate
+		candidate = candidate.parent as? View
+	}
+	return null
 }
 
 private fun View.findReaderSettingsWebViewMutationHost():

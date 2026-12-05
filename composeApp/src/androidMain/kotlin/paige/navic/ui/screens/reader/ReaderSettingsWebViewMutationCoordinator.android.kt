@@ -17,6 +17,14 @@ internal fun interface ReaderSettingsWebViewMutationHost {
 	)
 }
 
+/**
+ * A jump (slider, contents, bookmark, chapter button) was sent to the page. The page shows its new
+ * text before the app learns the new location, so page-bound native overlays drop now.
+ */
+internal fun interface ReaderJumpObserver {
+	fun onReaderJumpDispatched()
+}
+
 internal class ReaderSettingsWebViewMutation internal constructor(
 	private val ownership: ReaderForegroundWebViewOwnership,
 	private val claim: ReaderForegroundWebViewLiveClaim,
