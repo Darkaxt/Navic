@@ -342,4 +342,47 @@ class ReaderPagePreparationPolicyTest {
 			assertFalse(readerPagePreparationIsBackground(state(phase, interaction)), "$phase/$interaction")
 		}
 	}
+
+	// #90: a Contents or slider jump lands on a readable page; its pages prepare behind it.
+	@Test
+	fun readableJumpKeepsThePageOnScreenWhileItsPagesPrepare() {
+		val preparing = readerPagePreparationState(
+			phase = ReaderPagePreparationPhase.Preparing,
+			requiredCount = 3,
+			completedCount = 0,
+			interactiveRequiredCount = 3,
+			interactiveCompletedCount = 0,
+			readiness = ReaderPageReadinessState(
+				rasterGeneration = ReaderChapterRasterGenerationState.Generating,
+				decodedWorkingSet = ReaderDecodedWorkingSetState.Hydrating,
+				textureDeck = ReaderTextureDeckState.Empty,
+				interaction = ReaderPageInteractionState.BlockingInitialPreparation
+			),
+			keepsPagePresented = true
+		)
+		assertEquals(ReaderPagePreparationPresentation.Hidden, preparing.presentation)
+		assertFalse(preparing.showsProgress)
+		// Turns still wait for the curl pages.
+		assertFalse(preparing.interactiveReady)
+		assertEquals(
+			ReaderPagePreparationGestureDisposition.ConsumeWhilePreparing,
+			preparing.gestureDisposition
+		)
+
+		val merged = preparing.withRendererReadiness(
+			ReaderPageRendererReadinessState(
+				textureDeck = ReaderTextureDeckState.Preparing,
+				interaction = ReaderPageInteractionState.BlockingProfileRegeneration
+			)
+		)
+		assertEquals(ReaderPagePreparationPresentation.Hidden, merged.presentation)
+
+		val failed = merged.withRendererReadiness(
+			ReaderPageRendererReadinessState(
+				textureDeck = ReaderTextureDeckState.Empty,
+				interaction = ReaderPageInteractionState.Failed
+			)
+		)
+		assertEquals(ReaderPagePreparationPresentation.Cover, failed.presentation)
+	}
 }

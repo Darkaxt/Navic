@@ -704,6 +704,15 @@ class ReaderPageRasterPreparationSourceTest {
 			"a cleared index and a jump into another chapter are the only cover paths"
 		)
 		assertEquals(1, synchronize.split("if (restoresCover) {").size - 1)
+		// #90: the jump's page is already readable, so its preparation keeps it on screen.
+		assertContains(synchronize, "enterBlockingPreparation(\"chapter-entry:\${reason ?: \"unspecified\"}\", keepsPagePresented = true)")
+		assertContains(source, "readableJumpPreparation = keepsPagePresented")
+		assertContains(source, "keepsPagePresented = readableJumpPreparation")
+		assertEquals(5, source.split("readableJumpPreparation = false").size - 1, "every other cover path resets it")
+		// The preparation label names the printed page, not the spread.
+		assertFalse(source.contains("activePreparationPageNumber = currentVisualPageIndex?.plus(1)"))
+		assertEquals(2, source.split("?.let(pageNumberOfVisualIndex)").size - 1)
+		assertContains(source, "activePreparationPageNumber = pageNumberOfVisualIndex(target.pageIndex)")
 		assertContains(synchronize, "preparedChapterRange?.contains(pageIndex) == true")
 		// Background sessions over a prepared chapter never fail it.
 		assertFalse(finish.contains("failCurrentPreparationGeneration(outcome.userMessage)"))

@@ -916,6 +916,15 @@ internal class ReaderPlayLikeCurlFoliateController(
 	private var storedPageRelocationOrdinal: Int? = null
 	private var requestedProfile: ReaderPlayLikeCurlRasterProfile? = null
 	private var publishedRasterProfile: ReaderPlayLikeCurlRasterProfile? = null
+
+	// Kept across profile resets: the preparation label still names pages while a profile rebuilds.
+	private var lastProfileOrientation = ReaderPlayLikeCurlOrientation.Portrait
+
+	/** Printed page number of a Foliate ordinal: a landscape ordinal is a two-page spread. */
+	fun printedPageNumber(foliateOrdinal: Int): Int = readerPlayLikeCurlAnchorLeafOrdinal(
+		orientation = lastProfileOrientation,
+		foliateOrdinal = foliateOrdinal
+	) + 1
 	private var publishedRasterProfileEpoch: Long? = null
 	private var nextRasterProfileEpoch = 1L
 	private var publishedPaginationReadiness = ReaderPagePaginationReadiness.Loading
@@ -1945,6 +1954,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 		}
 		if (publishedRasterProfile == profile) return
 		publishedRasterProfile = profile
+		lastProfileOrientation = profile.orientation
 		notifyPreparedActiveDeckChanged(null)
 		val epoch = profile.let {
 			val current = nextRasterProfileEpoch
@@ -4407,6 +4417,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 			foliateRasterLoader = null
 			publishProtectedWindow(emptyList())
 			requestedProfile = profile
+			lastProfileOrientation = profile.orientation
 			publishRasterProfileEpoch(profile)
 			publishProtectedWindow(pageIndices)
 		} else {

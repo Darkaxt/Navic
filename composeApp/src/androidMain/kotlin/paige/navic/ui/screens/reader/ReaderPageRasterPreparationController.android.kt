@@ -269,6 +269,8 @@ internal class ReaderPageRasterPreparationController(
 	private val onPreparedWindowCurrent: () -> Unit = {},
 	private val canStartPreparation: () -> Boolean = { true },
 	private val shouldPreserveCurrentPresentation: () -> Boolean = { false },
+	/** Printed page number of a visual page index (a landscape spread holds two pages). */
+	private val pageNumberOfVisualIndex: (Int) -> Int = { it + 1 },
 	private val onAwaitHostEvent: (
 		reason: ReaderPageRasterDeferralReason,
 		deferredSessionId: Long
@@ -382,6 +384,8 @@ internal class ReaderPageRasterPreparationController(
 	private var lastPrewarmBoundary: String? = null
 	private var lastPreparationStateTrace: String? = null
 	private var hasPreparedBefore = false
+	// #90: a jump left a readable page on screen; its preparation runs without the preparation screen.
+	private var readableJumpPreparation = false
 	// A layout-only change of a readable chapter, or a jump into another chapter (#63): turns
 	// resume once the deck window is stored.
 	private var relayoutEarlyRelease = false
@@ -492,6 +496,7 @@ internal class ReaderPageRasterPreparationController(
 				publishPreparationState(phase = ReaderPagePreparationPhase.Ready)
 			} else if (!failsGeneration) {
 				hasPreparedBefore = false
+				readableJumpPreparation = false
 				publishPreparationState(phase = ReaderPagePreparationPhase.Idle)
 			} else {
 				publishPreparationState(
@@ -579,7 +584,8 @@ internal class ReaderPageRasterPreparationController(
 			readiness = readiness,
 			activePageNumber = activePreparationPageNumber,
 			error = error,
-			retryable = retryable
+			retryable = retryable,
+			keepsPagePresented = readableJumpPreparation
 		)
 		val trace = buildString {
 			append("generation=${state.preparationGeneration}")
@@ -590,6 +596,7 @@ internal class ReaderPageRasterPreparationController(
 			append(" raster=${state.readiness.rasterGeneration}")
 			append(" decoded=${state.readiness.decodedWorkingSet}")
 			append(" presentation=${state.presentation}")
+			if (state.keepsPagePresented) append(" keepsPage=true")
 			append(" gestures=${state.gestureDisposition}")
 			state.activePageLabel?.let { append(" active=$it") }
 			state.error?.takeIf { it.isNotBlank() }?.let { append(" error=$it") }
@@ -604,13 +611,14 @@ internal class ReaderPageRasterPreparationController(
 		onPreparationStateChange(state)
 	}
 
-	private fun enterBlockingPreparation(reason: String) {
+	private fun enterBlockingPreparation(reason: String, keepsPagePresented: Boolean = false) {
 		// Already under the cover: keep an armed early release. A slow relayout loses pagination
 		// readiness again when its profile lands, which must not cost the release (#63).
 		if (!hasPreparedBefore) return
 		relayoutEarlyRelease = false
 		storedPagesEarlyRelease = false
 		hasPreparedBefore = false
+		readableJumpPreparation = keepsPagePresented
 		logLoadingEvent(
 			event = "cover-restored",
 			detail = "reason=$reason visual=$currentVisualPageIndex " +
@@ -631,6 +639,7 @@ internal class ReaderPageRasterPreparationController(
 		cancelRasterRepairs("bitmap-quality-changed")
 		cancelPrewarm(reason = "bitmap-quality-changed")
 		hasPreparedBefore = false
+		readableJumpPreparation = false
 		relayoutEarlyRelease = layoutRegeneration
 		durableRasterPageIndices.clear()
 		publishPreparationState(ReaderPagePreparationPhase.Idle)
@@ -900,6 +909,7 @@ internal class ReaderPageRasterPreparationController(
 			cancelBackgroundPrefetch("raster-profile-replaced")
 			cancelPrewarm(reason = "raster-profile-replaced")
 			hasPreparedBefore = false
+			readableJumpPreparation = false
 				durableRasterPageIndices.clear()
 			publishPreparationState(ReaderPagePreparationPhase.Idle)
 			onRequestPrewarm()
@@ -1031,6 +1041,7 @@ internal class ReaderPageRasterPreparationController(
 		cancelPrewarm(reason = "invalidate:$reason")
 		bundleSource.invalidate(reason)
 		hasPreparedBefore = false
+		readableJumpPreparation = false
 		// A follow-up invalidation (the relayout shell cover appearing) must not disarm a pending
 		// relayout release; only a position reset does (#63).
 		relayoutEarlyRelease = (layoutRegeneration || relayoutEarlyRelease) && !clearVisualPageIndex
@@ -1131,7 +1142,9 @@ internal class ReaderPageRasterPreparationController(
 			return
 		}
 		if (restoresCover) {
-			enterBlockingPreparation("chapter-entry:${reason ?: "unspecified"}")
+			// The jump's page is already readable (the live page shows it); only the curl deck
+			// waits for its pages, so the reader keeps reading instead of the preparation screen.
+			enterBlockingPreparation("chapter-entry:${reason ?: "unspecified"}", keepsPagePresented = true)
 		}
 		beginBlockingBackgroundPrefetchSession()
 		cancelRasterRepairs("visual-index-changed:${reason ?: "unspecified"}")
@@ -1665,7 +1678,7 @@ internal class ReaderPageRasterPreparationController(
 		rasterPreparationRequired = 0
 		rasterInteractiveCompleted = 0
 		rasterInteractiveRequired = 0
-		activePreparationPageNumber = currentVisualPageIndex?.plus(1)
+		activePreparationPageNumber = currentVisualPageIndex?.let(pageNumberOfVisualIndex)
 		publishPreparationState(ReaderPagePreparationPhase.Preparing)
 		logLoadingEvent(
 			event = "session-started",
@@ -1968,7 +1981,7 @@ internal class ReaderPageRasterPreparationController(
 		rasterPreparationRequired = calibrationTargets.size
 		rasterInteractiveCompleted = 0
 		rasterInteractiveRequired = calibrationTargets.size
-		activePreparationPageNumber = calibrationTargets.firstOrNull()?.pageIndex?.plus(1)
+		activePreparationPageNumber = calibrationTargets.firstOrNull()?.pageIndex?.let(pageNumberOfVisualIndex)
 		publishPreparationState(ReaderPagePreparationPhase.Preparing)
 		startRasterBatch(
 			webView = webView,
@@ -2089,7 +2102,7 @@ internal class ReaderPageRasterPreparationController(
 			trigger = activeAcquisitionTrigger,
 			onActiveTarget = { target ->
 				if (isBatchCurrent()) {
-					activePreparationPageNumber = target.pageIndex + 1
+					activePreparationPageNumber = pageNumberOfVisualIndex(target.pageIndex)
 					publishPreparationState(ReaderPagePreparationPhase.Preparing)
 				}
 			},

@@ -1555,6 +1555,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		onRequestPrewarm = ::requestPageTurnPrewarmWhenReady,
 		onPreparedWindowCurrent = playLikeCurlController::onPreparedWindowCurrent,
 		canStartPreparation = { coldOwnershipAdmitted && rasterPaginationReady },
+		pageNumberOfVisualIndex = { playLikeCurlController.printedPageNumber(it) },
 		shouldPreserveCurrentPresentation = {
 			shellCoverVisible ||
 				latestRasterPreparationState.presentation ==

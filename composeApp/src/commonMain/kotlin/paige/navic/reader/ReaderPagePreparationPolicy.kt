@@ -43,7 +43,12 @@ data class ReaderPagePreparationState(
 	val presentation: ReaderPagePreparationPresentation = ReaderPagePreparationPresentation.Hidden,
 	val gestureDisposition: ReaderPagePreparationGestureDisposition = ReaderPagePreparationGestureDisposition.Allow,
 	/** A layout change waits for the reader to check the live page before pages are prepared again. */
-	val layoutReviewPending: Boolean = false
+	val layoutReviewPending: Boolean = false,
+	/**
+	 * A jump landed on a page the reader can already read; its pages prepare behind it (#90).
+	 * Blocking preparation then keeps the page on screen instead of the preparation screen.
+	 */
+	val keepsPagePresented: Boolean = false
 ) {
 	val interactiveReady: Boolean
 		get() = operationPolicy.newPointer is ReaderPageNewPointerDecision.Accept
@@ -58,11 +63,17 @@ data class ReaderPagePreparationState(
 }
 
 private fun readerPagePreparationPresentation(
-	readiness: ReaderPageReadinessState
+	readiness: ReaderPageReadinessState,
+	keepsPagePresented: Boolean
 ): ReaderPagePreparationPresentation = when (readiness.interaction) {
-	// Anything that blocks browsing brings back the whole preparation screen, never a card on the page.
+	// Anything that blocks browsing brings back the whole preparation screen, never a card on the
+	// page; a readable jump target stays on screen while its pages prepare (#90).
 	ReaderPageInteractionState.BlockingInitialPreparation,
-	ReaderPageInteractionState.BlockingProfileRegeneration,
+	ReaderPageInteractionState.BlockingProfileRegeneration -> if (keepsPagePresented) {
+		ReaderPagePreparationPresentation.Hidden
+	} else {
+		ReaderPagePreparationPresentation.Cover
+	}
 	ReaderPageInteractionState.Failed -> ReaderPagePreparationPresentation.Cover
 	ReaderPageInteractionState.Ready,
 	ReaderPageInteractionState.Settling,
@@ -77,7 +88,7 @@ fun ReaderPagePreparationState.withReadiness(
 	return copy(
 		readiness = readiness,
 		operationPolicy = operationPolicy,
-		presentation = readerPagePreparationPresentation(readiness),
+		presentation = readerPagePreparationPresentation(readiness, keepsPagePresented),
 		gestureDisposition = if (operationPolicy.newPointer is ReaderPageNewPointerDecision.Accept) {
 			ReaderPagePreparationGestureDisposition.Allow
 		} else {
@@ -122,7 +133,8 @@ fun readerPagePreparationState(
 	readiness: ReaderPageReadinessState,
 	activePageNumber: Int? = null,
 	error: String? = null,
-	retryable: Boolean = false
+	retryable: Boolean = false,
+	keepsPagePresented: Boolean = false
 ): ReaderPagePreparationState {
 	val normalizedRequired = requiredCount.coerceAtLeast(0)
 	val normalizedCompleted = completedCount.coerceIn(0, normalizedRequired)
@@ -139,6 +151,7 @@ fun readerPagePreparationState(
 		error = error,
 		retryable = retryable,
 		readiness = readiness,
+		keepsPagePresented = keepsPagePresented,
 		progress = if (normalizedRequired == 0) 0f else {
 			normalizedCompleted.toFloat() / normalizedRequired.toFloat()
 		},
