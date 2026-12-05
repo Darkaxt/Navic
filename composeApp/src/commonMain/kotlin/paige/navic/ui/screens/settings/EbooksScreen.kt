@@ -119,6 +119,7 @@ import navic.composeapp.generated.resources.option_ebook_reader_tap_zone_right_l
 import navic.composeapp.generated.resources.option_ebook_reader_smaller_tap_zones
 import navic.composeapp.generated.resources.option_ebook_reader_theme
 import navic.composeapp.generated.resources.option_ebook_reader_cover_backdrop
+import navic.composeapp.generated.resources.option_ebook_reader_frosted_menu
 import navic.composeapp.generated.resources.option_ebook_reader_theme_black
 import navic.composeapp.generated.resources.option_ebook_reader_theme_dark
 import navic.composeapp.generated.resources.option_ebook_reader_theme_dusk
@@ -163,6 +164,7 @@ import navic.composeapp.generated.resources.subtitle_ebook_reader_tap_zone
 import navic.composeapp.generated.resources.subtitle_ebook_reader_tap_zone_invert
 import navic.composeapp.generated.resources.subtitle_ebook_reader_theme
 import navic.composeapp.generated.resources.subtitle_ebook_reader_cover_backdrop
+import navic.composeapp.generated.resources.subtitle_ebook_reader_frosted_menu
 import navic.composeapp.generated.resources.subtitle_ebook_reader_volume_keys
 import navic.composeapp.generated.resources.title_ebook_reader
 import org.jetbrains.compose.resources.StringResource
@@ -505,6 +507,12 @@ fun SettingsEbooksScreen() {
 						subtitle = { Text(stringResource(Res.string.subtitle_ebook_reader_cover_backdrop)) },
 						value = preferenceManager.readerCoverBackdropEnabled,
 						onSetValue = { enabled -> preferenceManager.readerCoverBackdropEnabled = enabled }
+					)
+					SettingSwitchRow(
+						title = { Text(stringResource(Res.string.option_ebook_reader_frosted_menu)) },
+						subtitle = { Text(stringResource(Res.string.subtitle_ebook_reader_frosted_menu)) },
+						value = preferenceManager.readerFrostedMenuEnabled,
+						onSetValue = { enabled -> preferenceManager.readerFrostedMenuEnabled = enabled }
 					)
 					SettingSelectionRow(
 						title = { Text(stringResource(Res.string.option_ebook_reader_orientation)) },

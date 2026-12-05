@@ -194,6 +194,15 @@ internal fun settingsSearchEbookRows(context: SettingsSearchContext): List<Searc
 			value = preferenceManager.readerCoverBackdropEnabled,
 			onSetValue = { enabled -> preferenceManager.readerCoverBackdropEnabled = enabled }
 		))
+		add(switchRow(
+			id = "ebooks.frosted-menu",
+			path = path(ebooks),
+			title = stringResource(Res.string.option_ebook_reader_frosted_menu),
+			subtitle = stringResource(Res.string.subtitle_ebook_reader_frosted_menu),
+			keywords = ebookReaderSettingDescriptor("ebooks.frosted-menu").keywords,
+			value = preferenceManager.readerFrostedMenuEnabled,
+			onSetValue = { enabled -> preferenceManager.readerFrostedMenuEnabled = enabled }
+		))
 		add(selectionRow(
 			id = "ebooks.orientation",
 			path = path(ebooks),

@@ -8,7 +8,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +30,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +47,8 @@ import navic.composeapp.generated.resources.Res
 import navic.composeapp.generated.resources.title_chapters
 import navic.composeapp.generated.resources.title_settings
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import paige.navic.domain.manager.PreferenceManager
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.ArrowBack
 import paige.navic.icons.outlined.Bookmark
@@ -100,6 +106,15 @@ internal fun KomikkuReaderAppBars(
 	val backgroundColor = MaterialTheme.colorScheme
 		.surfaceColorAtElevation(3.dp)
 		.copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
+	// Frosted menu (the default): the page shows blurred through the bars; off, they stay solid.
+	val preferenceManager = koinInject<PreferenceManager>()
+	val frosted = preferenceManager.readerFrostedMenuEnabled
+	var backdrop by remember { mutableStateOf<ReaderPageBackdropImage?>(null) }
+	LaunchedEffect(visible, frosted) {
+		backdrop = null
+		if (visible && frosted) ReaderPageBackdropSource.capture?.invoke { captured -> backdrop = captured }
+	}
+	val frostedTint = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surface else Color.White
 	val showChapterNavigator = visible && !controllerState.shellCoverVisible
 	val showBottomBar = visible && !controllerState.shellCoverVisible
 	Column(modifier = modifier.fillMaxHeight()) {
@@ -120,7 +135,7 @@ internal fun KomikkuReaderAppBars(
 				onWhispersyncPlayer = onWhispersyncPlayer,
 				modifier = Modifier
 					.fillMaxWidth()
-					.background(backgroundColor)
+					.readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Bottom)
 					.pointerInput(Unit) {}
 			)
 		}
@@ -226,7 +241,7 @@ internal fun KomikkuReaderAppBars(
 					onSettings = onSettings,
 					modifier = Modifier
 						.fillMaxWidth()
-						.background(backgroundColor)
+						.readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Top)
 						.padding(horizontal = 36.dp, vertical = 12.dp)
 						.windowInsetsPadding(WindowInsets.navigationBars)
 				)

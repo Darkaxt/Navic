@@ -860,7 +860,6 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(komikkuAppBarsText, "val backgroundColor = MaterialTheme.colorScheme")
 		assertContains(komikkuAppBarsText, ".surfaceColorAtElevation(3.dp)")
 		assertContains(komikkuAppBarsText, ".copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)")
-		assertContains(appBarsText, "import androidx.compose.foundation.background")
 		assertContains(appBarsText, "import androidx.compose.foundation.isSystemInDarkTheme")
 		assertContains(appBarsText, "import androidx.compose.foundation.layout.WindowInsets")
 		assertContains(appBarsText, "import androidx.compose.foundation.layout.navigationBars")
@@ -868,7 +867,10 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(appBarsBody, "val backgroundColor = MaterialTheme.colorScheme")
 		assertContains(appBarsBody, ".surfaceColorAtElevation(3.dp)")
 		assertContains(appBarsBody, ".copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)")
-		assertContains(appBarsBody, ".background(backgroundColor)")
+		// The solid Komikku colour stays the fallback of the Frosted menu's bar background.
+		assertContains(appBarsBody, ".readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Bottom)")
+		assertContains(appBarsBody, ".readerMenuBarBackground(backdrop, frostedTint, backgroundColor, ReaderFrostedBarEdge.Top)")
+		assertContains(appBarsBody, "preferenceManager.readerFrostedMenuEnabled")
 		assertContains(appBarsBody, ".windowInsetsPadding(WindowInsets.navigationBars)")
 		assertFalse(
 			topChromeBody.contains("Surface(") ||

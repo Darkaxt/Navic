@@ -43,6 +43,12 @@ fun ebookReaderSettingDescriptors(): List<EbookReaderSettingDescriptor> =
 			keywords = listOf("reader", "ebook", "cover", "backdrop", "blur", "background", "paper", "appearance")
 		),
 		EbookReaderSettingDescriptor(
+			id = "ebooks.frosted-menu",
+			title = "Frosted menu",
+			subtitle = "Show the reader menu as frosted glass over the page. Off uses solid bars.",
+			keywords = listOf("reader", "ebook", "menu", "frosted", "glass", "blur", "bars", "toolbar", "appearance")
+		),
+		EbookReaderSettingDescriptor(
 			id = "ebooks.illustrations",
 			title = "Show illustrations",
 			subtitle = "Show chapter illustration plates from Bindery.",

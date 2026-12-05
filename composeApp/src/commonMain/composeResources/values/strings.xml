@@ -296,6 +296,7 @@
 	<string name="subtitle_ebook_reader_page_edges">Show worn page-edge shading.</string>
 	<string name="subtitle_ebook_reader_paper_stains">Show subtle stains and use marks.</string>
 	<string name="subtitle_ebook_reader_illustrations">Show chapter illustration plates from Bindery.</string>
+	<string name="subtitle_ebook_reader_frosted_menu">Show the reader menu as frosted glass over the page. Off uses solid bars.</string>
 	<string name="subtitle_ebook_reader_cover_backdrop">Fill cover-page margins with a blurred copy of the cover.</string>
 	<string name="subtitle_ebook_reader_orientation">Control rotation while the reader is open.</string>
 	<string name="subtitle_ebook_reader_fullscreen">Hide Android system bars while reading; swipe from the edge to reveal them.</string>
@@ -661,6 +662,7 @@
 	<string name="option_ebook_reader_paper_stains">Paper stains</string>
 	<string name="option_ebook_reader_illustrations">Show illustrations</string>
 	<string name="option_ebook_reader_cover_backdrop">Cover backdrop</string>
+	<string name="option_ebook_reader_frosted_menu">Frosted menu</string>
 	<string name="option_ebook_reader_orientation">Orientation</string>
 	<string name="option_ebook_reader_fullscreen">Fullscreen reader</string>
 	<string name="option_ebook_reader_orientation_default">Default</string>

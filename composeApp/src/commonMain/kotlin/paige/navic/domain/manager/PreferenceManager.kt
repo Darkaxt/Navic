@@ -355,6 +355,8 @@ class PreferenceManager(
 	var readerPaperStainsEnabled by preference(true)
 	var readerIllustrationsEnabled by preference(true)
 	var readerCoverBackdropEnabled by preference(true)
+	// The reader's menu bars: frosted glass over the page (default) or solid.
+	var readerFrostedMenuEnabled by preference(true)
 	var readerNavBarType by preference("vertical-right")
 	var readerFlowMode by preference("paged")
 	var readerDragAnimationMode by preference("canvas")
