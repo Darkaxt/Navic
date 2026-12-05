@@ -11,6 +11,17 @@ const readerLoadedContentDocuments = runtime => {
   return contents.map(content => content?.doc).filter(doc => doc?.body)
 }
 
+// An element's largest box fragment. A plate a fraction of a pixel taller than its column leaves an
+// empty fragment at the top of the next column, and getBoundingClientRect's union then spans both
+// pages (the living overlay covered the facing page's text).
+export const readerLargestClientRect = element => {
+  let best = null
+  for (const rect of element.getClientRects?.() || []) {
+    if (!best || rect.width * rect.height > best.width * best.height) best = rect
+  }
+  return best && best.width * best.height > 0 ? best : element.getBoundingClientRect()
+}
+
 // #77: the illustration plates fully inside the WebView viewport, for the native living-plate
 // overlay (the image box is the contained image itself, readerIllustrationCss), plus the document
 // figures on screen, for the native tap that shows their text.
@@ -41,7 +52,7 @@ export const readerLivingPlateRectsJson = runtime => {
           pending = true
           continue
         }
-        const rect = image.getBoundingClientRect()
+        const rect = readerLargestClientRect(image)
         const left = frameRect.left + rect.left * scaleX
         const top = frameRect.top + rect.top * scaleY
         const width = rect.width * scaleX
@@ -67,7 +78,7 @@ export const readerLivingPlateRectsJson = runtime => {
       for (const figure of doc.body.querySelectorAll('figure[data-navic-document-figure]')) {
         const sceneId = figure.getAttribute('data-navic-illustration')
         if (!sceneId) continue
-        const rect = figure.getBoundingClientRect()
+        const rect = readerLargestClientRect(figure)
         const left = Math.max(0, frameRect.left + rect.left * scaleX)
         const top = Math.max(0, frameRect.top + rect.top * scaleY)
         const right = Math.min(viewportWidth, frameRect.left + rect.right * scaleX)
