@@ -22,7 +22,7 @@ import {
 } from './navic-reader-typography.js'
 import { stableHash } from './navic-reader-identity.js'
 import { readerPaperPlanDigest } from './navic-reader-paper-plan.js'
-import { readerPaperPlanPaintsSettled } from './navic-reader-paper-plan-paint.js'
+import { readerPaperPlanPaintsSettled, readerStablePaintedUrls } from './navic-reader-paper-plan-paint.js'
 import { readerPaperShowThroughPaintsSettled } from './navic-reader-paper-show-through.js'
 import { readerExtractedByteWordStartPoint } from './navic-reader-wordsync-provenance.js'
 import {
@@ -711,12 +711,13 @@ const roundedSize = rect => Object.freeze({
 })
 
 const styleProof = (style, properties) => Object.freeze(Object.fromEntries(
-  properties.map(property => [property, String(style?.getPropertyValue(property) || '')]),
+  properties.map(property => [property, readerStablePaintedUrls(style?.getPropertyValue(property) || '')]),
 ))
 
+// data: and blob: URLs are already absolute (and a data: URL can be megabytes to parse again).
 const urlsFromCssValue = value => Array.from(
   String(value || '').matchAll(/url\(["']?([^"')]+)["']?\)/g),
-  match => new URL(match[1], document.baseURI).href,
+  match => /^(data|blob):/.test(match[1]) ? match[1] : new URL(match[1], document.baseURI).href,
 )
 
 const RasterDecorationStyleProperties = Object.freeze([
@@ -755,11 +756,16 @@ const rasterDecorationProof = (root = document) => RasterDecorationSelectors.map
   })
 })
 
+// The images to load are read from the live styles: the proofs carry stable stand-ins for painted
+// blob URLs (navic-painted:...), which are fingerprint labels, not loadable URLs.
 export const readerRasterDecorationAssetUrls = (root = document) => Array.from(new Set(
-  rasterDecorationProof(root).flatMap(layer => layer.present
-    ? layer.nodes.flatMap(node => urlsFromCssValue(node.style['background-image']))
-    : [],
-  ),
+  RasterDecorationSelectors.flatMap(selector => {
+    const element = root.querySelector(selector)
+    return element
+      ? [element, ...element.querySelectorAll('*')].flatMap(node =>
+        urlsFromCssValue(getComputedStyle(node).getPropertyValue('background-image') || ''))
+      : []
+  }),
 )).sort()
 
 const loadRasterImage = url => new Promise(resolve => {
@@ -942,6 +948,7 @@ export const readerRealizedRasterObservation = (view, target, root = document) =
   ) return null
   const illustrationAssets = readerIllustrationAssetObservation(renderer)
   if (!illustrationAssets) return null
+  const stableAssetUrls = Object.freeze(loadedAssetUrls.map(readerStablePaintedUrls))
   const rendererProof = Object.freeze({
     publicationDirection: String(view.book?.dir || ''),
     sectionCount: Number(view.book?.sections?.length) || 0,
@@ -962,7 +969,7 @@ export const readerRealizedRasterObservation = (view, target, root = document) =
   // Prepared (#57) pages are stored under this key, so it carries the revision too.
   const decorationFingerprint = stableHash(JSON.stringify({
     layers: decorationProof,
-    loadedAssetUrls,
+    loadedAssetUrls: stableAssetUrls,
     illustrationAssets,
     contentRenderRevision: ReaderContentRenderRevision,
   }))
@@ -987,7 +994,7 @@ export const readerRealizedRasterObservation = (view, target, root = document) =
       captureRight: viewportWidth,
       captureBottom: viewportHeight,
     }),
-    loadedAssetUrls,
+    loadedAssetUrls: stableAssetUrls,
     illustrationAssets,
     rendererProof,
     documentProof,

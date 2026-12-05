@@ -234,7 +234,7 @@ class ReaderIllustrationPlateSourceTest {
 		assertContains(observation, "loaded: Number(image.naturalWidth) > 0")
 		val realized = renderProfile.substringAfter("export const readerRealizedRasterObservation")
 		assertContains(realized, "if (!illustrationAssets) return null")
-		assertContains(realized, "loadedAssetUrls,\n    illustrationAssets,\n    contentRenderRevision: ReaderContentRenderRevision,\n  }))")
+		assertContains(realized, "loadedAssetUrls: stableAssetUrls,\n    illustrationAssets,\n    contentRenderRevision: ReaderContentRenderRevision,\n  }))")
 	}
 
 	@Test

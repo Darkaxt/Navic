@@ -496,6 +496,84 @@ export const requestReaderPaperCutMask = (page, { rtl = false, width, height }) 
   return entry.state === 'ready' ? { state: 'ready', png: entry.png } : { state: entry.state }
 }
 
+// --- Painted images handed to the page ------------------------------------------------------
+
+// A big painted image (the case's page blocks, ~3.6 MB as a PNG data: URL) goes to the page as a
+// blob: URL. A data: URL in a style is serialized and parsed again on every raster's decoration
+// proof (#89: ~15 s of a cold open). Blob URLs are local to one document, so proofs and
+// fingerprints name the image by its stable identity instead (readerStablePaintedUrls).
+const paintedUrls = new Map()
+const PaintedUrlPattern = /blob:[^"')\s]+/g
+
+// The PNG encoder worker (navic-reader-png-worker.js), started on first use; null where workers,
+// OffscreenCanvas or ImageBitmap are missing or the worker failed, and the page encodes itself.
+let pngWorker
+const pngJobs = new Map()
+let pngJobId = 0
+const pngEncoder = () => {
+  if (pngWorker !== undefined) return pngWorker
+  pngWorker = null
+  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return null
+  try {
+    pngWorker = new Worker(new URL('./navic-reader-png-worker.js', import.meta.url))
+  } catch {
+    return null
+  }
+  pngWorker.onmessage = ({ data }) => {
+    const job = pngJobs.get(data.id)
+    pngJobs.delete(data.id)
+    job?.(data.blob || null)
+  }
+  pngWorker.onerror = () => {
+    pngWorker?.terminate()
+    pngWorker = null
+    for (const job of pngJobs.values()) job(null)
+    pngJobs.clear()
+  }
+  return pngWorker
+}
+
+const encodeInWorker = async canvas => {
+  const worker = pngEncoder()
+  if (!worker) return null
+  try {
+    const bitmap = await createImageBitmap(canvas)
+    const id = ++pngJobId
+    return await new Promise(resolve => {
+      pngJobs.set(id, resolve)
+      worker.postMessage({ id, bitmap }, [bitmap])
+    })
+  } catch {
+    return null
+  }
+}
+
+/** The canvas as a PNG blob: URL known by `identity` (a data: URL where blobs are unavailable). */
+export const readerPaintedImageUrl = async (canvas, identity) => {
+  const canBlob = typeof URL.createObjectURL === 'function'
+  const blob = canBlob
+    ? (await encodeInWorker(canvas)) ||
+      (typeof canvas.toBlob === 'function' ? await new Promise(resolve => canvas.toBlob(resolve, 'image/png')) : null)
+    : null
+  if (!blob) return canvas.toDataURL('image/png')
+  const url = URL.createObjectURL(blob)
+  paintedUrls.set(url, String(identity))
+  return url
+}
+
+/** Frees a URL from readerPaintedImageUrl once nothing shows it. */
+export const releaseReaderPaintedImageUrl = url => {
+  if (url && paintedUrls.delete(url)) URL.revokeObjectURL(url)
+}
+
+/** Text with each painted blob: URL replaced by its identity, the same in every document. */
+export const readerStablePaintedUrls = text => {
+  const value = String(text ?? '')
+  return paintedUrls.size && value.includes('blob:')
+    ? value.replace(PaintedUrlPattern, url => paintedUrls.has(url) ? `navic-painted:${paintedUrls.get(url)}` : url)
+    : value
+}
+
 // --- Artwork canvases -----------------------------------------------------------------------
 
 // Paints in flight, so a page raster waits for them instead of capturing a half-painted page.

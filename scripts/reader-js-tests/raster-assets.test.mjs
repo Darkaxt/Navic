@@ -16,7 +16,7 @@ globalThis.Image = class {
 }
 
 const { waitForReaderRasterAssets } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-render-profile.js')
-const { trackReaderPaperPlanPaint } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-paper-plan-paint.js')
+const { readerPaintedImageUrl, trackReaderPaperPlanPaint } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-paper-plan-paint.js')
 
 test('a paint that swaps a layer image still lets the raster assets settle', async () => {
   trackReaderPaperPlanPaint(new Promise(resolve => setTimeout(() => {
@@ -32,4 +32,20 @@ test('a superseded wait reports failure', async () => {
   const second = waitForReaderRasterAssets(root)
   assert.equal(await first, false)
   assert.equal(await second, true)
+})
+
+// #89: the decoration proof names painted blob images by a stable label (navic-painted:...); the
+// images to load must still be the real blob URLs, or the page's CSP refuses them and preparation fails.
+test('a painted blob image is loaded by its real URL, not its proof label', async () => {
+  const saved = URL.createObjectURL
+  URL.createObjectURL = () => 'blob:https://appassets.androidplatform.net/painted-1'
+  try {
+    const url = await readerPaintedImageUrl({ toBlob: done => done({ type: 'image/png' }) }, 'block:k:stack')
+    layer.image = `url("${url}")`
+    loaded.length = 0
+    assert.equal(await waitForReaderRasterAssets(root), true)
+    assert.deepEqual(loaded, [url])
+  } finally {
+    URL.createObjectURL = saved
+  }
 })

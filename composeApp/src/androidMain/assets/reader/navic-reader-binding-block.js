@@ -4,7 +4,9 @@
 // are the book's own paper. Under a worn or burnt page lies the board (navic-reader-binding.js).
 import { readerBindingCaseWear } from './navic-reader-binding.js'
 import { paperHash } from './navic-reader-paper-effects.js'
-import { drawReaderPlanLeafFace, readerPaperLeafSheet, trackReaderPaperPlanPaint } from './navic-reader-paper-plan-paint.js'
+import {
+  drawReaderPlanLeafFace, readerPaintedImageUrl, readerPaperLeafSheet, releaseReaderPaintedImageUrl, trackReaderPaperPlanPaint,
+} from './navic-reader-paper-plan-paint.js'
 import { readerPaperPlan, readerPlanBurn, readerPlanPaperUrl, readerPlanWear } from './navic-reader-paper-plan.js'
 
 export const ReaderBlockLine = '#857256'
@@ -99,10 +101,21 @@ const papered = (sheet, paper) => {
 
 // A leaf's whole worn shape (its own cuts, rounded corners) in the line colour and in the paper, at
 // device px, cached per shape: the block's edge follows the tears instead of a straight band.
+// Keyed by the cuts' shapes only: a page's burn strength, overlay and rim do not change its outline,
+// and keying by them made nearly every leaf a miss (#89).
+export const readerBlockLeafShapeKey = (cut, page, mirrored, radius, paperKey) => JSON.stringify([
+  cut?.wear?.cut || '', !!cut?.wear?.flipY, cut?.burn?.cut || '', !!cut?.burn?.flipY,
+  page.width, page.height, mirrored, radius, paperKey,
+])
+
 const leafShape = async (cut, page, mirrored, radius, paper) => {
-  const key = JSON.stringify([cut, page.width, page.height, mirrored, radius, paper.key])
+  const key = readerBlockLeafShapeKey(cut, page, mirrored, radius, paper.key)
   let entry = masks.get(key)
-  if (!entry) {
+  if (entry) {
+    // Most recently used last, so the shapes a block keeps reusing stay cached.
+    masks.delete(key)
+    masks.set(key, entry)
+  } else {
     entry = (async () => {
       const sheet = await readerPaperLeafSheet(cut, page.width, page.height, mirrored, radius)
       return { line: tinted(sheet, ReaderBlockLine), leaf: papered(sheet, await paper.canvas) }
@@ -116,7 +129,7 @@ const leafShape = async (cut, page, mirrored, radius, paper) => {
 // The block as one image over spec.stackBox: every leaf whole, deepest first, each shifted outward
 // and down by its offset under the page (the page covers them; its cuts show their torn edges and,
 // beyond them, the board).
-const paintBlock = async (spec, cuts, scale, paperOf) => {
+const paintBlock = async (spec, cuts, scale, paperOf, key) => {
   const s = v => v * scale
   const leaves = readerBlockLeaves(spec)
   const page = { width: s(spec.page.width), height: s(spec.page.height) }
@@ -147,7 +160,7 @@ const paintBlock = async (spec, cuts, scale, paperOf) => {
     ctx.drawImage(shape.leaf, x, y)
     ctx.restore()
   }
-  return { stack: out.toDataURL('image/png') }
+  return { stack: await readerPaintedImageUrl(out, `block:${key}:stack`) }
 }
 
 /**
@@ -182,8 +195,17 @@ export const readerBindingBlockPainter = (settings, bookPages) => {
     if (!entry) {
       entry = { stack: null }
       blocks.set(key, entry)
-      if (blocks.size > BlockCacheSize) blocks.delete(blocks.keys().next().value)
-      trackReaderPaperPlanPaint(paintBlock(spec, cuts, scale, paperOf).then(urls => {
+      if (blocks.size > BlockCacheSize) {
+        const oldest = blocks.keys().next().value
+        releaseReaderPaintedImageUrl(blocks.get(oldest)?.stack)
+        blocks.delete(oldest)
+      }
+      trackReaderPaperPlanPaint(paintBlock(spec, cuts, scale, paperOf, key).then(urls => {
+        if (blocks.get(key) !== entry) {
+          // Evicted while painting: nothing will show it.
+          releaseReaderPaintedImageUrl(urls.stack)
+          return
+        }
         Object.assign(entry, urls)
         for (const part of ['stack']) {
           if (!urls[part]) continue
