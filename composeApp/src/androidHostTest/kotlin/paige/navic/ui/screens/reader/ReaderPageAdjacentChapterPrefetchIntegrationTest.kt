@@ -760,9 +760,14 @@ class ReaderPageAdjacentChapterPrefetchIntegrationTest {
 			}
 			assertEquals(ReaderPagePreparationPhase.Ready, fixture.latestState.phase)
 
-			// Leaving the prepared chapter without a turn (TOC jump) is a chapter entry.
+			// Leaving the prepared chapter without a turn (TOC jump) is a chapter entry; since #90
+			// the readable page stays on screen while the curl deck prepares.
 			fixture.controller.synchronizeVisualPageIndex(2, "relocate-committed")
-			assertEquals(ReaderPagePreparationPresentation.Cover, fixture.latestState.presentation)
+			assertTrue(
+				fixture.latestState.phase != ReaderPagePreparationPhase.Ready,
+				fixture.latestState.toString()
+			)
+			assertEquals(ReaderPagePreparationPresentation.Hidden, fixture.latestState.presentation)
 		} finally {
 			fixture.close()
 			Dispatchers.resetMain()

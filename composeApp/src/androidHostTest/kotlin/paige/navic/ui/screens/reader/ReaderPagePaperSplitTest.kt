@@ -197,4 +197,35 @@ class ReaderPagePaperSplitTest {
 		assertTrue(readerPaperSplitKeyIsValid(reference.paperKey))
 		assertFalse(readerPaperSplitKeyIsValid("abc/../x-0.0.1x1"))
 	}
+
+	@Test
+	fun pruneKeepsPapersThatCachedPagesStillReference() {
+		val root = kotlin.io.path.createTempDirectory("paper-prune").toFile()
+		try {
+			val paperDir = root.resolve("paper").apply { mkdirs() }
+			// A split page referencing the oldest paper, a plain PNG page and the manifest.
+			val (ok, bytes) = encode { x, y -> paperPixel(x, y) }
+			assertTrue(ok)
+			root.resolve("aaaa.png").writeBytes(bytes)
+			root.resolve("bbbb.png").writeBytes(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()))
+			root.resolve("manifest.json").writeText("{}")
+			val papers = (0 until 6).map { index ->
+				val key = if (index == 0) reference.paperKey else "0000000$index-0.0.64x48"
+				paperDir.resolve("$key.png").apply {
+					writeBytes(byteArrayOf(1))
+					setLastModified(1_000_000L + index * 1_000L)
+				}
+			}
+
+			val referenced = readerPagePaperReferencedKeys(root)
+			assertEquals(setOf(reference.paperKey), referenced)
+
+			val victims = readerPagePaperPruneVictims(papers, referenced, keepNewest = 2)
+			// Oldest (index 0) is referenced and stays; the two newest stay; 1..3 go.
+			assertEquals(listOf(3, 2, 1).map { papers[it] }, victims)
+			assertTrue(readerPagePaperPruneVictims(papers, emptySet(), keepNewest = 6).isEmpty())
+		} finally {
+			root.deleteRecursively()
+		}
+	}
 }

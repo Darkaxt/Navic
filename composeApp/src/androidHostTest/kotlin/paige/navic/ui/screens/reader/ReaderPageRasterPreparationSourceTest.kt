@@ -30,6 +30,23 @@ class ReaderPageRasterPreparationSourceTest {
 		assertContains(cancel.substringBefore("rasterRepairCallbacks.clear()"), "rasterRepairDeferrals.clear()")
 	}
 
+	// #93: a whole-book run deferred on a still page must not wait for a page turn to resume.
+	@Test
+	fun deferredBackgroundBatchAsksForTheSettledViewItself() {
+		val start = readerRasterPreparationSource()
+			.substringAfter("private fun startBackgroundPrefetch(")
+			.substringBefore("private fun isBackgroundPrefetchActive(")
+		val deferred = start
+			.substringAfter("adjacentChapterPrefetchCoordinator.onBatchDeferred(submission)")
+			.substringBefore("} else {")
+		assertContains(deferred, "if (accepted) settleViewWhenIdle()")
+		val settle = readerRasterPreparationSource()
+			.substringAfter("private fun settleViewWhenIdle()")
+			.substringBefore("private fun resumeDeferredBackgroundPrefetchStart(")
+		assertContains(settle, "preparedWindowIsDurable()")
+		assertContains(settle, "adjacentChapterPrefetchCoordinator.onViewSettled()")
+	}
+
 	@Test
 	fun productionAcquisitionTriggerDistinguishesColdWarmAndLiveRefill() {
 		assertEquals(

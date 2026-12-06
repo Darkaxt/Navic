@@ -2524,6 +2524,17 @@ internal class ReaderPageRasterPreparationController(
 		}
 	}
 
+	private fun settleViewWhenIdle() {
+		host.post {
+			Looper.myQueue().addIdleHandler {
+				if (!destroyed && !prewarmInProgress && preparedWindowIsDurable()) {
+					adjacentChapterPrefetchCoordinator.onViewSettled()
+				}
+				false
+			}
+		}
+	}
+
 	private fun resumeDeferredBackgroundPrefetchStart() {
 		val deferred = deferredBackgroundPrefetchStart ?: return
 		deferredBackgroundPrefetchStart = null
@@ -2627,7 +2638,13 @@ internal class ReaderPageRasterPreparationController(
 				backgroundBatchSubmission = null
 				val batchAccepted = if (outcome is ReaderPageRasterBatchOutcome.Deferred) {
 					// A page turn relocating the live view defers every chapter alike (#71 tablet).
-					adjacentChapterPrefetchCoordinator.onBatchDeferred(submission)
+					adjacentChapterPrefetchCoordinator.onBatchDeferred(submission).also { accepted ->
+						// A deferral with no page turn (a failed capture on a still page) would
+						// otherwise wait for a turn that never comes (#93): once the main thread is
+						// idle with the window stored, the view is settled, as after a turn. The
+						// coordinator still sets a chapter aside after three deferrals.
+						if (accepted) settleViewWhenIdle()
+					}
 				} else {
 					adjacentChapterPrefetchCoordinator.onBatchFinished(
 						submission,

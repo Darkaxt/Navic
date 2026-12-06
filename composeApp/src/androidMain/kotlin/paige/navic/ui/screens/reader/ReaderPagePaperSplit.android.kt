@@ -251,12 +251,45 @@ internal object ReaderPagePaperRegistry {
 	fun isSplitDecoded(bitmap: Bitmap): Boolean = splitDecoded.containsKey(bitmap)
 }
 
+// Papers no cached page references are deleted beyond this many; the newest stay regardless, since
+// a paper is adopted before the page that references it is committed.
 private const val ReaderPagePaperMaximumStoredPapers = 48
 private const val ReaderPagePaperDecodedPapers = 3
+private const val ReaderPagePaperSavers = 2
+
+/**
+ * Papers [prune] may delete: those no cached split page references, oldest first, never the
+ * [keepNewest] most recent. Paper books get a paper per page (its grain and crop follow the page),
+ * so a plain count cap deleted papers that cached pages still needed and those pages stopped decoding.
+ */
+internal fun readerPagePaperPruneVictims(
+	papers: List<File>,
+	referenced: Set<String>,
+	keepNewest: Int = ReaderPagePaperMaximumStoredPapers
+): List<File> {
+	if (papers.size <= keepNewest) return emptyList()
+	return papers.sortedByDescending(File::lastModified)
+		.drop(keepNewest)
+		.filter { it.name.removeSuffix(".png") !in referenced }
+}
+
+/** The paper keys referenced by the split page rasters stored directly under [rasterRoot]. */
+internal fun readerPagePaperReferencedKeys(rasterRoot: File): Set<String> =
+	rasterRoot.listFiles().orEmpty().filter(File::isFile).mapNotNullTo(HashSet()) { file ->
+		runCatching {
+			file.inputStream().buffered(1024).use(::readerPaperSplitReadHeader)?.reference?.paperKey
+		}.getOrNull()
+	}
 
 /** Shared paper captures, stored once under the page raster cache (`paper/`). */
 internal class ReaderPagePaperStore(private val root: File) {
 	private val decoded = LinkedHashMap<String, Bitmap>(8, 0.75f, true)
+
+	// Bounded background savers: every page adopts its own paper, and one saver (a paper PNG every
+	// ~4 s on the emulator) fell behind whole-book caching (a page every ~2.6 s), queueing bitmaps.
+	private val saver = java.util.concurrent.Executors.newFixedThreadPool(ReaderPagePaperSavers) { runnable ->
+		Thread(runnable, "ReaderPaperSave").apply { isDaemon = true }
+	}
 
 	private fun file(key: String) = File(root, "$key.png")
 
@@ -266,7 +299,7 @@ internal class ReaderPagePaperStore(private val root: File) {
 	/** Keeps [paper] decoded for immediate use and persists it in the background. */
 	fun adopt(key: String, paper: Bitmap) {
 		synchronized(this) { remember(key, paper) }
-		Thread({
+		saver.execute {
 			runCatching {
 				root.mkdirs()
 				val temporary = File(root, "$key.${System.nanoTime()}.tmp")
@@ -274,7 +307,7 @@ internal class ReaderPagePaperStore(private val root: File) {
 				if (!temporary.renameTo(file(key))) temporary.delete()
 				prune()
 			}.onFailure { Logger.w(ReaderPaperSplitTag, "Paper save failed ${it.javaClass.simpleName}") }
-		}, "ReaderPaperSave").start()
+		}
 	}
 
 	@Synchronized
@@ -291,12 +324,19 @@ internal class ReaderPagePaperStore(private val root: File) {
 		while (decoded.size > ReaderPagePaperDecodedPapers) decoded.remove(decoded.keys.first())
 	}
 
-	private fun prune() {
+	// Saver threads only, one prune at a time. Scanning the cached pages costs a header read each,
+	// so the next scan waits until another ReaderPagePaperMaximumStoredPapers papers have arrived.
+	private val pruneLock = Any()
+	private var pruneAbove = ReaderPagePaperMaximumStoredPapers
+
+	private fun prune() = synchronized(pruneLock) {
 		val papers = root.listFiles().orEmpty().filter { it.name.endsWith(".png") }
-		if (papers.size <= ReaderPagePaperMaximumStoredPapers) return
-		papers.sortedBy(File::lastModified)
-			.take(papers.size - ReaderPagePaperMaximumStoredPapers)
-			.forEach(File::delete)
+		if (papers.size <= pruneAbove) return@synchronized
+		val rasterRoot = root.parentFile ?: return@synchronized
+		val victims = readerPagePaperPruneVictims(papers, readerPagePaperReferencedKeys(rasterRoot))
+		val deleted = victims.count(File::delete)
+		pruneAbove = papers.size - deleted + ReaderPagePaperMaximumStoredPapers
+		Logger.i(ReaderPaperSplitTag, "Paper prune papers=${papers.size} deleted=$deleted next=$pruneAbove")
 	}
 
 	companion object {
