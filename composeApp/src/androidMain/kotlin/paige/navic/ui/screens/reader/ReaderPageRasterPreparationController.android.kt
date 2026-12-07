@@ -404,6 +404,8 @@ internal class ReaderPageRasterPreparationController(
 	private var passivePrewarmDeferral: ReaderPageRasterBatchOutcome.Deferred? = null
 	private var preparationGeneration = 0L
 	private var failedPreparationGeneration: Long? = null
+	/** #85: a relocation already restarted a failed generation since the last Ready. */
+	private var relocationRetryUsed = false
 	private var rasterProofPreparationGeneration: Long? = null
 	private var activeDeckPreparationGeneration: Long? = null
 	private var readyPreparationGeneration: Long? = null
@@ -798,10 +800,17 @@ internal class ReaderPageRasterPreparationController(
 				retryPreparationInProgress ||
 				failedPreparationGeneration != preparationGeneration
 		) return null
+		startFreshGeneration(reason = "fresh-retry")
+		onRequestPrewarm()
+		return preparationGeneration
+	}
+
+	/** Retires the failed generation's work and opens a fresh one; the caller requests the prewarm. */
+	private fun startFreshGeneration(reason: String) {
 		retryPreparationInProgress = true
-		cancelPrewarm(reason = "fresh-retry")
-		cancelRasterRepairs("fresh-retry")
-		cancelBackgroundPrefetch("fresh-retry")
+		cancelPrewarm(reason = reason)
+		cancelRasterRepairs(reason)
+		cancelBackgroundPrefetch(reason)
 		if (!passiveSessionRetiredForMemory) {
 			passiveRasterPreparationPortProvider()?.cancel()
 		}
@@ -812,8 +821,6 @@ internal class ReaderPageRasterPreparationController(
 		readyPreparationGeneration = null
 		pendingReadyBackgroundPrefetch = null
 		passiveSessionRetiredForMemory = false
-		onRequestPrewarm()
-		return preparationGeneration
 	}
 
 	/**
@@ -1099,6 +1106,22 @@ internal class ReaderPageRasterPreparationController(
 			return
 		}
 		if (pageIndex < 0) return
+		// #85: a failed generation refuses every later preparation, so a jump away from the page
+		// that failed kept the Failed card at the new position. The move starts one fresh
+		// generation; a second failure before any success keeps the Retry card.
+		if (
+			failedPreparationGeneration == preparationGeneration &&
+			currentVisualPageIndex != pageIndex &&
+			!relocationRetryUsed
+		) {
+			relocationRetryUsed = true
+			memoryFailedPreparationGeneration = null
+			logLoadingEvent(
+				event = "failed-generation-relocated",
+				detail = "page=$pageIndex from=$currentVisualPageIndex reason=$reason generation=$preparationGeneration"
+			)
+			startFreshGeneration(reason = "relocated-after-failure")
+		}
 		val visualCenterChanging = currentVisualPageIndex != pageIndex
 		val requiredWindow = readerPageRasterBlockingWindow(
 			centerPageIndex = pageIndex,
@@ -2271,6 +2294,7 @@ internal class ReaderPageRasterPreparationController(
 				preparedRepairPageIndices = candidateRepairPageIndices
 				rasterProofPreparationGeneration = preparationGeneration
 				pendingReadyBackgroundPrefetch = backgroundPrefetch
+				relocationRetryUsed = false
 				publishReadyPreparationIfProven()
 				bundleSource.retireRasterChaptersBehindCurrent()
 			}

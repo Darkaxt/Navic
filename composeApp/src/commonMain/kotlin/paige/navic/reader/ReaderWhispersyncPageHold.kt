@@ -8,9 +8,11 @@ import paige.navic.util.core.Logger
  * layout review and any visible preparation card hold audio. The per-turn states (Settling, RefillingWorkingSet, BackgroundPrefetch)
  * keep the page readable and do not hold.
  */
+const val ReaderPagePreparationFailedHoldReason = "page-preparation-failed"
+
 fun ReaderPagePreparationState.readAlongHoldReason(): String? = when {
 	phase == ReaderPagePreparationPhase.Failed ||
-		readiness.interaction == ReaderPageInteractionState.Failed -> "page-preparation-failed"
+		readiness.interaction == ReaderPageInteractionState.Failed -> ReaderPagePreparationFailedHoldReason
 	layoutReviewPending -> "layout-review-pending"
 	readiness.interaction == ReaderPageInteractionState.BlockingInitialPreparation ->
 		"blocking-initial-preparation"

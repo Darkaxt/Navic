@@ -1243,6 +1243,53 @@ class ReaderControllerTest {
 	}
 
 	@Test
+	fun readerBackOverAFailedPreparationLeavesTheReaderInsteadOfShowingTheCover() {
+		val resumeLocator = ReaderLocator(
+			href = "OEBPS/Text/chapter-01.xhtml",
+			progress = 0.12,
+			pageIndex = 166,
+			pageCount = 229,
+			chapterPageIndex = 8,
+			chapterPageCount = 14
+		)
+		val opened = ReaderController().open(
+			hobbitOpenRequest().copy(
+				startLocator = resumeLocator,
+				externalShellCover = true,
+				nativeShellCoverUrl = "https://appassets.androidplatform.net/reader-cache/book-1/cover.jpg",
+				canReturnToShellCover = true
+			)
+		).controller
+		val readable = opened
+			.onViewerAction(ReaderViewerAction.TurnPage(ReaderPageTurnDirection.Next))
+			.controller
+			.onEngineEvent(
+				ReaderEngineEvent.Relocated(
+					foliateSessionId = "session-a",
+					locator = ReaderLocator(
+						href = "OEBPS/Text/chapter-01.xhtml",
+						progress = 0.12,
+						pageIndex = 166,
+						pageCount = 229,
+						chapterPageIndex = 8,
+						chapterPageCount = 14,
+						reason = "shell-cover-dismiss:1"
+					),
+					tocTitle = "Chapter I: An Unexpected Party"
+				)
+			).controller
+
+		val failed = readable.onWhispersyncPageReadiness(ReaderPagePreparationFailedHoldReason).controller
+
+		val back = failed.onBack()
+
+		assertFalse(back.handled)
+		assertFalse(back.controller.state.shellCoverVisible)
+		// Once preparation recovers, BACK returns to the cover first again.
+		assertTrue(failed.onWhispersyncPageReadiness(null).controller.onBack().controller.state.shellCoverVisible)
+	}
+
+	@Test
 	fun readerBackToNativeCoverStopsWhispersyncAudiobookPlayback() {
 		val resumeLocator = ReaderLocator(
 			href = "OEBPS/Text/chapter-01.xhtml",

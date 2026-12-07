@@ -856,6 +856,34 @@ class ReaderPageRasterPreparationSourceTest {
 	}
 
 	@Test
+	fun relocationAwayFromAFailedGenerationStartsOneFreshGeneration() {
+		val source = readerRasterPreparationSource()
+		val synchronize = requiredReaderSourceSlice(
+			source = source,
+			startDelimiter = "fun synchronizeVisualPageIndex(pageIndex: Int?, reason: String?) {",
+			endDelimiter = "private fun preparedWindowIsDurable(): Boolean {"
+		)
+		val relocation = synchronize.substringAfter("if (pageIndex < 0) return")
+			.substringBefore("val visualCenterChanging")
+
+		assertContains(relocation, "failedPreparationGeneration == preparationGeneration")
+		assertContains(relocation, "currentVisualPageIndex != pageIndex")
+		assertContains(relocation, "!relocationRetryUsed")
+		assertContains(relocation, "relocationRetryUsed = true")
+		assertContains(relocation, "startFreshGeneration(reason = \"relocated-after-failure\")")
+		// The relocation then runs the ordinary jump path, which requests the prewarm once.
+		assertFalse(relocation.contains("onRequestPrewarm()"))
+		assertContains(synchronize.substringAfter("val visualCenterChanging"), "onRequestPrewarm()")
+
+		val ready = requiredReaderSourceSlice(
+			source = source,
+			startDelimiter = "ReaderPageRasterBatchOutcome.Ready -> {",
+			endDelimiter = "ReaderPageRasterBatchOutcome.Cancelled -> {"
+		)
+		assertContains(ready, "relocationRetryUsed = false")
+	}
+
+	@Test
 	fun preparationGenerationFencesManifestCapturePublicationStateAndCompletionCallbacks() {
 		val preparation = readerRasterPreparationSource()
 		val passive = readerSource("ReaderPassiveRasterPreparationAdapter.android.kt")

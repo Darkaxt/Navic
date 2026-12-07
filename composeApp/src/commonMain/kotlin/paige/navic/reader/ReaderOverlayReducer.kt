@@ -354,10 +354,13 @@ internal object ReaderOverlayReducer {
 		controller: ReaderController
 	): ReaderControllerBackStep {
 		val state = controller.state
+		// #85: over a failed preparation the closed cover only showed a stale preparation card;
+		// BACK leaves the reader.
 		if (
 			!state.shellCoverVisible &&
 			state.canReturnToShellCover &&
-			!state.nativeShellCoverUrl.isNullOrBlank()
+			!state.nativeShellCoverUrl.isNullOrBlank() &&
+			state.whispersync.pageHoldReason != ReaderPagePreparationFailedHoldReason
 		) {
 			return ReaderControllerBackStep(
 				controller = controller.copy(
