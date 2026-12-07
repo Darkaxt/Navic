@@ -89,6 +89,14 @@ actual fun KomikkuAdaptiveSheet(
 }
 
 @Composable
+actual fun ReaderDialogWindowDim(dimAmount: Float) {
+	val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+	LaunchedEffect(window, dimAmount) {
+		window?.setDimAmount(dimAmount)
+	}
+}
+
+@Composable
 private fun KomikkuAdaptiveSheetContent(
 	isTabletUi: Boolean,
 	enableSwipeDismiss: Boolean,

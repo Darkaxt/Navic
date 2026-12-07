@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -101,6 +102,8 @@ internal fun KomikkuChapterNavigator(
 			modifier = modifier
 				.fillMaxWidth()
 				.padding(horizontal = horizontalPadding),
+			// The glass pieces stand apart, as in the lab: the slider never touches the buttons.
+			horizontalArrangement = Arrangement.spacedBy(ReaderChapterNavigatorGap),
 			verticalAlignment = Alignment.CenterVertically
 		) {
 			FilledIconButton(
@@ -188,6 +191,9 @@ internal fun KomikkuChapterNavigator(
 
 internal fun readerShouldShowChapterProgressSlider(totalPages: Int): Boolean = totalPages > 1
 
+/** The space between the chapter buttons and the page slider. */
+internal val ReaderChapterNavigatorGap = 8.dp
+
 @Composable
 private fun KomikkuChapterProgressSlider(
 	value: Int,
@@ -261,6 +267,7 @@ private fun KomikkuChapterNavigatorVertical(
 		modifier = modifier
 			.fillMaxHeight()
 			.padding(vertical = verticalPadding, horizontal = 8.dp),
+		verticalArrangement = Arrangement.spacedBy(ReaderChapterNavigatorGap),
 		horizontalAlignment = Alignment.CenterHorizontally
 	) {
 		FilledIconButton(

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,12 +50,19 @@ internal fun KomikkuReaderContentsDialog(
 ) {
 	val listState = rememberLazyListState()
 	var selectedTab by remember { mutableStateOf(ReaderContentsTab.Contents) }
+	// Frosted menu: the contents are the same glass as the menu they open from.
+	ReaderFrostedMenuSheet {
 	BasicAlertDialog(onDismissRequest = onDismissRequest) {
+		val frosted = readerMenuIsFrosted()
+		if (frosted) ReaderDialogWindowDim(0f)
+		val shape = RoundedCornerShape(28.dp)
 		Surface(
-			shape = RoundedCornerShape(28.dp),
-			color = MaterialTheme.colorScheme.surfaceColorAtElevation(8.dp),
+			shape = shape,
+			color = if (frosted) Color.Transparent else MaterialTheme.colorScheme.surfaceColorAtElevation(8.dp),
 			contentColor = MaterialTheme.colorScheme.onSurface,
-			modifier = Modifier.fillMaxWidth(0.78f)
+			modifier = Modifier
+				.fillMaxWidth(0.78f)
+				.then(if (frosted) Modifier.readerMenuGlass(shape, Color.Transparent) else Modifier)
 		) {
 			Column(
 				modifier = Modifier
@@ -129,6 +137,7 @@ internal fun KomikkuReaderContentsDialog(
 				}
 			}
 		}
+	}
 	}
 }
 

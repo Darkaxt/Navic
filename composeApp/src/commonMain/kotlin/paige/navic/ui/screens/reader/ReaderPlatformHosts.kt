@@ -127,6 +127,10 @@ expect fun KomikkuAdaptiveSheet(
 	content: @Composable () -> Unit
 )
 
+/** Sets the dim behind the dialog window this is composed in (a frosted sheet has none). */
+@Composable
+expect fun ReaderDialogWindowDim(dimAmount: Float)
+
 @Composable
 @ReadOnlyComposable
 expect fun komikkuReaderIsTabletUi(): Boolean

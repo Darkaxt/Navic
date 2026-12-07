@@ -1743,7 +1743,7 @@ class ReaderRuntimeCommonChromeTest {
 
 		assertContains(komikkuSettingsDialogText, "window?.setDimAmount(0f)")
 		assertContains(komikkuSettingsDialogText, "window?.setDimAmount(0.5f)")
-		assertContains(settingsDialogBody, "val settingsDimAmount = if (tabs[pagerState.currentPage] == KomikkuSettingsTab.CustomFilter) 0f else 0.5f")
+		assertContains(settingsDialogBody, "val settingsDimAmount = if (tabs[pagerState.currentPage] == KomikkuSettingsTab.CustomFilter) 0f else readerMenuSheetDimAmount(0.5f)")
 		assertContains(settingsDialogBody, "dimAmount = settingsDimAmount")
 		assertContains(tabbedDialogBody, "dimAmount = dimAmount")
 		assertContains(platformHostsText, "dimAmount: Float = 0.5f")

@@ -3314,7 +3314,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			playLikeCurlGestureOwned = false
 			layoutReviewMenuTapDown = if (
 				event.actionMasked == MotionEvent.ACTION_DOWN &&
-				layoutReviewHold &&
+				menuTapsWhileTurnsRejected() &&
 				route.outcome == ReaderPageGestureTerminalOutcome.RejectedPreparing
 			) {
 				event.x to event.y
@@ -3331,9 +3331,13 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		}
 	}
 
-	// The layout review keeps the live page up while turns are rejected; a tap still toggles the menu
-	// so the reader can see the whole page.
+	// The layout review, and a jump whose pages prepare behind the page it landed on (#90), keep the
+	// live page up while turns are rejected; a tap still toggles the menu, so the menu a jump was
+	// made from can be closed (and reopened) without waiting for the chapter.
 	private var layoutReviewMenuTapDown: Pair<Float, Float>? = null
+
+	private fun menuTapsWhileTurnsRejected(): Boolean =
+		layoutReviewHold || lastPublishedPagePreparationPresentation == ReaderPagePreparationPresentation.Hidden
 
 	private fun trackLayoutReviewMenuTap(event: MotionEvent) {
 		val (downX, downY) = layoutReviewMenuTapDown ?: return
@@ -3343,7 +3347,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			MotionEvent.ACTION_MOVE -> if (!withinSlop) layoutReviewMenuTapDown = null
 			MotionEvent.ACTION_UP -> {
 				layoutReviewMenuTapDown = null
-				if (!withinSlop || !layoutReviewHold || width <= 0 || height <= 0) return
+				if (!withinSlop || !menuTapsWhileTurnsRejected() || width <= 0 || height <= 0) return
 				val action = navigator.getAction(
 					KomikkuPoint(
 						x = (event.x / width.toFloat()).coerceIn(0f, 1f),

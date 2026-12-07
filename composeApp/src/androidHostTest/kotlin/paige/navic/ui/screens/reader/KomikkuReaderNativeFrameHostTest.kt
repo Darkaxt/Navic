@@ -226,16 +226,20 @@ class KomikkuReaderNativeFrameHostTest {
 	}
 
 	@Test
-	fun aMenuTapStillTogglesTheMenuWhileTheLayoutAwaitsReview() {
+	fun aMenuTapStillTogglesTheMenuWhileTurnsWaitBehindTheLivePage() {
 		val source = File("src/androidMain/kotlin/paige/navic/ui/screens/reader/KomikkuReaderNativeFrameHost.android.kt").readText()
 		val routes = source.substringAfter("private fun applyPointerRoute(").substringBefore("private fun trackLayoutReviewMenuTap(")
 		val terminal = routes.substringAfter("is ReaderPagePointerRoute.Terminal -> {").substringBefore("ReaderPagePointerRoute.Consume,")
-		assertContains(terminal, "layoutReviewHold &&")
+		assertContains(terminal, "menuTapsWhileTurnsRejected() &&")
 		assertContains(terminal, "route.outcome == ReaderPageGestureTerminalOutcome.RejectedPreparing")
 		assertContains(routes.substringAfter("ReaderPagePointerRoute.Consume,"), "trackLayoutReviewMenuTap(event)")
 		val track = source.substringAfter("private fun trackLayoutReviewMenuTap(").substringBefore("\n\t}\n")
-		assertContains(track, "if (!withinSlop || !layoutReviewHold")
+		assertContains(track, "if (!withinSlop || !menuTapsWhileTurnsRejected()")
 		assertContains(track, "if (action == KomikkuNavigationRegion.MENU) onAction(action)")
+		// A jump that keeps its landing page up while the chapter prepares (#90) still closes the menu.
+		val allowed = source.substringAfter("private fun menuTapsWhileTurnsRejected(): Boolean =").substringBefore("\n\n")
+		assertContains(allowed, "layoutReviewHold ||")
+		assertContains(allowed, "lastPublishedPagePreparationPresentation == ReaderPagePreparationPresentation.Hidden")
 	}
 
 	@Test

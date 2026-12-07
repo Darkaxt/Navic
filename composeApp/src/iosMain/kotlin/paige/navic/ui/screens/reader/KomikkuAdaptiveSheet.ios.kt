@@ -17,6 +17,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 @Composable
+actual fun ReaderDialogWindowDim(dimAmount: Float) = Unit
+
+@Composable
 actual fun KomikkuAdaptiveSheet(
 	onDismissRequest: () -> Unit,
 	dimAmount: Float,

@@ -7,6 +7,7 @@ import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,6 +148,31 @@ internal fun Modifier.readerMenuGlass(shape: Shape, fallback: Color): Modifier {
 			}
 		}
 }
+
+/**
+ * A sheet opened from the menu (settings, contents): the menu's glass and colours while the menu
+ * is frosted. The page is copied again when the sheet opens, since a chapter jump may have changed
+ * it under the open menu; the menu's copy stays until the new one arrives.
+ */
+@Composable
+internal fun ReaderFrostedMenuSheet(content: @Composable () -> Unit) {
+	LaunchedEffect(Unit) {
+		if (ReaderPageBackdropSource.current == null) return@LaunchedEffect
+		ReaderPageBackdropSource.capture?.invoke { captured ->
+			if (captured != null) ReaderPageBackdropSource.current = captured
+		}
+	}
+	CompositionLocalProvider(LocalReaderMenuBackdrop provides ReaderPageBackdropSource.current) {
+		ReaderFrostedMenuTheme(content)
+	}
+}
+
+/**
+ * The dim behind a sheet opened from the menu. A frosted sheet is glass over the page like the
+ * bars, with no dark scrim: over a scrim it showed the undimmed page and read as a plain card.
+ */
+@Composable
+internal fun readerMenuSheetDimAmount(solidDim: Float): Float = if (readerMenuIsFrosted()) 0f else solidDim
 
 /**
  * The lab's colours for everything drawn on the glass: text and the chapter buttons in its ink,
