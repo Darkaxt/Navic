@@ -49,6 +49,15 @@ interface ReaderIllustrationStorage {
 
 	/** Usable free space for living plates; [Long.MAX_VALUE] when unknown. */
 	fun freeSpaceBytes(): Long = Long.MAX_VALUE
+
+	/** Stored file names (`<sha256>.webp|mp4|png`) a republished index of the book dropped (#94). */
+	fun retiredFileNames(bookId: Long): Set<String> = emptySet()
+
+	/** Records the names to delete at the book's next refresh; an empty set clears the record. */
+	suspend fun setRetiredFileNames(bookId: Long, names: Set<String>) {}
+
+	/** Deletes these stored files; returns how many were removed. */
+	suspend fun deleteStoredFiles(names: Set<String>): Int = 0
 }
 
 /** Living plates (~12 MB each) are skipped when they would leave less than this free. */
@@ -205,11 +214,22 @@ suspend fun prefetchReaderIllustrations(
 	var stored = 0
 	try {
 		val readiness = repository.getIllustrationsReadiness(numericBookId, forceRefresh).getOrElse { return 0 }
+		val previous = mutableSetOf<String>()
+		val current = mutableSetOf<String>()
+		var complete = true
 		for (file in readiness.readyFiles) {
+			// The index cached before this refresh: what a republished index replaces (#94).
+			repository.getCachedIllustrationIndex(numericBookId, file.ebookBookFileId).getOrNull()
+				?.let { previous += it.storedFileNames() }
 			val index = repository.getIllustrationIndex(numericBookId, file).getOrElse { error ->
 				Logger.i(ReaderIllustrationResolverTag, "Illustrations index skipped book=$numericBookId error=${error::class.simpleName}")
 				null
-			} ?: continue
+			}
+			if (index == null) {
+				complete = false
+				continue
+			}
+			current += index.storedFileNames()
 			for (sha256 in index.placements.map { it.sha256 }.distinct()) {
 				if (storage.imageSizeBytes(sha256) > 0L) continue
 				val bytes = repository.getIllustrationImageBytes(numericBookId, sha256).getOrNull() ?: continue
@@ -221,12 +241,44 @@ suspend fun prefetchReaderIllustrations(
 				stored += 1
 			}
 		}
+		if (complete) retireSupersededIllustrations(storage, numericBookId, dropped = previous - current, current = current)
 	} catch (cancellation: CancellationException) {
 		throw cancellation
 	} catch (error: Throwable) {
 		Logger.w(ReaderIllustrationResolverTag, "Illustrations prefetch failed book=$numericBookId", error)
 	}
 	return stored
+}
+
+/** Every file a placement of this index keeps on disk: the plate, its warp loop and reveal map, its Magic loop. */
+internal fun ReaderIllustrationIndex.storedFileNames(): Set<String> = buildSet {
+	for (placement in placements) {
+		add("${placement.sha256}.webp")
+		placement.living?.let { living ->
+			add("${living.loopSha256}.mp4")
+			add("${living.revealSha256}.png")
+		}
+		placement.livingAdvanced?.let { add("${it.loopSha256}.mp4") }
+	}
+}
+
+/**
+ * Removes the plates and loops a republished index dropped (#94). Files dropped now are only
+ * recorded: an open reader may still show them (a slow refresh resolves the old index). They are
+ * deleted at the book's next complete refresh, unless the index by then uses them again.
+ */
+internal suspend fun retireSupersededIllustrations(
+	storage: ReaderIllustrationStorage,
+	bookId: Long,
+	dropped: Set<String>,
+	current: Set<String>
+) {
+	val due = storage.retiredFileNames(bookId) - current
+	val deleted = if (due.isEmpty()) 0 else storage.deleteStoredFiles(due)
+	storage.setRetiredFileNames(bookId, dropped - due)
+	if (deleted > 0 || dropped.isNotEmpty()) {
+		Logger.i(ReaderIllustrationResolverTag, "Illustrations retired book=$bookId deleted=$deleted pending=${(dropped - due).size}")
+	}
 }
 
 /**

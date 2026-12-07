@@ -35,7 +35,8 @@ class ReaderIllustrationPlateSourceTest {
 		// Foliate's compact section index is mapped to the raw OPF spine index, as WordSync does.
 		assertContains(identity, "resources.getItemByID(resources.spine[spineIndex]?.idref)")
 		assertContains(identity, "if (!section || section.id !== item.href) return null")
-		assertContains(plate, "body.insertBefore(figure, body.firstChild)")
+		assertContains(plate, "const chapterStart = body.firstChild")
+		assertContains(plate, "body.insertBefore(figure, chapterStart)")
 		assertContains(plate, "readerIllustrationSectionIdentity(book, sectionIndex)")
 	}
 

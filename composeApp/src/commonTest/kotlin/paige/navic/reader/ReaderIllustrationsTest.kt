@@ -252,6 +252,82 @@ class ReaderIllustrationsTest {
 	}
 
 	@Test
+	fun republishedPlatesAreDeletedOneRefreshAfterTheyLeaveTheIndex() = runTest {
+		val storage = MemoryIllustrationStorage()
+		val cache = RecordingBinderyMetadataCache()
+		fun repository(digest: String, sha: String, image: ByteArray) = configuredBinderyRepository(
+			FakeBinderyApiClient(
+				illustrationsReadinessJson = ReadinessJson.replace("digest-1", digest),
+				illustrationsIndexJson = indexJson(placement("s1", sha)).replace("digest-1", digest),
+				illustrationImages = mapOf(sha to image)
+			),
+			cache
+		) { 10_000L }
+
+		prefetchReaderIllustrations(repository("digest-1", shaA, imageA), storage, "7", forceRefresh = true)
+		assertEquals(setOf(shaA), storage.images.keys)
+
+		// The repaint replaces plate A with B. A may still be on screen, so it is only recorded.
+		prefetchReaderIllustrations(repository("digest-2", shaB, imageB), storage, "7", forceRefresh = true)
+		assertEquals(setOf(shaA, shaB), storage.images.keys)
+		assertEquals(setOf("$shaA.webp"), storage.retired[7L])
+
+		// The next complete refresh deletes A and clears the record; B stays.
+		prefetchReaderIllustrations(repository("digest-3", shaB, imageB), storage, "7", forceRefresh = true)
+		assertEquals(setOf(shaB), storage.images.keys)
+		assertEquals(null, storage.retired[7L])
+	}
+
+	@Test
+	fun noIndexAtAllDeletesNothing() = runTest {
+		val storage = MemoryIllustrationStorage().apply {
+			images[shaA] = imageA
+			retired[7L] = setOf("$shaA.webp")
+		}
+		val repository = configuredBinderyRepository(
+			FakeBinderyApiClient(illustrationsReadinessJson = ReadinessJson, illustrationsIndexJson = "{broken"),
+			RecordingBinderyMetadataCache()
+		) { 10_000L }
+
+		prefetchReaderIllustrations(repository, storage, "7")
+
+		assertEquals(setOf(shaA), storage.images.keys)
+		assertEquals(setOf("$shaA.webp"), storage.retired[7L])
+	}
+
+	@Test
+	fun aPlateThatReturnsBeforeItsDeletionIsKept() = runTest {
+		val storage = MemoryIllustrationStorage().apply {
+			images[shaA] = imageA
+			retired[7L] = setOf("$shaA.webp")
+		}
+		val repository = configuredBinderyRepository(
+			FakeBinderyApiClient(
+				illustrationsReadinessJson = ReadinessJson,
+				illustrationsIndexJson = indexJson(placement("s1", shaA)),
+				illustrationImages = mapOf(shaA to imageA)
+			),
+			RecordingBinderyMetadataCache()
+		) { 10_000L }
+
+		prefetchReaderIllustrations(repository, storage, "7")
+
+		assertEquals(setOf(shaA), storage.images.keys)
+		assertEquals(null, storage.retired[7L])
+	}
+
+	@Test
+	fun storedFileNamesCoverPlatesLoopsAndRevealMaps() {
+		val loop = "a".repeat(64)
+		val reveal = "b".repeat(64)
+		val advanced = "c".repeat(64)
+		val fields = ""","living":{"loopSha256":"$loop","revealSha256":"$reveal","seconds":8,"fps":24,"loopBytes":1,"revealBytes":1},""" +
+			""""livingAdvanced":{"loopSha256":"$advanced","loopBytes":1,"posterSha256":"$shaA","seconds":8,"fps":16,"width":1024,"height":1536}}"""
+		val index = decodeReaderIllustrationIndex(indexJson(placement("s1", shaA).dropLast(1) + fields), 7L, null)
+		assertEquals(setOf("$shaA.webp", "$loop.mp4", "$reveal.png", "$advanced.mp4"), index.storedFileNames())
+	}
+
+	@Test
 	fun fixtureReplacesCachedIndex() = runTest {
 		val storage = MemoryIllustrationStorage().apply {
 			images[shaB] = imageB
@@ -343,4 +419,16 @@ private class MemoryIllustrationStorage : ReaderIllustrationStorage {
 	}
 
 	override fun freeSpaceBytes(): Long = free
+
+	val retired = mutableMapOf<Long, Set<String>>()
+
+	override fun retiredFileNames(bookId: Long): Set<String> = retired[bookId].orEmpty()
+
+	override suspend fun setRetiredFileNames(bookId: Long, names: Set<String>) {
+		if (names.isEmpty()) retired.remove(bookId) else retired[bookId] = names
+	}
+
+	override suspend fun deleteStoredFiles(names: Set<String>): Int = names.count { name ->
+		if (name.endsWith(".webp")) images.remove(name.substringBeforeLast('.')) != null else living.remove(name) != null
+	}
 }

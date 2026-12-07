@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 
 internal const val ReaderIllustrationStorageDirectoryName = "reader-illustrations"
 private const val ReaderIllustrationFixtureDirectoryName = "fixtures"
+private const val ReaderIllustrationRetiredDirectoryName = "retired"
 
 /**
  * Illustration plates under `<reader managed root>/reader-illustrations/<sha256>.webp`. Like
@@ -60,10 +61,37 @@ class AndroidReaderIllustrationStorage internal constructor(
 		return dir.usableSpace.takeIf { it > 0L } ?: Long.MAX_VALUE
 	}
 
+	override fun retiredFileNames(bookId: Long): Set<String> {
+		val file = retiredFile(bookId)
+		if (!file.isFile) return emptySet()
+		return file.readLines().map(String::trim).filter(::isStoredFileName).toSet()
+	}
+
+	override suspend fun setRetiredFileNames(bookId: Long, names: Set<String>) {
+		withContext(Dispatchers.IO) {
+			val file = retiredFile(bookId)
+			val valid = names.filter(::isStoredFileName)
+			if (valid.isEmpty()) file.delete()
+			else writeAtomically(file, valid.sorted().joinToString("\n").encodeToByteArray())
+		}
+	}
+
+	override suspend fun deleteStoredFiles(names: Set<String>): Int = withContext(Dispatchers.IO) {
+		names.filter(::isStoredFileName).count { name -> root().resolve(name).delete() }
+	}
+
 	private fun imageFile(sha256: String): File = root().resolve("$sha256.webp")
+
+	private fun retiredFile(bookId: Long): File = root().resolve(ReaderIllustrationRetiredDirectoryName).resolve("$bookId.txt")
+
+	private fun isStoredFileName(name: String): Boolean {
+		val extension = name.substringAfterLast('.', "")
+		return extension in StoredExtensions && name.substringBeforeLast('.').isReaderIllustrationSha256()
+	}
 
 	private companion object {
 		val LivingExtensions = setOf("mp4", "png")
+		val StoredExtensions = LivingExtensions + "webp"
 
 		fun writeAtomically(target: File, bytes: ByteArray) {
 			target.parentFile?.mkdirs()

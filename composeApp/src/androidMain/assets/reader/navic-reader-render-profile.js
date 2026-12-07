@@ -463,10 +463,13 @@ export const applyReaderIllustrationPlate = (doc, settings = {}, sectionIndex = 
   delete body.dataset.navicIllustrationsMapped
   if (!placements.length) return null
   const inserted = []
+  // Several chapter plates in one spine item (a map, then the chapter's plate) open the chapter
+  // in index order: each goes before the chapter's own first node, after the plates before it.
+  const chapterStart = body.firstChild
   for (const placement of placements) {
     if (readerIllustrationPlacementKind(placement) === ReaderIllustrationPositionChapter) {
       const figure = createReaderIllustrationPlate(doc, placement, height, false)
-      body.insertBefore(figure, body.firstChild)
+      body.insertBefore(figure, chapterStart)
       inserted.push(figure)
       continue
     }
