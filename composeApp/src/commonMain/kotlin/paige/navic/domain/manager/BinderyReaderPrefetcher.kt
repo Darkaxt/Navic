@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import paige.navic.data.remote.bindery.isBinderyNotFound
 import paige.navic.domain.repositories.BinderyBookSync
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.domain.repositories.BinderyResourceCatalog
@@ -17,6 +18,8 @@ import paige.navic.reader.prefetchReaderIllustrations
 import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screens.bindery.binderyBookVersionRows
 import paige.navic.ui.screens.bindery.binderyPrefetchReaderDestinations
+import paige.navic.ui.screens.reader.ReaderWhispersyncLaunchAttachment
+import paige.navic.ui.screens.reader.replacementWhispersyncAttachment
 import paige.navic.ui.screens.reader.whispersyncLaunchAttachment
 import paige.navic.ui.screens.reader.wordSyncReferenceForLaunch
 import paige.navic.util.core.Logger
@@ -175,12 +178,23 @@ class BinderyReaderPrefetcher(
 
 	private suspend fun prefetchReaderContent(reader: Screen.Reader): Boolean {
 		if (!ensurePublicationOnDisk(reader)) return false
-		val attachment = reader.whispersyncLaunchAttachment()
-		if (attachment == null) {
+		val launchAttachment = reader.whispersyncLaunchAttachment()
+		if (launchAttachment == null) {
 			Logger.i(BinderyReaderPrefetchTag, "Prefetched publication bookId=${reader.bookId} whispersync=none")
 			return true
 		}
-		val sidecar = repository.getWhispersyncSidecar(attachment.sidecarPath).getOrElse { return false }
+		var attachment: ReaderWhispersyncLaunchAttachment = launchAttachment
+		val sidecar = repository.getWhispersyncSidecar(attachment.sidecarPath).getOrElse { error ->
+			if (!error.isBinderyNotFound()) return false
+			// Superseded artifact (Bindery keeps only the newest): follow the current one once.
+			val replacement = repository.replacementWhispersyncAttachment(reader.bookId, attachment)
+			if (replacement == null) {
+				Logger.i(BinderyReaderPrefetchTag, "Prefetched publication bookId=${reader.bookId} whispersync=gone")
+				return true
+			}
+			attachment = replacement
+			repository.getWhispersyncSidecar(replacement.sidecarPath).getOrElse { return false }
+		}
 		repository.getWhispersyncAudiobookManifest(
 			bookId = reader.bookId,
 			audiobookId = attachment.audiobookId,

@@ -41,6 +41,9 @@ class BinderyRepository(
 	private val metadataCache: BinderyMetadataCache = NoOpBinderyMetadataCache,
 	private val currentTimeMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
+	/** The configured OPDS base URL, as reader routes are built from it. */
+	val configuredOpdsBaseUrl: String get() = preferenceManager.binderyOpdsBaseUrl
+
 	suspend fun testConnection(): BinderyConnectionResult {
 		if (!preferenceManager.binderyEnabled) return BinderyConnectionResult.Disabled
 		val urlError = binderyOpdsBaseUrlConfigurationError(preferenceManager.binderyOpdsBaseUrl)
@@ -383,7 +386,9 @@ class BinderyRepository(
 			},
 			encode = ::encodeWhispersyncSidecar,
 			decode = ::decodeCachedWhispersyncSidecar,
-			acceptCached = ::acceptCachedWhispersyncSidecar
+			acceptCached = ::acceptCachedWhispersyncSidecar,
+			// Bindery serves only the newest artifact: a 404 means superseded, never "serve the old copy".
+			goneOnNotFound = true
 		)
 
 	suspend fun getCachedWhispersyncSidecar(path: String): Result<WhispersyncSidecar?> =
@@ -782,6 +787,11 @@ class BinderyRepository(
 				Result.success(live)
 			},
 			onFailure = { error ->
+				if (error.isBinderyNotFound()) {
+					// A superseded artifact: the caller re-reads the sync listing; Bindery itself is up.
+					Logger.i(TAG, "Bindery WordSync artifact gone type=$payloadType")
+					return@fold Result.failure(error)
+				}
 				Logger.w(TAG, "Bindery WordSync request failed type=$payloadType", error)
 				preferenceManager.markIntegrationServiceDown(IntegrationService.Bindery)
 				if (cached == null) {
@@ -926,7 +936,8 @@ class BinderyRepository(
 		fetch: suspend (baseUrl: String, headers: Map<String, String>) -> T,
 		encode: (T) -> String,
 		decode: (String) -> T,
-		acceptCached: (T) -> Boolean = { true }
+		acceptCached: (T) -> Boolean = { true },
+		goneOnNotFound: Boolean = false
 	): Result<T> = withConfiguredCachedPayloadWithSource(
 		payloadType = payloadType,
 		path = path,
@@ -934,7 +945,8 @@ class BinderyRepository(
 		fetch = fetch,
 		encode = encode,
 		decode = decode,
-		acceptCached = acceptCached
+		acceptCached = acceptCached,
+		goneOnNotFound = goneOnNotFound
 	).map { payload -> payload.data }
 
 	private suspend fun <T> withConfiguredCachedPayloadWithSource(
@@ -944,7 +956,8 @@ class BinderyRepository(
 		fetch: suspend (baseUrl: String, headers: Map<String, String>) -> T,
 		encode: (T) -> String,
 		decode: (String) -> T,
-		acceptCached: (T) -> Boolean = { true }
+		acceptCached: (T) -> Boolean = { true },
+		goneOnNotFound: Boolean = false
 	): Result<CachedPayload<T>> =
 		withConfiguredClientAvailability { baseUrl, headers ->
 			val cachePath = path.trim()
@@ -995,6 +1008,14 @@ class BinderyRepository(
 					Result.success(CachedPayload(live, CachedPayloadSource.Live))
 				},
 				onFailure = { error ->
+					if (goneOnNotFound && error.isBinderyNotFound()) {
+						Logger.i(
+							TAG,
+							"Bindery metadata gone type=$payloadType path=${readerPublicationResourceLogLabel(cachePath)}"
+						)
+						runCatching { metadataCache.clearPayload(baseUrl, payloadType, cachePath) }
+						return@fold Result.failure(error)
+					}
 					Logger.w(
 						TAG,
 						"Bindery OPDS request failed type=$payloadType path=${readerPublicationResourceLogLabel(cachePath)}",

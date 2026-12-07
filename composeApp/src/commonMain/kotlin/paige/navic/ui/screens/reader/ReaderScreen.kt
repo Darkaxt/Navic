@@ -37,6 +37,7 @@ import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.manager.recordReaderBookPrepared
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
+import paige.navic.data.remote.bindery.isBinderyNotFound
 import paige.navic.reader.resolveReaderPaperChoice
 import paige.navic.reader.ReaderPaperResolution
 import paige.navic.reader.ReaderPaperStyleRepository
@@ -242,6 +243,17 @@ fun ReaderScreen(reader: Screen.Reader) {
 	var wordSyncVerificationSession by remember(reader.bookId, reader.resourceHref, reader.publicationUrl) {
 		mutableStateOf<WordSyncPublicationVerificationSession?>(null)
 	}
+	// Bindery keeps only the newest Whispersync artifact: a 404 for the attached one flips
+	// whispersyncArtifactGone (once per open) and the effect below switches to the listing's current one.
+	var whispersyncAttachment by remember(reader.bookId, reader.resourceHref, reader.publicationUrl) {
+		mutableStateOf<ReaderWhispersyncLaunchAttachment?>(null)
+	}
+	var wordSyncLaunchVerifier by remember(reader.bookId, reader.resourceHref, reader.publicationUrl) {
+		mutableStateOf<WordSyncPublicationVerifier?>(null)
+	}
+	var whispersyncArtifactGone by remember(reader.bookId, reader.resourceHref, reader.publicationUrl) {
+		mutableStateOf(false)
+	}
 	val controllerState = coordinator.controller.state
 	val settings = controllerState.chrome.settings
 	val illustrationResolver = koinInject<ReaderIllustrationResolver>()
@@ -419,6 +431,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 										wordSyncVerificationSession = null
 										applyCoordinatorStep(coordinator.onWordSyncIndexFailed(effect.generation))
 										Logger.w(ReaderScreenTag, "WordSync index load or verification failed", error)
+										if (error.isBinderyNotFound()) whispersyncArtifactGone = true
 									}
 								}
 							)
@@ -459,6 +472,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 											)
 										)
 										Logger.w(ReaderScreenTag, "WordSync chapter load or verification failed", error)
+										if (error.isBinderyNotFound()) whispersyncArtifactGone = true
 									}
 								}
 							)
@@ -467,6 +481,53 @@ fun ReaderScreen(reader: Screen.Reader) {
 				}
 			}
 		}
+	}
+
+	LaunchedEffect(whispersyncArtifactGone) {
+		val current = whispersyncAttachment
+		if (!whispersyncArtifactGone || current == null) return@LaunchedEffect
+		val replacement = withContext(Dispatchers.IO) {
+			binderyRepository.replacementWhispersyncAttachment(
+				bookId = reader.bookId,
+				attachment = current
+			)
+		}
+		if (replacement == null) {
+			Logger.w(
+				WhispersyncSyncLogTag,
+				"Whispersync artifact state=gone matched=false active=false reason=no-replacement count=0"
+			)
+			applyCoordinatorStep(
+				coordinator.dispatch { reportWhispersyncLoadFailure(ReaderWhispersyncStatusMessage.Unavailable) }
+			)
+			return@LaunchedEffect
+		}
+		Logger.i(
+			WhispersyncSyncLogTag,
+			"Whispersync artifact state=replaced matched=true active=true reason=listing count=1"
+		)
+		whispersyncAttachment = replacement
+		val verifier = wordSyncLaunchVerifier
+		replacement.wordSync?.takeIf { verifier != null }?.let { reference ->
+			wordSyncPublicationVerifier = verifier
+			wordSyncVerificationSession = null
+			applyCoordinatorStep(coordinator.configureWordSync(reference))
+		}
+		withContext(Dispatchers.IO) { binderyRepository.getWhispersyncSidecar(replacement.sidecarPath) }.fold(
+			onSuccess = { sidecar ->
+				Logger.i(
+					ReaderScreenTag,
+					"Whispersync sidecar state=loaded matched=true active=false " +
+						"count=${sidecar.timeline.segments.size} reason=replacement"
+				)
+				applyCoordinatorStep(coordinator.dispatch { loadWhispersyncSidecar(sidecar) })
+			},
+			onFailure = {
+				applyCoordinatorStep(
+					coordinator.dispatch { reportWhispersyncLoadFailure(ReaderWhispersyncStatusMessage.Unavailable) }
+				)
+			}
+		)
 	}
 
 	val currentWhispersyncPlaybackPlan = rememberUpdatedState(whispersyncPlaybackPlan)
@@ -756,6 +817,8 @@ fun ReaderScreen(reader: Screen.Reader) {
 					)
 				)
 				val attachment = reader.whispersyncLaunchAttachment()
+				whispersyncAttachment = attachment
+				wordSyncLaunchVerifier = wordSyncVerifier
 				val wordSyncReference = attachment?.wordSync?.takeIf { reference ->
 					wordSyncVerifier != null &&
 						attachment.audiobookBookFileId.toLongOrNull() == reference.identity.audiobookBookFileId
@@ -786,6 +849,9 @@ fun ReaderScreen(reader: Screen.Reader) {
 										)
 										val recoveredReference = resolution.reference
 										if (recoveredReference == null) {
+											if (resolution.reason == ReaderWordSyncReferenceResolutionReason.ArtifactMismatch) {
+												whispersyncArtifactGone = true
+											}
 											Logger.w(
 												WhispersyncSyncLogTag,
 												"WordSync reference state=unavailable matched=false active=false " +
@@ -824,8 +890,13 @@ fun ReaderScreen(reader: Screen.Reader) {
 								binderyRepository.getWhispersyncSidecar(attachment.sidecarPath)
 							} else {
 								// Refresh in background when stale; the next open uses the refreshed copy.
-								coroutineScope.launch(Dispatchers.IO) {
-									binderyRepository.getWhispersyncSidecar(attachment.sidecarPath)
+								// A 404 means the artifact was superseded: switch to the current one now.
+								coroutineScope.launch {
+									withContext(Dispatchers.IO) {
+										binderyRepository.getWhispersyncSidecar(attachment.sidecarPath)
+									}.onFailure { error ->
+										if (error.isBinderyNotFound()) whispersyncArtifactGone = true
+									}
 								}
 								Result.success(cached)
 							}
@@ -839,7 +910,11 @@ fun ReaderScreen(reader: Screen.Reader) {
 								applyCoordinatorStep(coordinator.dispatch { loadWhispersyncSidecar(sidecar) })
 								sidecar
 							},
-							onFailure = { _ ->
+							onFailure = { error ->
+								if (error.isBinderyNotFound()) {
+									whispersyncArtifactGone = true
+									return@fold null
+								}
 								applyCoordinatorStep(
 									coordinator.dispatch { reportWhispersyncLoadFailure(
 										message = ReaderWhispersyncStatusMessage.Unavailable,

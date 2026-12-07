@@ -1,7 +1,10 @@
 package paige.navic.ui.screens.reader
 
+import paige.navic.data.remote.bindery.binderyEndpoint
 import paige.navic.domain.repositories.BinderyBookSync
+import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.domain.repositories.BinderyWordSyncReference
+import paige.navic.domain.repositories.hasReadyWhispersyncArtifact
 import paige.navic.domain.repositories.wordSyncReferenceOrNull
 import paige.navic.reader.ReaderEngineCapability
 import paige.navic.reader.supportsReaderEngineCapability
@@ -13,7 +16,8 @@ internal data class ReaderWhispersyncLaunchAttachment(
 	val audiobookId: String?,
 	val audiobookBookFileId: String,
 	val audiobookTitle: String? = null,
-	val wordSync: BinderyWordSyncReference? = null
+	val wordSync: BinderyWordSyncReference? = null,
+	val ebookBookFileId: String? = null
 )
 
 internal fun Screen.Reader.whispersyncLaunchAttachment(): ReaderWhispersyncLaunchAttachment? {
@@ -30,9 +34,47 @@ internal fun Screen.Reader.whispersyncLaunchAttachment(): ReaderWhispersyncLaunc
 		audiobookId = audiobookId,
 		audiobookBookFileId = audiobookBookFileId,
 		audiobookTitle = whispersyncAudiobookTitle.normalizedWhispersyncRouteValue(),
-		wordSync = whispersyncWordSync
+		wordSync = whispersyncWordSync,
+		ebookBookFileId = ebookBookFileId.normalizedWhispersyncRouteValue()
 	)
 }
+
+/**
+ * Bindery keeps only the newest Whispersync artifact per pairing, so an older artifact id answers 404.
+ * The book's sync listing names the current artifact for the same book, ebook and audiobook.
+ */
+internal fun BinderyBookSync.currentWhispersyncAttachment(
+	bookId: String,
+	attachment: ReaderWhispersyncLaunchAttachment,
+	opdsBaseUrl: String
+): ReaderWhispersyncLaunchAttachment? {
+	val expectedBookId = bookId.trim().toLongOrNull()?.takeIf { it > 0L } ?: return null
+	val expectedAudiobook = attachment.audiobookBookFileId.toLongOrNull()?.takeIf { it > 0L } ?: return null
+	val expectedEbook = attachment.ebookBookFileId?.toLongOrNull()
+	val pair = syncPairs.filter { pair ->
+		pair.bookId == expectedBookId &&
+			pair.audiobookBookFileId == expectedAudiobook &&
+			(expectedEbook == null || pair.ebookBookFileId == expectedEbook) &&
+			pair.hasReadyWhispersyncArtifact()
+	}.singleOrNull() ?: return null
+	val artifact = pair.whispersync ?: return null
+	val artifactId = artifact.artifactId?.takeIf { it > 0L } ?: return null
+	val href = artifact.artifactHref?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+	return attachment.copy(
+		sidecarPath = binderyEndpoint(opdsBaseUrl, href),
+		artifactId = artifactId.toString(),
+		wordSync = pair.wordSyncReferenceOrNull()
+	)
+}
+
+/** Re-reads the book's sync listing; returns an attachment only when it names a different artifact. */
+internal suspend fun BinderyRepository.replacementWhispersyncAttachment(
+	bookId: String,
+	attachment: ReaderWhispersyncLaunchAttachment
+): ReaderWhispersyncLaunchAttachment? =
+	getBookSync(bookId, forceRefresh = true).getOrNull()
+		?.currentWhispersyncAttachment(bookId, attachment, configuredOpdsBaseUrl)
+		?.takeIf { it.artifactId != attachment.artifactId }
 
 internal enum class ReaderWordSyncReferenceResolutionReason(val logValue: String) {
 	Resolved("resolved"),

@@ -650,6 +650,10 @@ class BinderyApiException(
 	override val statusCode: Int = status.value
 }
 
+/** Bindery answered 404: the resource is gone (e.g. a superseded Whispersync artifact), not an outage. */
+internal fun Throwable.isBinderyNotFound(): Boolean =
+	this is BinderyApiException && status == HttpStatusCode.NotFound
+
 internal fun io.ktor.client.request.HttpRequestBuilder.binderyJsonRequest(
 	baseUrl: String,
 	headers: Map<String, String>

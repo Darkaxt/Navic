@@ -3,6 +3,9 @@ package paige.navic.domain.manager
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import paige.navic.domain.repositories.BinderyBookSync
+import paige.navic.domain.repositories.BinderySyncPair
+import paige.navic.domain.repositories.BinderyWhispersyncArtifact
 import paige.navic.domain.repositories.BinderyWordSyncDiscovery
 import paige.navic.domain.repositories.BinderyWordSyncReference
 import paige.navic.domain.repositories.FakeBinderyApiClient
@@ -119,6 +122,60 @@ class BinderyReaderPrefetcherTest {
 			calls.filter { it.startsWith("publication:") }
 		)
 		assertTrue(calls.none { it == "sidecar" })
+	}
+
+	@Test
+	fun supersededArtifactFollowsTheListingsCurrentArtifactInsteadOfStoppingTheBatch() = runTest {
+		val calls = mutableListOf<String>()
+		val api = FakeBinderyApiClient(
+			bookSync = BinderyBookSync(
+				bookId = 7,
+				syncPairs = listOf(
+					BinderySyncPair(
+						bookId = 7,
+						ebookBookFileId = 11,
+						audiobookBookFileId = 13,
+						whispersync = BinderyWhispersyncArtifact(
+							status = "ready",
+							artifactId = 18,
+							artifactHref = "/opds/books/7/sync/18",
+							wordSync = whispersyncReader().whispersyncWordSync!!.discovery.copy(
+								indexHref = "/opds/books/7/sync/18/wordsync/index",
+								opdsIndexHref = "/opds/books/7/sync/18/wordsync/index"
+							)
+						)
+					)
+				)
+			),
+			whispersyncSidecarJson = SidecarJson,
+			wordSyncIndexJson = WordSyncTestFixtures.indexJson(18),
+			wordSyncChapterJson = WordSyncTestFixtures.chapterJson(18),
+			callLog = calls
+		).apply { goneSidecarPaths += "/api/v1/sync/artifacts/17" }
+		val prefetcher = BinderyReaderPrefetcher(
+			repository = configuredBinderyRepository(api, RecordingBinderyMetadataCache()) { 10_000L },
+			publication = ReaderPublicationPrefetch { reader -> calls += "publication:${reader.resourceHref}" },
+			canPrefetch = { true },
+			scope = this
+		)
+
+		prefetcher.enqueue(listOf(whispersyncReader()), highIntent = true)
+		advanceUntilIdle()
+
+		assertEquals(
+			listOf(
+				"publication:/opds/books/7/resources/ebook-1",
+				"sidecar",
+				"book-sync",
+				"sidecar",
+				"audiobook-manifest",
+				"wordsync-index",
+				"wordsync-chapter"
+			),
+			calls
+		)
+		assertTrue(api.whispersyncSidecarPaths.last().endsWith("/books/7/sync/18"))
+		assertEquals(listOf(18L), api.wordSyncIndexIdentities.map { it.artifactId })
 	}
 
 	private fun TestScope.prefetcher(

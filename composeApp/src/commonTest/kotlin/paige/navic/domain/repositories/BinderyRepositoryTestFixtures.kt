@@ -42,6 +42,11 @@ internal class FakeBinderyApiClient(
 	/** Shared, ordered record of fetch kinds, so tests can assert cross-endpoint call order. */
 	private val callLog: MutableList<String>? = null
 ) : BinderyApiClient {
+	/** Mutable so a test can model Bindery replacing an artifact between listing reads. */
+	var currentBookSync: BinderyBookSync = bookSync
+	/** Superseded artifacts: these sidecar paths and WordSync artifact ids answer 404. */
+	val goneSidecarPaths = mutableSetOf<String>()
+	val goneWordSyncArtifactIds = mutableSetOf<Long>()
 	var rootCalls = 0
 	val rootBaseUrls = mutableListOf<String>()
 	val rootHeaders = mutableListOf<Map<String, String>>()
@@ -203,7 +208,7 @@ internal class FakeBinderyApiClient(
 		bookSyncHeaders += requestHeaders
 		bookSyncIds += bookId
 		callLog?.add("book-sync")
-		return bookSync
+		return currentBookSync
 	}
 
 	override suspend fun fetchWhispersyncSidecarJson(
@@ -215,6 +220,7 @@ internal class FakeBinderyApiClient(
 		whispersyncSidecarHeaders += requestHeaders
 		whispersyncSidecarPaths += path
 		callLog?.add("sidecar")
+		if (path in goneSidecarPaths) throw BinderyApiException(HttpStatusCode.NotFound, "gone")
 		return whispersyncSidecarJson
 	}
 
@@ -228,6 +234,7 @@ internal class FakeBinderyApiClient(
 		wordSyncIndexHrefs += advertisedHref
 		wordSyncIndexHeaders += requestHeaders
 		callLog?.add("wordsync-index")
+		if (identity.artifactId in goneWordSyncArtifactIds) throw BinderyApiException(HttpStatusCode.NotFound, "gone")
 		wordSyncFailure?.let { throw it }
 		return wordSyncIndexJson
 	}
@@ -244,6 +251,7 @@ internal class FakeBinderyApiClient(
 		wordSyncChapterHrefs += advertisedHref
 		wordSyncChapterHeaders += requestHeaders
 		callLog?.add("wordsync-chapter")
+		if (identity.artifactId in goneWordSyncArtifactIds) throw BinderyApiException(HttpStatusCode.NotFound, "gone")
 		wordSyncFailure?.let { throw it }
 		return wordSyncChapterJson
 	}
