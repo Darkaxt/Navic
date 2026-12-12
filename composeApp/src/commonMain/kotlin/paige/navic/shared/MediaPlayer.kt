@@ -3,6 +3,7 @@ package paige.navic.shared
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -17,8 +18,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromJsonElement
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.manager.PlaybackAccountBoundary
 import paige.navic.domain.models.DomainRadio
@@ -195,9 +197,7 @@ abstract class MediaPlayerViewModel(
 		if (initialStateRestoreInvalidated) return
 		if (!savedJson.isNullOrBlank()) {
 			try {
-				val decodedState = Json.decodeFromJsonElement<PlayerUiState>(
-					Json.parseToJsonElement(savedJson)
-				)
+				val decodedState = Json.decodeFromString<PlayerUiState>(savedJson)
 				if (account != null && playbackAccountBoundary?.isCurrent(account) != true) return
 				val restoredState = if (account == null) decodedState else
 					decodedState.forPlaybackOwner(account.ownerId, playbackAccountBoundary?.legacyOwnerId) ?: return
@@ -242,7 +242,8 @@ abstract class MediaPlayerViewModel(
 				return
 			}
 
-			val jsonString = Json.encodeToString(state)
+			// The whole queue is encoded every 5 s while playing: keep it off the main thread.
+			val jsonString = withContext(Dispatchers.Default) { Json.encodeToString(state) }
 			stateRepository.saveState(jsonString)
 		} catch (e: Exception) {
 			Logger.e("MediaPlayerViewModel", "Failed to save state!", e)

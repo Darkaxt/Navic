@@ -637,7 +637,7 @@ class DownloadManager(
 			onDownload { bytesSentTotal, contentLength ->
 				if (contentLength != null && contentLength > 0L) {
 					val progress = (bytesSentTotal.toDouble() / contentLength).toFloat()
-					if (progress - lastProgress >= 0.01f || progress == 1f) {
+					if (progress - lastProgress >= DownloadProgressWriteStep || progress == 1f) {
 						lastProgress = progress
 						Logger.i("DownloadManager", "downloading ${song.id} $progress")
 
@@ -684,3 +684,6 @@ class DownloadManager(
 		const val LIBRARY_PROGRESS_POLL_DELAY_MS = 500L
 	}
 }
+
+/** Each progress write invalidates the downloads query that library lists observe; 5% steps keep that cheap. */
+internal const val DownloadProgressWriteStep = 0.05f

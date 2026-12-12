@@ -138,7 +138,8 @@ class SongRepository(
 	): Flow<ImmutableList<DomainSong>> =
 		combine(
 			songDao.getAllSongsFlow().map { it.map { song -> song.toDomainModel() } },
-			downloadDao.getAllDownloads(),
+			// Only the Downloaded list reads downloads; other lists shouldn't re-sort on every progress write.
+			if (listType == DomainSongListType.Downloaded) downloadDao.getAllDownloads() else flowOf(emptyList()),
 			albumCreatedAtFlow(listType)
 		) { songs, downloads, albumCreatedAt ->
 			if (listType == DomainSongListType.QuickPicks && !preferenceManager.quickPicksEnabled) {
@@ -155,6 +156,7 @@ class SongRepository(
 				)
 			}
 		}.map { songs -> (if (reversed) songs.reversed() else songs).toImmutableList() }
+			.flowOn(Dispatchers.Default)
 
 	private suspend fun albumCreatedAt(listType: DomainSongListType): Map<String, Instant> =
 		if (listType.requiresAlbumCreatedAt()) {

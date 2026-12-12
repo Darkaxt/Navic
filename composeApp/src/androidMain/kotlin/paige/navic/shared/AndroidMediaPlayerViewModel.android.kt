@@ -16,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,7 +70,6 @@ import paige.navic.ui.core.PlayerUiState
 import paige.navic.ui.core.withQueueSongReplacement
 import paige.navic.util.core.Logger
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 import coil3.PlatformContext as CoilPlatformContext
 
 class AndroidMediaPlayerViewModel(
@@ -753,18 +751,17 @@ class AndroidMediaPlayerViewModel(
 		controller?.clearMediaItems()
 	}
 
+	private var progressLoopJob: Job? = null
+
 	private fun startProgressLoop() {
-		viewModelScope.launch {
-			while (controller?.isPlaying == true) {
-				val player = controller ?: break
-				playbackOriginRecorder.checkpointIfNeeded(Clock.System.now().toEpochMilliseconds())
-				val duration = player.duration
-				if (duration > 0) {
-					val progress =
-						(player.currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-					_uiState.update { it.copy(progress = progress) }
-				}
-				delay(200.milliseconds)
+		progressLoopJob = viewModelScope.launchPlaybackProgressLoop(progressLoopJob, { controller?.isPlaying == true }) {
+			val player = controller ?: return@launchPlaybackProgressLoop
+			playbackOriginRecorder.checkpointIfNeeded(Clock.System.now().toEpochMilliseconds())
+			val duration = player.duration
+			if (duration > 0) {
+				val progress =
+					(player.currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+				_uiState.update { it.copy(progress = progress) }
 			}
 		}
 	}

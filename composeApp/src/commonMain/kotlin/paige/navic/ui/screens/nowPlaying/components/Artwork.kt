@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,7 +25,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
@@ -139,6 +140,7 @@ fun NowPlayingArtwork(
 		hasCoverArt = vinylHasCoverArt,
 		hasGeneratedArtwork = vinylHasGeneratedArtwork
 	)
+	// Read only in the draw phase (graphicsLayer below), so the spin doesn't recompose every frame.
 	val rotationDegrees = rememberNowPlayingArtworkRotationDegrees(
 		enabled = isRotatingArtwork
 	)
@@ -186,14 +188,15 @@ fun NowPlayingArtwork(
 		.aspectRatio(1f)
 		.then(if (isLandscape) Modifier.fillMaxHeight() else Modifier.fillMaxSize())
 		.padding(padding)
-	val discRotationDegrees = nowPlayingVinylOverlayRotationDegrees(
-		isRotatingArtwork = isRotatingArtwork,
-		artworkRotationDegrees = rotationDegrees
-	)
 	val discModifier = artworkModifier
 		.alpha(if (isVinylArtworkReady) artworkSurfaceAlpha.value else 0f)
 		.then(
-			if (discRotationDegrees == 0f) Modifier else Modifier.rotate(discRotationDegrees)
+			if (!isRotatingArtwork) Modifier else Modifier.graphicsLayer {
+				rotationZ = nowPlayingVinylOverlayRotationDegrees(
+					isRotatingArtwork = true,
+					artworkRotationDegrees = rotationDegrees.floatValue
+				)
+			}
 		)
 	Box(
 		contentAlignment = Alignment.Center,
@@ -251,11 +254,11 @@ fun NowPlayingArtwork(
 }
 
 @Composable
-private fun rememberNowPlayingArtworkRotationDegrees(enabled: Boolean): Float {
-	var rotationDegrees by remember { mutableFloatStateOf(0f) }
+private fun rememberNowPlayingArtworkRotationDegrees(enabled: Boolean): MutableFloatState {
+	val rotationDegrees = remember { mutableFloatStateOf(0f) }
 	LaunchedEffect(enabled) {
 		if (!enabled) {
-			rotationDegrees = 0f
+			rotationDegrees.floatValue = 0f
 			return@LaunchedEffect
 		}
 
@@ -263,9 +266,9 @@ private fun rememberNowPlayingArtworkRotationDegrees(enabled: Boolean): Float {
 		while (true) {
 			withFrameNanos { frameNanos ->
 				val elapsedMillis = ((frameNanos - startFrameNanos) / 1_000_000L).coerceAtLeast(0L)
-				rotationDegrees = nowPlayingArtworkRotationDegreesForElapsedMillis(elapsedMillis)
+				rotationDegrees.floatValue = nowPlayingArtworkRotationDegreesForElapsedMillis(elapsedMillis)
 			}
 		}
 	}
-	return if (enabled) rotationDegrees else 0f
+	return rotationDegrees
 }

@@ -10,7 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -18,7 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -51,9 +51,9 @@ fun BlendBackground(
 	isPaused: Boolean = false,
 	showBottomGradient: Boolean = false
 ) {
-	var frameRotation by remember { mutableStateOf(0f) }
-	var topLeftRotation by remember { mutableStateOf(0f) }
-	var botRightRotation by remember { mutableStateOf(0f) }
+	var frameRotation by remember { mutableFloatStateOf(0f) }
+	var topLeftRotation by remember { mutableFloatStateOf(0f) }
+	var botRightRotation by remember { mutableFloatStateOf(0f) }
 
 	val colorMatrix = remember {
 		ColorMatrix().apply { setToSaturation(1.5f) }
@@ -139,7 +139,7 @@ fun BlendBackground(
 		Box(
 			modifier = Modifier
 				.fillMaxSize()
-				.rotate(frameRotation)
+				.graphicsLayer { rotationZ = frameRotation }
 		) {
 			Box(
 				modifier = Modifier
@@ -156,7 +156,7 @@ fun BlendBackground(
 					colorFilter = ColorFilter.colorMatrix(colorMatrix),
 					modifier = Modifier
 						.fillMaxSize()
-						.rotate(topLeftRotation)
+						.graphicsLayer { rotationZ = topLeftRotation }
 				)
 			}
 			Box(
@@ -174,7 +174,7 @@ fun BlendBackground(
 					colorFilter = ColorFilter.colorMatrix(colorMatrix),
 					modifier = Modifier
 						.fillMaxSize()
-						.rotate(botRightRotation)
+						.graphicsLayer { rotationZ = botRightRotation }
 				)
 			}
 		}

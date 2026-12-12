@@ -109,7 +109,7 @@ class AlbumRepository(
 		}
 		return filtered.map { albums ->
 			(if (reversed) albums.asReversed() else albums).toImmutableList()
-		}
+		}.flowOn(Dispatchers.Default)
 	}
 
 	/** Background network sync; writes to Room, which [albumsFlow] observes. */

@@ -120,7 +120,7 @@ class PlaylistRepository(
 				.combine(downloadDao.getAllDownloads()) { playlists, downloads ->
 					val downloadedSongIds = downloads
 						.filter { downloadDao.owns(it) && it.status == DownloadStatus.DOWNLOADED }
-						.map { it.songId }
+						.mapTo(HashSet()) { it.songId }
 					playlists.filter { playlist ->
 						playlist.songs.isNotEmpty() && downloadedSongIds.containsAll(playlist.songs.map { it.song.songId })
 					}
@@ -129,6 +129,7 @@ class PlaylistRepository(
 		return base
 			.map { it.map { playlist -> playlist.toDomainModel() } }
 			.map { playlists -> (if (reversed) playlists.reversed() else playlists).toImmutableList() }
+			.flowOn(Dispatchers.Default)
 	}
 
 	/** Background network sync; writes to Room, which [playlistsFlow] observes. */

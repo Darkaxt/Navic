@@ -171,4 +171,68 @@ class PerformanceAntiRegressionGuardTest {
 			"MiniPlayer progress overlay must isolate progress via progressFlow."
 		)
 	}
+
+	@Test
+	fun nowPlayingRotationsAreReadInTheDrawPhase() {
+		listOf(
+			"src/commonMain/kotlin/paige/navic/ui/components/common/BlendBackground.kt",
+			"src/commonMain/kotlin/paige/navic/ui/screens/nowPlaying/components/Artwork.kt"
+		).forEach { path ->
+			val source = File(path).readText()
+			assertFalse(
+				Regex("""\.rotate\(""").containsMatchIn(source),
+				"$path must not use Modifier.rotate(state): reading per-frame rotation in composition recomposes every frame (#92)."
+			)
+			assertTrue("graphicsLayer {" in source, "$path must apply its rotation inside graphicsLayer { rotationZ = ... }.")
+		}
+	}
+
+	@Test
+	fun nowPlayingReadsStarAndRatingOncePerSongNotPerProgressTick() {
+		val source = File("src/commonMain/kotlin/paige/navic/ui/screens/nowPlaying/viewmodels/NowPlayingViewModel.kt").readText()
+		assertTrue(
+			Regex("""if \(resuming \|\| songStateReadFor != song\) \{\s*songStateReadFor = song\s*_songIsStarred\.value = songRepository\.isSongStarred\(song\)""")
+				.containsMatchIn(source),
+			"NowPlayingViewModel must only query star/rating when the song or visibility changes, not on every progress emission (#92)."
+		)
+	}
+
+	@Test
+	fun playerProgressLoopDoesNotStack() {
+		val source = File("src/androidMain/kotlin/paige/navic/shared/AndroidMediaPlayerViewModel.android.kt").readText()
+		assertTrue(
+			"progressLoopJob = viewModelScope.launchPlaybackProgressLoop(progressLoopJob," in source,
+			"startProgressLoop must keep its Job and not start a second loop while one runs (#92)."
+		)
+	}
+
+	@Test
+	fun queueJsonIsEncodedOffTheMainThread() {
+		val source = File("src/commonMain/kotlin/paige/navic/shared/MediaPlayer.kt").readText()
+		assertTrue(
+			"withContext(Dispatchers.Default) { Json.encodeToString(state) }" in source,
+			"persistState must encode the queue on Dispatchers.Default (#92)."
+		)
+	}
+
+	@Test
+	fun libraryListFlowsMapOffMainAndOnlySongsDownloadedListObservesDownloads() {
+		listOf("SongRepository", "AlbumRepository", "PlaylistRepository").forEach { name ->
+			val source = File("src/commonMain/kotlin/paige/navic/domain/repositories/$name.kt").readText()
+			assertTrue(
+				".flowOn(Dispatchers.Default)\n\t}" in source || ".flowOn(Dispatchers.Default)\n\n" in source,
+				"$name list flow must end with flowOn(Dispatchers.Default) so mapping/sorting leaves Main (#92)."
+			)
+		}
+		val songs = File("src/commonMain/kotlin/paige/navic/domain/repositories/SongRepository.kt").readText()
+		assertTrue(
+			"if (listType == DomainSongListType.Downloaded) downloadDao.getAllDownloads() else flowOf(emptyList())" in songs,
+			"songsFlow must only combine the downloads query for the Downloaded list (#92)."
+		)
+		assertTrue(
+			"internal const val DownloadProgressWriteStep = 0.05f" in
+				File("src/commonMain/kotlin/paige/navic/domain/manager/DownloadManager.kt").readText(),
+			"Download progress must be written in 5% steps (#92)."
+		)
+	}
 }

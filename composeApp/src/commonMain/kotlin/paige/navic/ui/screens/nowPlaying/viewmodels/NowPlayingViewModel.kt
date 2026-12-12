@@ -64,6 +64,8 @@ class NowPlayingViewModel(
 	private val visualContentActive = MutableStateFlow(false)
 	private var displayedSongId: String? = null
 	private var previousDemandActive = false
+	// Demand re-emits on every progress tick; star/rating only need a read when the song or visibility changes.
+	private var songStateReadFor: DomainSong? = null
 	private val integrationEnabledListenerRemovers = mutableListOf<() -> Unit>()
 
 	init {
@@ -87,6 +89,7 @@ class NowPlayingViewModel(
 				if (song == null) {
 					_songIsStarred.value = false
 					_songRating.value = 0
+					songStateReadFor = null
 					clearLidaClip()
 					clearLyrics()
 				} else {
@@ -98,8 +101,11 @@ class NowPlayingViewModel(
 						if (_lidaClipState.value is UiState.Error) lastLidaClipsPrefetchKey = null
 					}
 					val previousLyricsProgress = lastLyricsProgress
-					_songIsStarred.value = songRepository.isSongStarred(song)
-					_songRating.value = songRepository.getSongRating(song)
+					if (resuming || songStateReadFor != song) {
+						songStateReadFor = song
+						_songIsStarred.value = songRepository.isSongStarred(song)
+						_songRating.value = songRepository.getSongRating(song)
+					}
 					loadLidaClip(song)
 					loadLyrics(
 						song = song,

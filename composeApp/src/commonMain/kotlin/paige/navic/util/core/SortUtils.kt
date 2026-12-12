@@ -37,10 +37,11 @@ fun ImmutableList<DomainSong>.sortedByListType(
 		DomainSongListType.Newest -> sortedByDescending { albumCreatedAt[it.albumId] }
 		DomainSongListType.Starred -> filter { it.starredAt != null }.sortedBy { it.starredAt }
 		DomainSongListType.Random -> shuffled()
-		DomainSongListType.Downloaded -> filter { song ->
-			downloads
+		DomainSongListType.Downloaded -> {
+			val downloadedSongIds = downloads
 				.filter { it.status == DownloadStatus.DOWNLOADED }
-				.any { it.songId == song.id }
+				.mapTo(HashSet()) { it.songId }
+			filter { song -> song.id in downloadedSongIds }
 		}
 		DomainSongListType.Rating -> sortedByDescending { it.userRating ?: 0 }
 		DomainSongListType.Year -> sortedByDescending { it.year }
