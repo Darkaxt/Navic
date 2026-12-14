@@ -152,6 +152,7 @@ import {
 import { NavicReaderPageTurnMethods } from './navic-reader-page-turns.js'
 import {
   readerCloseDocumentFigures,
+  readerReleaseLivingPlateGrey,
   readerIllustrationCaptureMaskRects,
   readerLivingPlateRectsJson,
   readerToggleDocumentFigure,
@@ -1567,6 +1568,7 @@ window.NavicReaderBridge = {
   // #77: the illustration plates fully inside the WebView viewport, in CSS px, for the native
   // living-plate overlay. The image box is the contained image itself (readerIllustrationCss).
   livingPlateRects: () => readerLivingPlateRectsJson(runtime),
+  releaseLivingPlateGrey: sceneIds => readerReleaseLivingPlateGrey(runtime, sceneIds),
   // #82: a tap on a document figure shows the text it replaces; another tap restores it.
   toggleDocumentFigure: sceneId => readerToggleDocumentFigure(runtime, sceneId),
   // A page turn brings every document figure back, so the page matches its rasters.

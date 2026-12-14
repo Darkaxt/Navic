@@ -176,6 +176,12 @@ private fun livingPlatePrintPaint(image: Bitmap?, target: ReaderLivingPlateTarge
  */
 internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context) {
 	private var shownKey: String? = null
+	/**
+	 * Plates that hold their static colour from now on: coloured in, or unable to colour in (their
+	 * image does not decode). The host drops their grey on the live page, so a failed reveal falls
+	 * back to the full-colour page plate instead of leaving it grey.
+	 */
+	var onPlatesStatic: (List<String>) -> Unit = {}
 	private val memories = object : LinkedHashMap<String, LivingPlateMemory>(16, 0.75f, true) {
 		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LivingPlateMemory>?): Boolean {
 			val drop = size > LivingPlateMemoryLimit
@@ -208,6 +214,7 @@ internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context)
 		shownKey = key
 		val tuning = livingPlateInkTuning()
 		val restored = ArrayList<String>()
+		val failed = ArrayList<String>()
 		for (target in targets) {
 			// A plate seen before continues where it was left; a new one colours in from grey.
 			val memory = memories.remove(memoryKey(target))?.let { memory ->
@@ -216,18 +223,25 @@ internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context)
 			// A plate already coloured in once holds its colour, even when its memory was dropped.
 			val coloured = memory == null && LivingPlateColouredPlates.contains(context, target)
 			if (memory != null || coloured) restored += target.sceneId
-			val plate = LivingPlateView(context, target, tuning, memory, coloured)
+			val plate = LivingPlateView(context, target, tuning, memory, coloured) { scene -> onPlatesStatic(listOf(scene)) }
+			if (!plate.canReveal) {
+				// Fail open: nothing to colour in from; the page shows the plate in colour instead.
+				plate.release()
+				failed += target.sceneId
+				continue
+			}
 			addView(plate, LayoutParams(target.bounds.width(), target.bounds.height()).apply {
 				leftMargin = target.bounds.left
 				topMargin = target.bounds.top
 			})
 		}
-		visibility = VISIBLE
+		if (childCount > 0) visibility = VISIBLE
 		Logger.i(
 			LivingPlateTag,
 			"living-plates show scenes=${targets.joinToString(",") { it.sceneId + if (it.advanced) "+advanced" else "" }} " +
-				"restored=${restored.joinToString(",")}"
+				"restored=${restored.joinToString(",")} failed=${failed.joinToString(",")}"
 		)
+		if (failed.isNotEmpty()) onPlatesStatic(failed)
 	}
 
 	/**
@@ -353,7 +367,9 @@ private class LivingPlateView(
 	private val tuning: LivingPlateInkTuning,
 	memory: LivingPlateMemory?,
 	/** Coloured in before: shown in colour at once, never grey again (#77, loops paused). */
-	coloured: Boolean = false
+	coloured: Boolean = false,
+	/** The plate now holds its colour (coloured in, or restored coloured): the page may drop its grey. */
+	private val onColoured: (String) -> Unit = {}
 ) : FrameLayout(context), TextureView.SurfaceTextureListener {
 	private val textureView = TextureView(context).also { it.alpha = 0f }
 	private val revealView = RevealView(context)
@@ -394,9 +410,12 @@ private class LivingPlateView(
 		// The ink is generated off the main thread; the plate stays grey until it is ready.
 		val mw = (target.bounds.width() / LivingPlateInkMaskScale).coerceAtLeast(1)
 		val mh = (target.bounds.height() / LivingPlateInkMaskScale).coerceAtLeast(1)
-		if (coloured && revealView.colourImage != null) {
+		if (revealView.colourImage == null) {
+			// Undecodable plate: the overlay drops it (canReveal) and the page shows it in colour.
+		} else if (coloured) {
 			revealView.progress = 1f
 			revealDone = true
+			onColoured(target.sceneId)
 		} else if (memory == null || !restore(memory, mw, mh)) livingPlateInkExecutor.execute {
 			val started = System.nanoTime()
 			val field = runCatching { livingPlateInkField(mw, mh, tuning) }
@@ -427,6 +446,7 @@ private class LivingPlateView(
 			revealView.progress = 1f
 			revealDone = true
 			restoredLoop = true
+			onColoured(target.sceneId)
 		} else {
 			memory.frame?.recycle()
 			startReveal(tuning.colourMillis.toLong(), memory.revealMillis)
@@ -471,6 +491,7 @@ private class LivingPlateView(
 					if (released) return
 					revealDone = true
 					LivingPlateColouredPlates.add(context, target)
+					onColoured(target.sceneId)
 					startVideoIfReady()
 				}
 			})
@@ -479,6 +500,9 @@ private class LivingPlateView(
 			if (paused) pause()
 		}
 	}
+
+	/** False when the plate image does not decode: there is nothing to colour in from. */
+	val canReveal: Boolean get() = revealView.colourImage != null
 
 	/** Halts the colouring and the loop where they are (a turn may still fall back). */
 	fun pause() {

@@ -3,7 +3,9 @@ package paige.navic.reader
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 // Living plates (Darkaxt/Navic#77): leaving a page halts its plate; coming back continues it, never grey.
 class ReaderLivingPlateRestoreSourceTest {
@@ -119,7 +121,7 @@ class ReaderLivingPlateRestoreSourceTest {
 		val available = overlay.substringAfter("override fun onSurfaceTextureAvailable(").substringBefore("\n\t}\n")
 		assertContains(available, "if (released || loopPath == null) return")
 		// Coloured once, coloured on every later visit, across memory drops and app restarts.
-		assertContains(init, "if (coloured && revealView.colourImage != null) {\n\t\t\trevealView.progress = 1f\n\t\t\trevealDone = true")
+		assertContains(init, "} else if (coloured) {\n\t\t\trevealView.progress = 1f\n\t\t\trevealDone = true")
 		val show = overlay.substringAfter("fun show(targets: List<ReaderLivingPlateTarget>) {").substringBefore("\n\t}\n")
 		assertContains(show, "val coloured = memory == null && LivingPlateColouredPlates.contains(context, target)")
 		val end = overlay.substringAfter("override fun onAnimationEnd(animation: android.animation.Animator) {").substringBefore("\n\t\t\t\t}\n")
@@ -127,6 +129,38 @@ class ReaderLivingPlateRestoreSourceTest {
 		assertContains(overlay, ".edit().putStringSet(KeyPlates, HashSet(all)).apply()")
 		val forget = overlay.substringAfter("fun forget() {").substringBefore("\n\t}\n")
 		assertFalse(forget.contains("LivingPlateColouredPlates"))
+	}
+
+	@Test
+	fun aRevealThatCannotRunFallsBackToTheFullColourPagePlate() {
+		// Deliberately failed reveals: no image to colour from, no target on screen, a probe that
+		// gives up or plates switched off. Each drops the page grey; none enables or fetches a loop.
+		assertEquals(listOf("s2"), paige.navic.ui.screens.reader.readerLivingPlatesWithoutReveal(listOf("s1", "s2", "s2"), listOf("s1")))
+		assertEquals(emptyList(), paige.navic.ui.screens.reader.readerLivingPlatesWithoutReveal(listOf("s1"), listOf("s1")))
+
+		val show = overlay.substringAfter("fun show(targets: List<ReaderLivingPlateTarget>) {").substringBefore("\n\t}\n")
+		assertContains(show, "if (!plate.canReveal) {\n\t\t\t\t// Fail open: nothing to colour in from; the page shows the plate in colour instead.\n\t\t\t\tplate.release()\n\t\t\t\tfailed += target.sceneId\n\t\t\t\tcontinue")
+		assertContains(show, "if (failed.isNotEmpty()) onPlatesStatic(failed)")
+		assertContains(show, "if (childCount > 0) visibility = VISIBLE")
+		assertContains(overlay, "val canReveal: Boolean get() = revealView.colourImage != null")
+		// A plate that holds its colour also drops its page grey: coloured in, restored or coloured before.
+		assertContains(show, "LivingPlateView(context, target, tuning, memory, coloured) { scene -> onPlatesStatic(listOf(scene)) }")
+		assertTrue(overlay.split("onColoured(target.sceneId)").size - 1 == 3)
+
+		assertContains(host, "overlay.onPlatesStatic = { scenes -> releaseLivingPlateGrey(scenes) }")
+		val probe = host.substringAfter("private fun probeLivingPlates() {").substringBefore("\n\tprivate fun parseDocumentFigureTargets(")
+		assertContains(probe, "\"living-plates probe gave up curl=\$curlVisible shield=true\")\n\t\t\t\t// Fail open: no reveal will start, so no plate may stay grey.\n\t\t\t\treleaseLivingPlateGrey(null)")
+		assertContains(probe, "if (probed.plates.isNotEmpty() || probed.pending.isNotEmpty()) releaseLivingPlateGrey(null)")
+		assertContains(probe, "releaseLivingPlateGrey(probed.pending)")
+		assertContains(probe, "readerLivingPlatesWithoutReveal(probed.plates, targets.map { it.sceneId })")
+		assertFalse(probe.contains("livingFilePath"))
+
+		val bridge = readerAssetRoot().resolve("navic-reader-illustration-bridge.js").readText()
+		val runtime = readerAssetRoot().resolve("navic-reader.js").readText()
+		assertContains(bridge, "export const readerReleaseLivingPlateGrey = (runtime, sceneIds) => {")
+		assertContains(bridge, "image.removeAttribute(ReaderLivingPlateGreyAttribute)")
+		assertContains(bridge, "pendingScenes.push(sceneId)")
+		assertContains(runtime, "releaseLivingPlateGrey: sceneIds => readerReleaseLivingPlateGrey(runtime, sceneIds),")
 	}
 
 	private fun readerScreenFile(name: String): File =

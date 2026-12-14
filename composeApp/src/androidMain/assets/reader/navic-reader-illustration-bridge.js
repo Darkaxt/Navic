@@ -1,4 +1,8 @@
-import { closeReaderDocumentFigures, toggleReaderDocumentFigure } from './navic-reader-render-profile.js'
+import {
+  ReaderLivingPlateGreyAttribute,
+  closeReaderDocumentFigures,
+  toggleReaderDocumentFigure,
+} from './navic-reader-render-profile.js'
 import { PaperStockBase, normalizePaperStock } from './navic-reader-paper-effects.js'
 import { readerPlatePaperCrop } from './navic-reader-paper-stock.js'
 
@@ -29,6 +33,7 @@ export const readerLivingPlateRectsJson = runtime => {
   const plates = []
   const figures = []
   let pending = false
+  const pendingScenes = []
   try {
     const renderer = runtime?.view?.renderer
     const contents = typeof renderer?.getContents === 'function' ? (renderer.getContents() || []) : []
@@ -50,6 +55,7 @@ export const readerLivingPlateRectsJson = runtime => {
         if (!sceneId || !(loopSha256 || advancedLoopSha256)) continue
         if (!image.complete) {
           pending = true
+          pendingScenes.push(sceneId)
           continue
         }
         const rect = readerLargestClientRect(image)
@@ -98,11 +104,27 @@ export const readerLivingPlateRectsJson = runtime => {
     plates.length = 0
     figures.length = 0
   }
-  return JSON.stringify({ dpr: window.devicePixelRatio || 1, plates, figures, pending })
+  return JSON.stringify({ dpr: window.devicePixelRatio || 1, plates, figures, pending, pendingScenes })
 }
 
 export const readerToggleDocumentFigure = (runtime, sceneId) =>
   readerLoadedContentDocuments(runtime).some(doc => toggleReaderDocumentFigure(doc, String(sceneId || '')))
+
+// Fail-open for living plates (#77): a plate the native overlay cannot colour in (or has coloured
+// in) drops its grey on the live page, so the reader never stays on a greyscale plate. No ids: all.
+export const readerReleaseLivingPlateGrey = (runtime, sceneIds) => {
+  const wanted = Array.isArray(sceneIds) && sceneIds.length > 0 ? new Set(sceneIds.map(String)) : null
+  let released = 0
+  for (const doc of readerLoadedContentDocuments(runtime)) {
+    for (const image of doc.body.querySelectorAll(`img[${ReaderLivingPlateGreyAttribute}]`)) {
+      const sceneId = image.parentElement?.getAttribute('data-navic-illustration') || ''
+      if (wanted && !wanted.has(sceneId)) continue
+      image.removeAttribute(ReaderLivingPlateGreyAttribute)
+      released += 1
+    }
+  }
+  return released
+}
 
 export const readerCloseDocumentFigures = runtime =>
   readerLoadedContentDocuments(runtime).reduce((count, doc) => count + closeReaderDocumentFigures(doc), 0)

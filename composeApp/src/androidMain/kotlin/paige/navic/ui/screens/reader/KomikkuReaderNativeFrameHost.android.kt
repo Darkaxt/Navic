@@ -1220,7 +1220,9 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	ReaderSettingsWebViewMutationHost,
 	ReaderJumpObserver {
 	private val viewerContentContainer = FrameLayout(context)
-	private val livingPlateOverlay = ReaderLivingPlateOverlay(context)
+	private val livingPlateOverlay = ReaderLivingPlateOverlay(context).also { overlay ->
+		overlay.onPlatesStatic = { scenes -> releaseLivingPlateGrey(scenes) }
+	}
 	private val livingPlateStorage = AndroidReaderIllustrationStorage(context)
 	private var livingPlatesEnabled = false
 	private var livingPlatesCovered = false
@@ -2076,6 +2078,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 				postDelayed(livingPlateProbe, LivingPlateSettleDelayMillis)
 			} else {
 				Logger.i(KomikkuReaderNativeFrameHostTag, "living-plates probe gave up curl=$curlVisible shield=true")
+				// Fail open: no reveal will start, so no plate may stay grey.
+				releaseLivingPlateGrey(null)
 			}
 			return
 		}
@@ -2086,12 +2090,25 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		) { raw ->
 			if (probedPage != pageTurnVisualPageIndex || !webView.isAttachedToWindow) return@evaluateJavascript
 			documentFigureTargets = parseDocumentFigureTargets(webView, raw)
-			if (!livingPlatesEnabled) return@evaluateJavascript
+			val probed = livingPlateProbeScenes(raw)
+			if (!livingPlatesEnabled) {
+				// Fail open: plates drawn grey for a reveal that cannot run here are shown in colour.
+				if (probed.plates.isNotEmpty() || probed.pending.isNotEmpty()) releaseLivingPlateGrey(null)
+				return@evaluateJavascript
+			}
 			// A plate on screen still decoding: look again rather than leave it static.
-			if (livingPlateProbePending(raw) && ++livingPlateProbeAttempts < LivingPlateProbeAttemptLimit) {
-				postDelayed(livingPlateProbe, LivingPlateSettleDelayMillis)
+			if (livingPlateProbePending(raw)) {
+				if (++livingPlateProbeAttempts < LivingPlateProbeAttemptLimit) {
+					postDelayed(livingPlateProbe, LivingPlateSettleDelayMillis)
+				} else {
+					releaseLivingPlateGrey(probed.pending)
+				}
 			}
 			val targets = livingPlateTargets(webView, raw)
+			// Fail open: a plate on screen with no target (image missing, too small) cannot colour in.
+			readerLivingPlatesWithoutReveal(probed.plates, targets.map { it.sceneId })
+				.takeIf { it.isNotEmpty() }
+				?.let(::releaseLivingPlateGrey)
 			probedPage?.let { page -> if (targets.isEmpty()) livingPlatePages.remove(page) else livingPlatePages[page] = targets }
 			livingPlateOverlay.show(targets)
 			// A turn away carries the plate on: its touch records the plate as drawn onto this page.
@@ -2150,6 +2167,32 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			null
 		)
 	}
+
+	/** Drops the grey of these plates (all when null) on the live page: their reveal cannot run or is done. */
+	private fun releaseLivingPlateGrey(sceneIds: List<String>?) {
+		val webView = viewerContentContainer.findDescendantWebView() ?: return
+		val ids = sceneIds?.let { org.json.JSONArray(it).toString() } ?: "null"
+		webView.evaluateJavascript(
+			"(window.NavicReaderBridge && NavicReaderBridge.releaseLivingPlateGrey) ? NavicReaderBridge.releaseLivingPlateGrey($ids) : 0"
+		) { released ->
+			if (released != null && released != "0") {
+				Logger.i(KomikkuReaderNativeFrameHostTag, "living-plates grey released scenes=${sceneIds?.joinToString(",") ?: "all"} count=$released")
+			}
+		}
+	}
+
+	private fun livingPlateProbeScenes(raw: String?): ReaderLivingPlateProbeScenes = runCatching {
+		val json = org.json.JSONTokener(raw ?: return ReaderLivingPlateProbeScenes()).nextValue() as? String
+			?: return ReaderLivingPlateProbeScenes()
+		if (json.isBlank()) return ReaderLivingPlateProbeScenes()
+		val root = org.json.JSONObject(json)
+		val plates = root.optJSONArray("plates")
+		val pending = root.optJSONArray("pendingScenes")
+		ReaderLivingPlateProbeScenes(
+			plates = (0 until (plates?.length() ?: 0)).mapNotNull { plates?.optJSONObject(it)?.optString("sceneId")?.takeIf(String::isNotBlank) },
+			pending = (0 until (pending?.length() ?: 0)).mapNotNull { pending?.optString(it)?.takeIf(String::isNotBlank) }
+		)
+	}.getOrDefault(ReaderLivingPlateProbeScenes())
 
 	private fun livingPlateProbePending(raw: String?): Boolean = runCatching {
 		val json = org.json.JSONTokener(raw ?: return false).nextValue() as? String ?: return false
@@ -3965,6 +4008,16 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 }
 
 private const val LivingPlateSettleDelayMillis = 600L
+
+/** The living plates a probe found on screen, and those still decoding. */
+internal data class ReaderLivingPlateProbeScenes(
+	val plates: List<String> = emptyList(),
+	val pending: List<String> = emptyList()
+)
+
+/** Plates on screen the overlay was given no target for: they cannot colour in, so they fail open. */
+internal fun readerLivingPlatesWithoutReveal(probed: List<String>, targeted: List<String>): List<String> =
+	probed.filter { it !in targeted }.distinct()
 private const val LivingPlateProbeAttemptLimit = 8
 private const val LivingPlatePageMemoryLimit = 8
 
