@@ -49,14 +49,23 @@ internal class ReaderPageBackdropImage(
 )
 
 /**
- * Set by the page view while it is on screen. The menu asks it once each time it opens: the page
- * cannot change under an open menu, and a turn closes it.
+ * Set by the page view while it is on screen. The menu asks it each time it opens, and again
+ * whenever the page changes under the open menu (a contents jump, the chapter buttons, the
+ * slider): the page view counts those changes in [pageChanges] once each new page has settled.
  */
 internal object ReaderPageBackdropSource {
 	var capture: (((ReaderPageBackdropImage?) -> Unit) -> Unit)? = null
 
 	/** The open menu's capture, shared with the settings sheet opened from it. */
 	var current by mutableStateOf<ReaderPageBackdropImage?>(null)
+
+	/** Bumped when a new page has settled on screen. */
+	var pageChanges by mutableStateOf(0)
+		private set
+
+	fun pageChanged() {
+		pageChanges++
+	}
 }
 
 /**

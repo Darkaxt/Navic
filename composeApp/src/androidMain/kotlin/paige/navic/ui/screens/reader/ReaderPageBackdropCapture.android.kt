@@ -1,10 +1,12 @@
 package paige.navic.ui.screens.reader
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
+import android.view.View
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -17,47 +19,85 @@ internal fun readerBackdropBoxRadius(sigma: Float): Int =
 	((sqrt(4f * sigma * sigma + 1f) - 1f) / 2f).roundToInt().coerceAtLeast(1)
 
 /**
- * The page surface's current pixels (what is on screen under the menu), scaled down, blurred by
- * the Frosted look's [ReaderFrostedMenuLook.BlurPx], on the main thread. Null when the surface
- * shows nothing or cannot be copied: the bars then stay solid.
+ * What is on screen under the menu, scaled down and blurred by the Frosted look's
+ * [ReaderFrostedMenuLook.BlurPx], on the main thread. While the curl [surface] shows the page
+ * its pixels are copied; otherwise the page views in [pageView] (the WebView, raster shield and
+ * plate overlays) are drawn in software. The surface's buffer keeps its last curl frame after it
+ * hides, so copying it after a jump gave an old page or nothing. Null when nothing can be read:
+ * the bars then stay solid.
  */
 internal fun readerCapturePageBackdrop(
-	view: SurfaceView,
+	pageView: View,
+	surface: SurfaceView,
 	onResult: (ReaderPageBackdropImage?) -> Unit
 ) {
-	val width = view.width
-	val height = view.height
-	if (!view.isShown || width <= 0 || height <= 0 || !view.holder.surface.isValid) {
+	if (surface.isShown && surface.alpha > 0f) {
+		readerCopySurfaceBackdrop(surface, onResult)
+	} else {
+		onResult(readerDrawViewBackdrop(pageView))
+	}
+}
+
+private fun readerBackdropRadius(): Int =
+	readerBackdropBoxRadius(ReaderFrostedMenuLook.BlurPx.toFloat() / ReaderPageBackdropDownscale)
+
+private fun readerBackdropBitmap(width: Int, height: Int): Bitmap = Bitmap.createBitmap(
+	(width / ReaderPageBackdropDownscale).coerceAtLeast(1),
+	(height / ReaderPageBackdropDownscale).coerceAtLeast(1),
+	Bitmap.Config.ARGB_8888
+)
+
+private fun readerBlurredBackdrop(copy: Bitmap, view: View, location: IntArray): ReaderPageBackdropImage {
+	val pixels = IntArray(copy.width * copy.height)
+	copy.getPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
+	readerBoxBlurPixels(pixels, copy.width, copy.height, readerBackdropRadius(), passes = 3)
+	copy.setPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
+	return ReaderPageBackdropImage(
+		image = copy.asImageBitmap(),
+		leftOnScreen = location[0].toFloat(),
+		topOnScreen = location[1].toFloat(),
+		width = view.width.toFloat(),
+		height = view.height.toFloat()
+	)
+}
+
+/** The page views drawn at the backdrop's scale (a blurred copy needs no sharp text). */
+private fun readerDrawViewBackdrop(view: View): ReaderPageBackdropImage? {
+	if (!view.isShown || view.width <= 0 || view.height <= 0) return null
+	val copy = readerBackdropBitmap(view.width, view.height)
+	val drawn = runCatching {
+		val canvas = Canvas(copy)
+		// Whatever the views leave uncovered shows the window behind them.
+		view.rootView.background?.let { background ->
+			background.setBounds(0, 0, copy.width, copy.height)
+			background.draw(canvas)
+		}
+		canvas.scale(1f / ReaderPageBackdropDownscale, 1f / ReaderPageBackdropDownscale)
+		view.draw(canvas)
+	}.isSuccess
+	if (!drawn) {
+		copy.recycle()
+		return null
+	}
+	val location = IntArray(2).also(view::getLocationOnScreen)
+	return readerBlurredBackdrop(copy, view, location)
+}
+
+private fun readerCopySurfaceBackdrop(view: SurfaceView, onResult: (ReaderPageBackdropImage?) -> Unit) {
+	if (view.width <= 0 || view.height <= 0 || !view.holder.surface.isValid) {
 		onResult(null)
 		return
 	}
-	val copy = Bitmap.createBitmap(
-		(width / ReaderPageBackdropDownscale).coerceAtLeast(1),
-		(height / ReaderPageBackdropDownscale).coerceAtLeast(1),
-		Bitmap.Config.ARGB_8888
-	)
+	val copy = readerBackdropBitmap(view.width, view.height)
 	val location = IntArray(2).also(view::getLocationOnScreen)
-	val radius = readerBackdropBoxRadius(ReaderFrostedMenuLook.BlurPx.toFloat() / ReaderPageBackdropDownscale)
 	try {
 		PixelCopy.request(view, copy, { result ->
 			if (result != PixelCopy.SUCCESS) {
 				copy.recycle()
 				onResult(null)
-				return@request
+			} else {
+				onResult(readerBlurredBackdrop(copy, view, location))
 			}
-			val pixels = IntArray(copy.width * copy.height)
-			copy.getPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
-			readerBoxBlurPixels(pixels, copy.width, copy.height, radius, passes = 3)
-			copy.setPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
-			onResult(
-				ReaderPageBackdropImage(
-					image = copy.asImageBitmap(),
-					leftOnScreen = location[0].toFloat(),
-					topOnScreen = location[1].toFloat(),
-					width = width.toFloat(),
-					height = height.toFloat()
-				)
-			)
 		}, Handler(Looper.getMainLooper()))
 	} catch (_: IllegalArgumentException) {
 		// The surface went away between the check and the copy.

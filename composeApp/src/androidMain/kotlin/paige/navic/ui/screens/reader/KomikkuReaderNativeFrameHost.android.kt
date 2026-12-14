@@ -1248,10 +1248,12 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	var onStartupShellPrepared: () -> Unit = {}
 	var onPageTurnBoundary: (ReaderPageTurnDirection) -> Unit = {}
 	var onPageCurlTurnPhase: (ReaderPageCurlTurnPhase) -> Unit = {}
-	/** The Frosted menu's backdrop: the page surface as it is on screen. */
+	/** The Frosted menu's backdrop: the page as it is on screen. */
 	private val pageBackdropCapture: ((ReaderPageBackdropImage?) -> Unit) -> Unit = { onResult ->
-		playLikeCurlController.let { controller -> readerCapturePageBackdrop(controller.surfaceView, onResult) }
+		playLikeCurlController.let { controller -> readerCapturePageBackdrop(this, controller.surfaceView, onResult) }
 	}
+	/** A jump under the open menu (contents, chapter buttons, slider): its glass recaptures. */
+	private val pageBackdropRefresh = Runnable { ReaderPageBackdropSource.pageChanged() }
 	var onRendererBusyGestureRejected: () -> Unit = {}
 	private var verticalPageDragPreview: Boolean = false
 	var chromeOverlayVisible: Boolean = false
@@ -2496,6 +2498,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		livingPlatesAwaitJumpLocation = false
 		if (pageTurnVisualPageIndex != normalized || sessionChanged || jumpLanded) {
 			scheduleLivingPlateProbe()
+			removeCallbacks(pageBackdropRefresh)
+			postDelayed(pageBackdropRefresh, LivingPlateSettleDelayMillis)
 			if (sessionChanged) livingPlatePages.clear() else showRememberedLivingPlates(normalized)
 		}
 		pageTurnFoliateSessionId = currentFoliateSessionId
@@ -3912,6 +3916,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 
 	override fun onDetachedFromWindow() {
 		if (ReaderPageBackdropSource.capture === pageBackdropCapture) ReaderPageBackdropSource.capture = null
+		removeCallbacks(pageBackdropRefresh)
 		stopLivingPlates()
 		closePassiveRasterPreparationAdapter()
 		pageRasterHostEventController.webViewAttachmentChanged(false)

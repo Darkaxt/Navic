@@ -133,6 +133,14 @@ internal fun KomikkuReaderAppBars(
 			}
 		}
 	}
+	// The page changed under the open menu: its glass takes the new page, keeping the old copy
+	// until the new one arrives (or if it cannot be read) so the bars never flash solid.
+	LaunchedEffect(ReaderPageBackdropSource.pageChanges) {
+		if (!frosted || !visible || !backdropSettled || ReaderPageBackdropSource.current == null) return@LaunchedEffect
+		ReaderPageBackdropSource.capture?.invoke { captured ->
+			if (captured != null) ReaderPageBackdropSource.current = captured
+		}
+	}
 	val backdrop = ReaderPageBackdropSource.current
 	val menuShown = visible && (!frosted || backdropSettled)
 	val showChapterNavigator = menuShown && !controllerState.shellCoverVisible
