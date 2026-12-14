@@ -315,7 +315,14 @@ fun readerEffectiveAnimationLevel(dragAnimationMode: String?, animationLevel: St
 		normalizedReaderAnimationLevel(animationLevel)
 	}
 
-/** Living plates (#77) play from Moderate up. */
+/**
+ * The owner paused living-plate loops (2026-12-14) until the plate pipeline is fixed: a plate keeps
+ * its one-time grey-to-ink reveal, then holds on the static plate. No warp or advanced loop is
+ * downloaded or played, whatever is cached or saved (Magic, per-book overrides).
+ */
+const val ReaderLivingPlateLoopsPaused = true
+
+/** Living plates (#77) colour in from Moderate up; while [ReaderLivingPlateLoopsPaused], without a loop. */
 fun readerLivingPlatesEnabled(dragAnimationMode: String?, animationLevel: String?): Boolean =
 	readerEffectiveAnimationLevel(dragAnimationMode, animationLevel).let {
 		it == ReaderAnimationLevelModerate || it == ReaderAnimationLevelMagic
@@ -324,7 +331,8 @@ fun readerLivingPlatesEnabled(dragAnimationMode: String?, animationLevel: String
 /** Applies a chosen level: None turns the curl off; every other level turns it on. */
 /** Magic (#79): plates with a video-model loop play it instead of the warp loop. */
 fun readerLivingAdvancedEnabled(dragAnimationMode: String?, animationLevel: String?): Boolean =
-	readerEffectiveAnimationLevel(dragAnimationMode, animationLevel) == ReaderAnimationLevelMagic
+	!ReaderLivingPlateLoopsPaused &&
+		readerEffectiveAnimationLevel(dragAnimationMode, animationLevel) == ReaderAnimationLevelMagic
 
 fun ReaderSettings.withReaderAnimationLevel(level: String): ReaderSettings =
 	if (level == ReaderAnimationLevelNone) {

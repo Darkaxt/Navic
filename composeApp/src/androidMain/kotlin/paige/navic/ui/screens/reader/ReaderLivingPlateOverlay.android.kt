@@ -63,7 +63,8 @@ internal data class ReaderLivingPlateTarget(
 	val sceneId: String,
 	val bounds: Rect,
 	val imagePath: String,
-	val loopPath: String,
+	/** The loop to play once coloured; null (loops paused) holds on the static plate. */
+	val loopPath: String?,
 	/** The warp loop's reveal map (part of what makes a plate playable; the ink colouring ignores it). */
 	val revealPath: String?,
 	/** A Magic-level video-model loop (#79): its first frame is its poster, reached by a slow dissolve. */
@@ -169,6 +170,8 @@ private fun livingPlatePrintPaint(image: Bitmap?, target: ReaderLivingPlateTarge
  * shows greyscale, gains its colour as ink spreading from its centre, then crossfades into its muted
  * seamless loop. Leaving the page halts the plate and remembers it; coming back continues from
  * there (the ink where it had spread, the loop at its frame), so it never goes back to grey.
+ * While loops are paused (ReaderLivingPlateLoopsPaused) a plate has no loop: it inks in once and
+ * then holds on its static colour.
  * Edges fade like the CSS plate mask (7% on every side).
  */
 internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context) {
@@ -210,8 +213,10 @@ internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context)
 			val memory = memories.remove(memoryKey(target))?.let { memory ->
 				if (memory.tuning == tuning) memory else null.also { memory.frame?.recycle() }
 			}
-			if (memory != null) restored += target.sceneId
-			val plate = LivingPlateView(context, target, tuning, memory)
+			// A plate already coloured in once holds its colour, even when its memory was dropped.
+			val coloured = memory == null && LivingPlateColouredPlates.contains(context, target)
+			if (memory != null || coloured) restored += target.sceneId
+			val plate = LivingPlateView(context, target, tuning, memory, coloured)
 			addView(plate, LayoutParams(target.bounds.width(), target.bounds.height()).apply {
 				leftMargin = target.bounds.left
 				topMargin = target.bounds.top
@@ -280,7 +285,7 @@ internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context)
 		visibility = GONE
 	}
 
-	/** Living plates off or the layout replaced: every plate colours in from grey again. */
+	/** Living plates off or the layout replaced: drops the page memories (a plate coloured in once stays coloured). */
 	fun forget() {
 		clear()
 		for (memory in memories.values) memory.frame?.recycle()
@@ -293,6 +298,39 @@ internal class ReaderLivingPlateOverlay(context: Context) : FrameLayout(context)
 	override fun onDetachedFromWindow() {
 		clear()
 		super.onDetachedFromWindow()
+	}
+}
+
+/**
+ * Plates already coloured in, by their stored image (sha256 file name), kept across app restarts:
+ * a plate inks in from grey once and holds its colour on every later visit, also after its page
+ * memory was dropped or the app was restarted (#77, loops paused).
+ */
+private object LivingPlateColouredPlates {
+	private const val Limit = 1_024
+	private const val PreferencesName = "navic_living_plates_coloured"
+	private const val KeyPlates = "plates"
+	private var keys: LinkedHashSet<String>? = null
+
+	private fun key(target: ReaderLivingPlateTarget) = File(target.imagePath).name
+
+	private fun keys(context: Context): LinkedHashSet<String> = keys ?: LinkedHashSet(
+		runCatching {
+			context.applicationContext.getSharedPreferences(PreferencesName, Context.MODE_PRIVATE)
+				.getStringSet(KeyPlates, emptySet()).orEmpty()
+		}.getOrDefault(emptySet())
+	).also { keys = it }
+
+	fun contains(context: Context, target: ReaderLivingPlateTarget): Boolean = key(target) in keys(context)
+
+	fun add(context: Context, target: ReaderLivingPlateTarget) {
+		val all = keys(context)
+		if (!all.add(key(target))) return
+		while (all.size > Limit) all.remove(all.first())
+		runCatching {
+			context.applicationContext.getSharedPreferences(PreferencesName, Context.MODE_PRIVATE)
+				.edit().putStringSet(KeyPlates, HashSet(all)).apply()
+		}
 	}
 }
 
@@ -313,7 +351,9 @@ private class LivingPlateView(
 	context: Context,
 	val target: ReaderLivingPlateTarget,
 	private val tuning: LivingPlateInkTuning,
-	memory: LivingPlateMemory?
+	memory: LivingPlateMemory?,
+	/** Coloured in before: shown in colour at once, never grey again (#77, loops paused). */
+	coloured: Boolean = false
 ) : FrameLayout(context), TextureView.SurfaceTextureListener {
 	private val textureView = TextureView(context).also { it.alpha = 0f }
 	private val revealView = RevealView(context)
@@ -341,8 +381,11 @@ private class LivingPlateView(
 	init {
 		setWillNotDraw(false)
 		textureView.isOpaque = false
-		textureView.surfaceTextureListener = this
-		addView(textureView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+		// No loop (paused): no texture, no player; the plate holds on its static colour.
+		if (target.loopPath != null) {
+			textureView.surfaceTextureListener = this
+			addView(textureView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+		}
 		addView(revealView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 		revealView.load(target)
 		// On the real paper the print is white-based and the paper is multiplied in after it.
@@ -351,7 +394,10 @@ private class LivingPlateView(
 		// The ink is generated off the main thread; the plate stays grey until it is ready.
 		val mw = (target.bounds.width() / LivingPlateInkMaskScale).coerceAtLeast(1)
 		val mh = (target.bounds.height() / LivingPlateInkMaskScale).coerceAtLeast(1)
-		if (memory == null || !restore(memory, mw, mh)) livingPlateInkExecutor.execute {
+		if (coloured && revealView.colourImage != null) {
+			revealView.progress = 1f
+			revealDone = true
+		} else if (memory == null || !restore(memory, mw, mh)) livingPlateInkExecutor.execute {
 			val started = System.nanoTime()
 			val field = runCatching { livingPlateInkField(mw, mh, tuning) }
 				.onFailure { Logger.w(LivingPlateTag, "living-plate ink unavailable scene=${target.sceneId}", it) }
@@ -424,6 +470,7 @@ private class LivingPlateView(
 				override fun onAnimationEnd(animation: android.animation.Animator) {
 					if (released) return
 					revealDone = true
+					LivingPlateColouredPlates.add(context, target)
 					startVideoIfReady()
 				}
 			})
@@ -449,11 +496,12 @@ private class LivingPlateView(
 	}
 
 	override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-		if (released) return
+		val loopPath = target.loopPath
+		if (released || loopPath == null) return
 		val output = Surface(texture).also { surface = it }
 		runCatching {
 			player = MediaPlayer().apply {
-				setDataSource(target.loopPath)
+				setDataSource(loopPath)
 				setSurface(output)
 				isLooping = true
 				setVolume(0f, 0f)

@@ -167,12 +167,17 @@ class ReaderIllustrationsTest {
 		// The tampered reveal map is rejected; the verified loop is stored.
 		assertEquals(1, prefetchReaderIllustrationLiving(repository, storage, "7"))
 		assertEquals(setOf("$loopSha.mp4"), storage.living.keys)
-		// A plate is drawn grey for its overlay only when the level plays it and its files are on disk.
+		// Loops paused: a living plate is drawn grey for its one-time ink reveal at a level that colours
+		// plates in, with or without its loop files on disk; off at the lower levels.
 		val index = decodeReaderIllustrationIndex(indexJson(placement("s1", shaA).dropLast(1) + living), 7L, null)
-		assertEquals(false, readerIllustrationSet(index, storage, living = true).placements.single().livingPlayable)
+		assertEquals(true, ReaderLivingPlateLoopsPaused)
+		assertEquals(true, readerIllustrationSet(index, storage, living = true).placements.single().livingPlayable)
 		storage.living["$revealSha.png"] = reveal
 		assertEquals(true, readerIllustrationSet(index, storage, living = true).placements.single().livingPlayable)
 		assertEquals(false, readerIllustrationSet(index, storage, living = false).placements.single().livingPlayable)
+		// A plate Bindery does not mark living keeps its plain static plate.
+		val plain = decodeReaderIllustrationIndex(indexJson(placement("s1", shaA)), 7L, null)
+		assertEquals(false, readerIllustrationSet(plain, storage, living = true).placements.single().livingPlayable)
 		assertEquals(0, prefetchReaderIllustrationLiving(repository, storage.also { it.free = 0L }, "7"))
 		assertEquals(
 			"https://bindery.example.com/api/v1/books/7/illustrations/living/$loopSha.mp4",
@@ -209,11 +214,51 @@ class ReaderIllustrationsTest {
 		assertEquals(1, prefetchReaderIllustrationLiving(repository, storage, "7", advanced = true))
 		assertEquals(setOf("$advancedSha.mp4"), storage.living.keys)
 		val index = decodeReaderIllustrationIndex(indexJson(placement("s1", shaA).dropLast(1) + fields), 7L, null)
-		assertEquals(false, readerIllustrationSet(index, storage, living = true).placements.single().livingPlayable)
+		// Loops paused: the plate only inks in, whether or not its advanced loop is cached.
+		assertEquals(true, readerIllustrationSet(index, storage, living = true).placements.single().livingPlayable)
 		assertEquals(true, readerIllustrationSet(index, storage, living = true, advanced = true).placements.single().livingPlayable)
+		// A saved Magic level no longer turns advanced loops on.
 		assertEquals(false, readerLivingAdvancedEnabled(ReaderDragAnimationCanvas, ReaderAnimationLevelModerate))
-		assertEquals(true, readerLivingAdvancedEnabled(ReaderDragAnimationCanvas, ReaderAnimationLevelMagic))
+		assertEquals(false, readerLivingAdvancedEnabled(ReaderDragAnimationCanvas, ReaderAnimationLevelMagic))
 		assertEquals(false, readerLivingAdvancedEnabled(ReaderDragAnimationNone, ReaderAnimationLevelMagic))
+		assertEquals(true, readerLivingPlatesEnabled(ReaderDragAnimationCanvas, ReaderAnimationLevelMagic))
+	}
+
+	@Test
+	fun pausedLoopsAreNeverDownloadedEvenAtSavedMagic() = runTest {
+		val loop = "loop-mp4".encodeToByteArray()
+		val advanced = "advanced-mp4".encodeToByteArray()
+		val loopSha = loop.readerIllustrationSha256()
+		val advancedSha = advanced.readerIllustrationSha256()
+		val fields = ""","living":{"loopSha256":"$loopSha","revealSha256":"$shaB","seconds":8,"fps":24,""" +
+			""""loopBytes":${loop.size},"revealBytes":1},"livingAdvanced":{"loopSha256":"$advancedSha",""" +
+			""""loopBytes":${advanced.size},"posterSha256":"$shaA","seconds":8,"fps":16,"width":1024,"height":1536}}"""
+		val storage = MemoryIllustrationStorage()
+		val calls = mutableListOf<String>()
+		val repository = configuredBinderyRepository(
+			FakeBinderyApiClient(
+				illustrationsReadinessJson = ReadinessJson,
+				illustrationsIndexJson = indexJson(placement("s1", shaA).dropLast(1) + fields),
+				illustrationImages = mapOf(shaA to imageA),
+				illustrationLiving = mapOf("$loopSha.mp4" to loop, "$advancedSha.mp4" to advanced),
+				callLog = calls
+			),
+			RecordingBinderyMetadataCache()
+		) { 10_000L }
+
+		val set = ReaderIllustrationResolver(repository, storage, scope = backgroundScope).resolve(
+			"7",
+			ebookBookFileId = null,
+			enabled = true,
+			fetchMissing = true,
+			living = readerLivingPlatesEnabled(ReaderDragAnimationCanvas, ReaderAnimationLevelMagic),
+			advanced = readerLivingAdvancedEnabled(ReaderDragAnimationCanvas, ReaderAnimationLevelMagic)
+		)
+		testScheduler.advanceUntilIdle()
+
+		assertEquals(true, set.placements.single().livingPlayable)
+		assertEquals(emptyList(), calls.filter { it.startsWith("illustration-living:") })
+		assertEquals(emptyMap(), storage.living)
 	}
 
 	@Test

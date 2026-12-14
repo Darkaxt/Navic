@@ -53,6 +53,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 import java.util.UUID
 import paige.navic.reader.ReaderBookPreparationProgress
+import paige.navic.reader.ReaderLivingPlateLoopsPaused
 import paige.navic.reader.ReaderPreparationOrientation
 import paige.navic.reader.ReaderPageBitmapQuality
 import paige.navic.reader.ReaderPublicationCachePathPrefix
@@ -2021,7 +2022,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		}
 	}
 
-	/** Living plates off or the layout replaced: every plate colours in from grey again. */
+	/** Living plates off or the layout replaced: page positions are dropped; plates coloured in stay coloured. */
 	private fun forgetLivingPlates() {
 		removeCallbacks(livingPlateProbe)
 		livingPlatePages.clear()
@@ -2169,16 +2170,21 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			val plate = plates.optJSONObject(index) ?: return@mapNotNull null
 			val image = livingPlateStorage.imageFilePath(plate.optString("sha256")) ?: return@mapNotNull null
 			// Magic plays the video-model loop when it is on disk; otherwise the warp loop with its reveal.
-			val advancedLoop = if (livingAdvancedEnabled) {
+			// Loops paused: the plate only inks in from its static image, whatever loops are cached.
+			val advancedLoop = if (livingAdvancedEnabled && !ReaderLivingPlateLoopsPaused) {
 				livingPlateStorage.livingFilePath(plate.optString("advancedLoopSha256"), "mp4")
 			} else {
 				null
 			}
-			val loop = advancedLoop
-				?: livingPlateStorage.livingFilePath(plate.optString("loopSha256"), "mp4")
-				?: return@mapNotNull null
-			val reveal = livingPlateStorage.livingFilePath(plate.optString("revealSha256"), "png")
-			if (reveal == null && advancedLoop == null) return@mapNotNull null
+			val loop = if (ReaderLivingPlateLoopsPaused) {
+				null
+			} else {
+				advancedLoop
+					?: livingPlateStorage.livingFilePath(plate.optString("loopSha256"), "mp4")
+					?: return@mapNotNull null
+			}
+			val reveal = if (ReaderLivingPlateLoopsPaused) null else livingPlateStorage.livingFilePath(plate.optString("revealSha256"), "png")
+			if (!ReaderLivingPlateLoopsPaused && reveal == null && advancedLoop == null) return@mapNotNull null
 			val left = offsetX + (plate.optDouble("left") * dpr).roundToInt()
 			val top = offsetY + (plate.optDouble("top") * dpr).roundToInt()
 			val bounds = android.graphics.Rect(

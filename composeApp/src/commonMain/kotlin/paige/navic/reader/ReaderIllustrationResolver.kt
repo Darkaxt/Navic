@@ -122,7 +122,7 @@ class ReaderIllustrationResolver(
 			}.also { refreshes[key] = it }
 			// Living loops are large: they follow the plates in the background and never hold an open.
 			val livingKey = if (advanced) "$key:advanced" else key
-			if (living && livingDownloads[livingKey]?.isActive != true) {
+			if (living && !ReaderLivingPlateLoopsPaused && livingDownloads[livingKey]?.isActive != true) {
 				livingDownloads[livingKey] = scope.async {
 					runCatching { refresh.await() }
 					prefetchReaderIllustrationLiving(repository, store, key, advanced)
@@ -184,7 +184,11 @@ internal fun readerIllustrationSet(
 	return if (placements.isEmpty()) ReaderIllustrationSet.None else ReaderIllustrationSet(index.digest, placements)
 }
 
-/** The native overlay's own rule: an advanced loop at Magic, else the warp loop with its reveal map. */
+/**
+ * The native overlay's own rule: an advanced loop at Magic, else the warp loop with its reveal map.
+ * While [ReaderLivingPlateLoopsPaused] the overlay only inks the static plate in, which needs no
+ * loop file: any plate Bindery marks living colours in, and cached loops are never played.
+ */
 private fun livingPlayable(
 	placement: ReaderIllustrationIndexPlacement,
 	storage: ReaderIllustrationStorage,
@@ -192,6 +196,7 @@ private fun livingPlayable(
 	advanced: Boolean
 ): Boolean {
 	if (!living) return false
+	if (ReaderLivingPlateLoopsPaused) return placement.living != null || placement.livingAdvanced != null
 	val advancedLoop = placement.livingAdvanced?.takeIf { advanced }
 	if (advancedLoop != null && storage.livingFilePath(advancedLoop.loopSha256, "mp4") != null) return true
 	val warp = placement.living ?: return false

@@ -17,7 +17,7 @@ class ReaderLivingPlateRestoreSourceTest {
 		assertContains(clear, "plate.memory()?.let { memories.put(memoryKey(plate.target), it)?.frame?.recycle() }")
 		val show = overlay.substringAfter("fun show(targets: List<ReaderLivingPlateTarget>) {").substringBefore("\n\t}\n")
 		assertContains(show, "memories.remove(memoryKey(target))")
-		assertContains(show, "LivingPlateView(context, target, tuning, memory)")
+		assertContains(show, "LivingPlateView(context, target, tuning, memory, coloured)")
 		// The colouring continues where it stood; the loop seeks back to its frame.
 		assertContains(overlay, "if (fromMillis > 0L) currentPlayTime = fromMillis.coerceAtMost(millis)")
 		assertContains(overlay, "seekTo(resumeAt.toLong(), MediaPlayer.SEEK_CLOSEST)")
@@ -98,6 +98,35 @@ class ReaderLivingPlateRestoreSourceTest {
 		assertContains(updated, "crossfadeIfReady()")
 		assertContains(overlay, "if (released || !loopFrameShown || !videoPrepared || !revealDone) return")
 		assertFalse(overlay.contains("MEDIA_INFO_VIDEO_RENDERING_START"))
+	}
+
+	@Test
+	fun pausedLoopsInkThePlateInOnceThenHoldItsStaticColour() {
+		// The owner paused living-plate loops: one grey-to-ink reveal, then the static plate.
+		val chrome = listOf(
+			File("src/commonMain/kotlin/paige/navic/reader/ReaderChromeState.kt"),
+			File("composeApp/src/commonMain/kotlin/paige/navic/reader/ReaderChromeState.kt")
+		).first { it.isFile }.readText()
+		assertContains(chrome, "const val ReaderLivingPlateLoopsPaused = true")
+		// The host never hands the overlay a loop, cached or not, warp or advanced.
+		val targets = host.substringAfter("private fun livingPlateTargets(").substringBefore("\n\tfun ")
+		assertContains(targets, "val advancedLoop = if (livingAdvancedEnabled && !ReaderLivingPlateLoopsPaused) {")
+		assertContains(targets, "val loop = if (ReaderLivingPlateLoopsPaused) {\n\t\t\t\tnull")
+		assertContains(targets, "if (!ReaderLivingPlateLoopsPaused && reveal == null && advancedLoop == null) return@mapNotNull null")
+		// Without a loop the plate has no texture and no player.
+		val init = overlay.substringAfter("\tinit {\n\t\tsetWillNotDraw(false)").substringBefore("\n\t}\n")
+		assertContains(init, "if (target.loopPath != null) {\n\t\t\ttextureView.surfaceTextureListener = this")
+		val available = overlay.substringAfter("override fun onSurfaceTextureAvailable(").substringBefore("\n\t}\n")
+		assertContains(available, "if (released || loopPath == null) return")
+		// Coloured once, coloured on every later visit, across memory drops and app restarts.
+		assertContains(init, "if (coloured && revealView.colourImage != null) {\n\t\t\trevealView.progress = 1f\n\t\t\trevealDone = true")
+		val show = overlay.substringAfter("fun show(targets: List<ReaderLivingPlateTarget>) {").substringBefore("\n\t}\n")
+		assertContains(show, "val coloured = memory == null && LivingPlateColouredPlates.contains(context, target)")
+		val end = overlay.substringAfter("override fun onAnimationEnd(animation: android.animation.Animator) {").substringBefore("\n\t\t\t\t}\n")
+		assertContains(end, "LivingPlateColouredPlates.add(context, target)")
+		assertContains(overlay, ".edit().putStringSet(KeyPlates, HashSet(all)).apply()")
+		val forget = overlay.substringAfter("fun forget() {").substringBefore("\n\t}\n")
+		assertFalse(forget.contains("LivingPlateColouredPlates"))
 	}
 
 	private fun readerScreenFile(name: String): File =
