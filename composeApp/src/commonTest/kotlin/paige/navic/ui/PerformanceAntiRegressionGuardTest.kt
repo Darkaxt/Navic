@@ -258,4 +258,14 @@ class PerformanceAntiRegressionGuardTest {
 		assertTrue("private class SearchContentTarget(val state: UiState<List<Any>>)" in screen, "AnimatedContent must not hash the whole result list (#92 item 9).")
 		assertTrue("is DomainSong -> \"song:\${item.id}\"" in File("src/commonMain/kotlin/paige/navic/ui/screens/search/MusicSearchState.kt").readText(), "Search merge keys must be cheap strings (#92 item 9).")
 	}
+
+	@Test
+	fun alwaysVisiblePlayerReadersDoNotRecomposeOnProgressTicks() {
+		val bar = File("src/commonMain/kotlin/paige/navic/ui/components/layouts/RootBottomBar.kt").readText()
+		val scene = File("src/commonMain/kotlin/paige/navic/ui/navigation/NowPlayingScene.kt").readText()
+		for ((name, source) in listOf("RootBottomBar" to bar, "NowPlayingScene" to scene)) {
+			assertFalse("val playerState by player.uiState.collectAsState()" in source, "$name must not read the whole player state; it changes every 200 ms (#92 item 4).")
+		}
+		assertTrue("derivedStateOf { playerState.value.currentSong != null }" in bar, "The bottom bar must only react to playback starting or stopping (#92 item 4).")
+	}
 }

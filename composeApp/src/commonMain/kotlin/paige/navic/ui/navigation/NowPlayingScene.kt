@@ -1,5 +1,7 @@
 package paige.navic.ui.navigation
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -140,10 +142,11 @@ data class NowPlayingBottomSheetMetadata(
 private fun colorSchemeForCurrentSong(): ColorScheme? {
 	val player = koinInject<MediaPlayerViewModel>()
 	val musicBrainzArtworkRepository = koinInject<MusicBrainzArtworkRepository>()
-	val playerState by player.uiState.collectAsState()
+	// #92 item 4: only the current song; the full state changes on every progress tick.
+	val playerState = player.uiState.collectAsState()
+	val song by remember { derivedStateOf { playerState.value.currentSong } }
 	val musicBrainzArtworkBySongId by musicBrainzArtworkRepository.artworkBySongId.collectAsState()
 	val serverCoverLoadFailedSongIds by musicBrainzArtworkRepository.serverCoverLoadFailedSongIds.collectAsState()
-	val song = playerState.currentSong
 	val serverCoverLoadFailed = song?.id?.let { it in serverCoverLoadFailedSongIds } == true
 	val musicBrainzArtwork = song?.id?.let(musicBrainzArtworkBySongId::get)
 	val playbackArtwork = rememberPlaybackArtworkUiState(

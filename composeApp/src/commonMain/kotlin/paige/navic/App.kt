@@ -1,5 +1,6 @@
 package paige.navic
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -450,14 +451,14 @@ private fun entryProvider(
 		}
 		entry<Screen.Lyrics>(metadata = NowPlayingSceneStrategy.bottomSheet(isTransparent = true)) {
 			val player = koinInject<MediaPlayerViewModel>()
-			val playerState by player.uiState.collectAsState()
-			val song = playerState.currentSong
+			val playerState = player.uiState.collectAsState()
+			val song by remember { derivedStateOf { playerState.value.currentSong } }
 			LyricsScreen(song)
 		}
 		entry<Screen.MusicBrainzInfo>(metadata = NowPlayingSceneStrategy.bottomSheet(isTransparent = true)) {
 			val player = koinInject<MediaPlayerViewModel>()
-			val playerState by player.uiState.collectAsState()
-			val song = playerState.currentSong
+			val playerState = player.uiState.collectAsState()
+			val song by remember { derivedStateOf { playerState.value.currentSong } }
 			MusicBrainzInfoScreen(song)
 		}
 		entry<Screen.Queue>(metadata = BottomSheetSceneStrategy.bottomSheet()) {

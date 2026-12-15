@@ -1,5 +1,7 @@
 package paige.navic.ui.components.layouts
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -37,14 +39,19 @@ fun RootBottomBar(
 	val backStack = LocalNavStack.current
 	val screen = backStack.lastOrNull() as? Screen
 	val player = koinInject<MediaPlayerViewModel>()
-	val playerState by player.uiState.collectAsState()
+	// #92 item 4: read only the fields used here. Collecting the whole player state
+	// recomposed the bottom bar on every 200 ms progress tick during playback.
+	val playerState = player.uiState.collectAsState()
+	val hasMusicPlayback by remember { derivedStateOf { playerState.value.currentSong != null } }
 	val audiobookPlayer = koinInject<AudiobookPlaybackManager>()
-	val audiobookState by audiobookPlayer.uiState.collectAsState()
+	val audiobookState = audiobookPlayer.uiState.collectAsState()
+	val audiobookAvailable by remember { derivedStateOf { audiobookState.value.isAvailable } }
+	val audiobookPlaying by remember { derivedStateOf { audiobookState.value.isPlaying } }
 	val playbackKind = rootMiniPlayerPlaybackKind(
 		screen = screen,
-		hasMusicPlayback = playerState.currentSong != null,
-		audiobookAvailable = audiobookState.isAvailable,
-		audiobookPlaying = audiobookState.isPlaying,
+		hasMusicPlayback = hasMusicPlayback,
+		audiobookAvailable = audiobookAvailable,
+		audiobookPlaying = audiobookPlaying,
 		binderyEnabled = preferenceManager.binderyEnabled
 	)
 	val shouldShowMiniPlayer = !hideMiniPlayer && playbackKind != MiniPlayerPlaybackKind.None
@@ -83,7 +90,7 @@ fun RootBottomBar(
 					enabled = !scrolled
 				)
 				MiniPlayerPlaybackKind.Audiobook -> AudiobookMiniPlayer(
-					state = audiobookState,
+					state = audiobookState.value, // full state only while the audiobook mini player shows
 					modifier = miniPlayerModifier,
 					enabled = !scrolled
 				)
