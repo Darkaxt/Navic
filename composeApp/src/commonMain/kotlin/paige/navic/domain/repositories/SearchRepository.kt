@@ -1,5 +1,7 @@
 package paige.navic.domain.repositories
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import paige.navic.data.database.dao.AlbumDao
 import paige.navic.data.database.dao.ArtistDao
 import paige.navic.data.database.dao.PlaylistDao
@@ -20,7 +22,9 @@ class SearchRepository(
 ) {
 	val isOnline = connectivityManager.isOnline
 
-	suspend fun searchRemote(query: String): List<Any> {
+	// #92 item 9: search runs from viewModelScope (Main); a one-letter local query matched 8,453
+	// rows on the owner's library, so queries and mapping run on Default.
+	suspend fun searchRemote(query: String): List<Any> = withContext(Dispatchers.Default) {
 		val data = sessionManager.withApi { it.searchID3(query) }
 
 		albumDao.insertAlbumsIgnoringConflicts(data.albums.map { it.toEntity() })
@@ -36,12 +40,12 @@ class SearchRepository(
 		val artists = artistDao.getArtistsByIds(data.artists.map { it.id })
 		val songs = songDao.getSongsByIds(data.songs.map { it.id })
 
-		return albums.map { it.toDomainModel() } +
+		albums.map { it.toDomainModel() } +
 			artists.map { it.toDomainModel() }.visibleArtistListEntries() +
 			songs.map { it.toDomainModel() }
 	}
 
-	suspend fun searchLocal(query: String): List<Any> {
+	suspend fun searchLocal(query: String): List<Any> = withContext(Dispatchers.Default) {
 		val localAlbums = albumDao.searchAlbumsList(query).map { it.toDomainModel() }
 		val localArtists = artistDao.searchArtistsList(query)
 			.map { it.toDomainModel() }
@@ -49,6 +53,6 @@ class SearchRepository(
 		val localSongs = songDao.searchSongsList(query).map { it.toDomainModel() }
 		val localPlaylists = playlistDao.searchPlaylistsList(query).map { it.toDomainModel() }
 
-		return listOf(localAlbums, localArtists, localSongs, localPlaylists).flatten()
+		listOf(localAlbums, localArtists, localSongs, localPlaylists).flatten()
 	}
 }

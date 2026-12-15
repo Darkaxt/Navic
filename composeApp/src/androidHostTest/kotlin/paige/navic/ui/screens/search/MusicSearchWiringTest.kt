@@ -26,7 +26,7 @@ class MusicSearchWiringTest {
 	fun partialResultsUseCategoryStateWithoutReanimatingEveryCompletion() {
 		val source = commonSource("ui/screens/search/SearchScreen.kt")
 		assertContains(source, "state.contentState(selectedCategory)")
-		assertContains(source, "contentKey = { it::class }")
+		assertContains(source, "contentKey = { it.state::class }")
 		assertContains(source, "state.isLoading(selectedCategory)")
 		assertContains(source, "state.failure(selectedCategory)")
 		assertContains(source, "onRetry = viewModel::retrySearch")

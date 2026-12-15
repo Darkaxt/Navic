@@ -41,7 +41,16 @@ fun initializeSingletonImageLoader(context: CoilPlatformContext): ImageLoader {
 		.build()
 }
 
+// #92 item 12: callers used to build a loader per composition entry, each creating its own Ktor
+// client through KtorNetworkFetcherFactory that was never closed. One process-wide static loader
+// shares the client; Coil keeps only the application context, so no activity is retained.
+private var sharedStaticImageLoader: ImageLoader? = null
+
 fun getStaticImageLoader(context: CoilPlatformContext): ImageLoader {
+	return sharedStaticImageLoader ?: buildStaticImageLoader(context).also { sharedStaticImageLoader = it }
+}
+
+private fun buildStaticImageLoader(context: CoilPlatformContext): ImageLoader {
 	return ImageLoader.Builder(context)
 		.serviceLoaderEnabled(false)
 		.components {

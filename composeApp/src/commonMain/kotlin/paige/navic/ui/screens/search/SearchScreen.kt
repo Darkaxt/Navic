@@ -238,12 +238,15 @@ fun SearchScreen(
 		}
 	) { contentPadding ->
 		Box(Modifier.fillMaxSize()) {
+			// #92 item 9: AnimatedContent keys its content by the target; UiState.Success is a data
+			// class, so hashing it hashed every result (~0.5 s of Main per state for one letter).
+			val content = remember(state, selectedCategory) { SearchContentTarget(state.contentState(selectedCategory)) }
 			AnimatedContent(
-				state.contentState(selectedCategory),
-				contentKey = { it::class },
+				content,
+				contentKey = { it.state::class },
 				modifier = Modifier.fillMaxSize()
-			) { uiState ->
-				when (uiState) {
+			) { target ->
+				when (val uiState = target.state) {
 					is UiState.Loading -> ArtGrid(contentPadding = contentPadding) {
 						state.failure(selectedCategory)?.let { failure ->
 							item(span = { GridItemSpan(maxLineSpan) }) {
@@ -255,7 +258,7 @@ fun SearchScreen(
 					is UiState.Error -> ErrorBox(uiState, padding = contentPadding, onRetry = viewModel::retrySearch)
 					is UiState.Success -> {
 						val results = uiState.data
-						val buckets = searchResultBuckets(results, selectedCategory)
+						val buckets = remember(results, selectedCategory) { searchResultBuckets(results, selectedCategory) }
 						val albums = buckets.albums
 						val artists = buckets.artists
 						val songs = buckets.songs
@@ -635,3 +638,6 @@ fun SearchScreen(
 		)
 	}
 }
+
+// Identity equality on purpose: comparing or hashing the result list is the cost avoided here.
+private class SearchContentTarget(val state: UiState<List<Any>>)

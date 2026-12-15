@@ -33,16 +33,17 @@ data class MusicSearchState(
 	val pending: Set<MusicSearchSource> = emptySet(),
 	val completed: Map<MusicSearchSource, UiState<List<Any>>> = emptyMap()
 ) {
-	val results: List<Any>
-		get() {
-			val remote = completed[MusicSearchSource.Navidrome]?.data.orEmpty()
-			val remoteById = remote.associateBy(::librarySearchIdentity)
-			val library = completed[MusicSearchSource.Library]?.data.orEmpty()
-			return (library.map { remoteById[librarySearchIdentity(it)] ?: it } + remote)
-				.distinctBy(::librarySearchIdentity) +
-				completed[MusicSearchSource.AurralArtists]?.data.orEmpty() +
-				completed[MusicSearchSource.AurralAlbums]?.data.orEmpty()
-		}
+	// #92 item 9: merged once per state. As a getter it re-merged every result (8,453 for a
+	// one-letter query) on each recomposition of the search screen, ~1.5 s of Main in 7.7 s.
+	val results: List<Any> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+		val remote = completed[MusicSearchSource.Navidrome]?.data.orEmpty()
+		val remoteById = remote.associateBy(::librarySearchIdentity)
+		val library = completed[MusicSearchSource.Library]?.data.orEmpty()
+		(library.map { remoteById[librarySearchIdentity(it)] ?: it } + remote)
+			.distinctBy(::librarySearchIdentity) +
+			completed[MusicSearchSource.AurralArtists]?.data.orEmpty() +
+			completed[MusicSearchSource.AurralAlbums]?.data.orEmpty()
+	}
 
 	fun isLoading(category: SearchCategory): Boolean = pending.any { it.isRelevant(category) }
 
@@ -59,11 +60,13 @@ data class MusicSearchState(
 	}
 }
 
+// #92 item 9: plain string keys. KClass-to-id pairs cost ~1.9 s of Main to hash for a
+// one-letter query (8,453 results).
 private fun librarySearchIdentity(item: Any): Any = when (item) {
-	is DomainArtist -> DomainArtist::class to item.id
-	is DomainAlbum -> DomainAlbum::class to item.id
-	is DomainSong -> DomainSong::class to item.id
-	is DomainPlaylist -> DomainPlaylist::class to item.id
+	is DomainArtist -> "artist:${item.id}"
+	is DomainAlbum -> "album:${item.id}"
+	is DomainSong -> "song:${item.id}"
+	is DomainPlaylist -> "playlist:${item.id}"
 	else -> item
 }
 

@@ -235,4 +235,27 @@ class PerformanceAntiRegressionGuardTest {
 			"Download progress must be written in 5% steps (#92)."
 		)
 	}
+
+	@Test
+	fun staticImageLoaderIsSharedSoEachEntryDoesNotBuildAnHttpClient() {
+		val source = File("src/commonMain/kotlin/paige/navic/di/SingletonImageLoaderInit.kt").readText()
+		assertTrue(
+			"sharedStaticImageLoader ?: buildStaticImageLoader(context).also { sharedStaticImageLoader = it }" in source,
+			"getStaticImageLoader must reuse one loader; each new loader builds its own Ktor HttpClient (#92 item 12)."
+		)
+	}
+
+	@Test
+	fun musicSearchMapsResultsOffMain() {
+		val source = File("src/commonMain/kotlin/paige/navic/domain/repositories/SearchRepository.kt").readText()
+		assertTrue("suspend fun searchLocal(query: String): List<Any> = withContext(Dispatchers.Default) {" in source, "Local search must map results off Main (#92 item 9).")
+		assertTrue(
+			"val results: List<Any> by lazy(LazyThreadSafetyMode.PUBLICATION) {" in File("src/commonMain/kotlin/paige/navic/ui/screens/search/MusicSearchState.kt").readText(),
+			"Merged search results must be computed once per state, not on every recomposition (#92 item 9)."
+		)
+		assertTrue("suspend fun searchRemote(query: String): List<Any> = withContext(Dispatchers.Default) {" in source, "Remote search must map results off Main (#92 item 9).")
+		val screen = File("src/commonMain/kotlin/paige/navic/ui/screens/search/SearchScreen.kt").readText()
+		assertTrue("private class SearchContentTarget(val state: UiState<List<Any>>)" in screen, "AnimatedContent must not hash the whole result list (#92 item 9).")
+		assertTrue("is DomainSong -> \"song:\${item.id}\"" in File("src/commonMain/kotlin/paige/navic/ui/screens/search/MusicSearchState.kt").readText(), "Search merge keys must be cheap strings (#92 item 9).")
+	}
 }
