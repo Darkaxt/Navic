@@ -10,7 +10,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -138,7 +137,12 @@ internal data class ReaderPageRasterManifestEntry(
 	val issuedDigest: String? = null,
 	/** App install token the alias was recorded under; a different install never reuses it. */
 	val aliasToken: String? = null
-)
+) {
+	// #93 F3: every page write rewrites the whole manifest, and re-encoding each unchanged entry
+	// cost ~0.6 ms apiece (120 ms at 100 entries on the emulator). Entries are immutable, so each
+	// one is encoded once and a write only joins the stored texts.
+	internal val manifestJson: String by lazy(LazyThreadSafetyMode.PUBLICATION) { toJson().toString() }
+}
 
 internal const val ReaderPageRasterManifestSlowWriteNanos = 50_000_000L
 
@@ -164,12 +168,7 @@ internal class ReaderPageRasterManifest(
 
 	fun write(entries: Collection<ReaderPageRasterManifestEntry>): Boolean {
 		val startedAt = System.nanoTime()
-		val payload = buildJsonObject {
-			put("schemaVersion", ReaderPageRasterSchemaVersion)
-			put("entries", buildJsonArray {
-				entries.sortedBy { entry -> entry.key.digest }.forEach { entry -> add(entry.toJson()) }
-			})
-		}.toString().encodeToByteArray()
+		val payload = readerPageRasterManifestText(entries).encodeToByteArray()
 		val serializedAt = System.nanoTime()
 		val written = readerPageRasterAtomicWrite(file) { output -> output.write(payload) }
 		val finishedAt = System.nanoTime()
@@ -182,6 +181,19 @@ internal class ReaderPageRasterManifest(
 			)
 		}
 		return written
+	}
+}
+
+/** Same text the JSON encoder produces for `{"schemaVersion":…,"entries":[…]}`, built from cached entries. */
+internal fun readerPageRasterManifestText(entries: Collection<ReaderPageRasterManifestEntry>): String {
+	val sorted = entries.sortedBy { entry -> entry.key.digest }
+	return buildString(64 + sorted.sumOf { entry -> entry.manifestJson.length + 1 }) {
+		append("{\"schemaVersion\":").append(ReaderPageRasterSchemaVersion).append(",\"entries\":[")
+		sorted.forEachIndexed { index, entry ->
+			if (index > 0) append(',')
+			append(entry.manifestJson)
+		}
+		append("]}")
 	}
 }
 

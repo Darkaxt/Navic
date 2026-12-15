@@ -567,14 +567,7 @@ internal class ReaderPassiveRasterPreparationAdapter(
 				return@committed
 			}
 			if (committed == null) {
-				finish(
-					batch,
-					ReaderPageRasterBatchOutcome.Deferred(
-						stage = "passive-host",
-						pageIndex = target.pageIndex,
-						reason = "capture-unavailable"
-					)
-				)
+				deferCaptureUnavailable(batch, target, "commit-null")
 				return@committed
 			}
 			check(batch.committedCapture == null) {
@@ -592,14 +585,7 @@ internal class ReaderPassiveRasterPreparationAdapter(
 				)
 			}
 		}) {
-			finish(
-				batch,
-				ReaderPageRasterBatchOutcome.Deferred(
-					stage = "passive-host",
-					pageIndex = target.pageIndex,
-					reason = "capture-unavailable"
-				)
-			)
+			deferCaptureUnavailable(batch, target, "commit-not-dispatched")
 		}
 	}
 
@@ -947,6 +933,22 @@ internal class ReaderPassiveRasterPreparationAdapter(
 		}
 	}
 
+	// Four different failures end as capture-unavailable; the log names the one that happened.
+	private fun deferCaptureUnavailable(batch: Batch, target: ReaderPageRasterBatchTarget, origin: String) {
+		Logger.i(
+			ReaderPassiveRasterPreparationTag,
+			"Page raster capture unavailable page=${target.pageIndex} origin=$origin"
+		)
+		finish(
+			batch,
+			ReaderPageRasterBatchOutcome.Deferred(
+				stage = "passive-host",
+				pageIndex = target.pageIndex,
+				reason = "capture-unavailable"
+			)
+		)
+	}
+
 	private fun logAliasMiss(
 		target: ReaderPageRasterBatchTarget,
 		reason: ReaderPassiveRasterAliasMiss
@@ -988,26 +990,12 @@ internal class ReaderPassiveRasterPreparationAdapter(
 				return@captured
 			}
 			if (capture == null) {
-				finish(
-					batch,
-					ReaderPageRasterBatchOutcome.Deferred(
-						stage = "passive-host",
-						pageIndex = target.pageIndex,
-						reason = "capture-unavailable"
-					)
-				)
+				deferCaptureUnavailable(batch, target, "capture-null")
 				return@captured
 			}
 			admitCapturedTarget(batch, target, capture)
 		}) {
-			finish(
-				batch,
-				ReaderPageRasterBatchOutcome.Deferred(
-					stage = "passive-host",
-					pageIndex = target.pageIndex,
-					reason = "capture-unavailable"
-				)
-			)
+			deferCaptureUnavailable(batch, target, "capture-not-dispatched")
 		}
 	}
 

@@ -89,8 +89,9 @@ class BinderyReaderPublicationResolver(
 	suspend fun resolve(request: ReaderPublicationResourceRequest): ReaderResolvedPublicationResource {
 		val resourceHref = request.safeResourceHref()
 		val cacheKey = request.readerPublicationCacheKey()
+		// #93 F5: the book write (with fsync), the cover ZIP read and the ETag files stay off the main thread.
 		return ReaderPublicationResolveLocks.computeIfAbsent(cacheKey) { Mutex() }.withLock {
-			resolveLocked(request, resourceHref, cacheKey)
+			withContext(Dispatchers.IO) { resolveLocked(request, resourceHref, cacheKey) }
 		}
 	}
 

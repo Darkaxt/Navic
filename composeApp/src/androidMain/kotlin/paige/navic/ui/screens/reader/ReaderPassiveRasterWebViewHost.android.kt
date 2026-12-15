@@ -765,6 +765,7 @@ internal class ReaderPassiveRasterWebViewHost(
 					} else {
 						pixelCopyFailures = pixelCopyFailures.incrementPassiveRasterCounter()
 						bitmap.recycle()
+						Logger.i("ReaderPassiveRaster", "Passive PixelCopy failed result=$result")
 						onCaptured(null)
 					}
 				},
@@ -790,6 +791,7 @@ internal class ReaderPassiveRasterWebViewHost(
 	) {
 		preconditionFailures = preconditionFailures.incrementPassiveRasterCounter()
 		lastPreconditionFailure = failure
+		Logger.i("ReaderPassiveRaster", "Passive capture precondition failed reason=$failure")
 	}
 
 	private fun callbackIsCurrent(generation: Long): Boolean =
