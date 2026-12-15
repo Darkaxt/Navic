@@ -43,6 +43,9 @@ interface SongDao {
 	@Query("SELECT * FROM SongEntity WHERE belongsToAlbumId = :albumId")
 	suspend fun getSongsByAlbumId(albumId: String): List<SongEntity>
 
+	@Query("SELECT songId FROM SongEntity WHERE belongsToAlbumId IN (:albumIds)")
+	suspend fun getSongIdsByAlbumIds(albumIds: List<String>): List<String>
+
 	@Query(
 		"""
 		SELECT * FROM SongEntity

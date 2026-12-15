@@ -38,6 +38,8 @@ import paige.navic.data.database.mappers.toDomainModel
 import paige.navic.data.database.mappers.toEntity
 import paige.navic.domain.manager.SessionManager
 import paige.navic.domain.models.DomainArtist
+import paige.navic.domain.models.libraryAlbumChangedFields
+import paige.navic.domain.models.libraryAlbumNeedsFetch
 import paige.navic.domain.models.librarySyncDeletionPlan
 import paige.navic.domain.models.withRetainedPlaylistSongs
 import paige.navic.util.core.Logger
@@ -132,6 +134,7 @@ class DbRepository(
 	}
 
 	suspend fun syncEverything(
+		complete: Boolean = true,
 		onProgress: (Float, StringResource) -> Unit = { _, _ -> }
 	): Result<Unit> = runDbOp {
 		val progressCallback = { progress: Float, message: StringResource ->
@@ -153,7 +156,7 @@ class DbRepository(
 		progressCallback(0.07f, Res.string.info_syncing_playlists)
 		val playlists = syncPlaylists().getOrThrow()
 
-		syncLibrarySongs { localProgress, message ->
+		syncLibrarySongs(complete) { localProgress, message ->
 			val globalProgress = 0.10f + (localProgress * 0.65f)
 			progressCallback(globalProgress, message)
 		}.getOrThrow()
@@ -185,6 +188,7 @@ class DbRepository(
 	}
 
 	suspend fun syncLibrarySongs(
+		complete: Boolean = true,
 		onProgress: (Float, StringResource) -> Unit = { _, _ -> }
 	): Result<Int> = runDbOp {
 		val pageSize = 500
@@ -204,7 +208,33 @@ class DbRepository(
 
 		if (allAlbumSummaries.isEmpty()) return@runDbOp 0
 
+		// #92 F7: an incremental pass only fetches albums whose list entry changed.
+		val albumsToFetch = if (complete) {
+			allAlbumSummaries
+		} else {
+			val storedAlbums = albumDao.getAllAlbumEntities().associateBy { it.albumId }
+			allAlbumSummaries.filter { summary ->
+				libraryAlbumNeedsFetch(
+					summary.toEntity(artistIdOverride = summary.artistId, artistNameOverride = summary.artistName),
+					storedAlbums[summary.id]
+				)
+			}.also { changed ->
+				val fieldCounts = changed
+					.flatMap { summary ->
+						libraryAlbumChangedFields(
+							summary.toEntity(artistIdOverride = summary.artistId, artistNameOverride = summary.artistName),
+							storedAlbums[summary.id]
+						)
+					}
+					.groupingBy { it }
+					.eachCount()
+				Logger.i("DbRepository", "Incremental sync: ${changed.size} of ${allAlbumSummaries.size} albums changed $fieldCounts")
+			}
+		}
+		val fetchedAlbumSummaryIds = albumsToFetch.mapTo(mutableSetOf()) { it.id }
+		val skippedAlbumIds = allAlbumSummaries.map { it.id }.filterNot { it in fetchedAlbumSummaryIds }
 		val totalAlbums = allAlbumSummaries.size
+		val albumsToFetchCount = albumsToFetch.size.coerceAtLeast(1)
 		val completedAlbums = AtomicInt(0)
 		var finalSongsSynced = 0
 
@@ -218,13 +248,13 @@ class DbRepository(
 		coroutineScope {
 			launch(Dispatchers.IO) {
 				try {
-					runLibraryAlbumSyncWorkers(allAlbumSummaries) { summary ->
+					runLibraryAlbumSyncWorkers(albumsToFetch) { summary ->
 						concurrentRequestLimit.withPermit {
 							try {
 								val album = sessionManager.withApi { it.getAlbum(summary.id) }
 
 								val done = completedAlbums.incrementAndGet()
-								val fetchProgress = 0.1f + (0.8f * (done.toFloat() / totalAlbums))
+								val fetchProgress = 0.1f + (0.8f * (done.toFloat() / albumsToFetchCount))
 								onProgress(fetchProgress, Res.string.info_syncing_albums)
 
 								albumChannel.send(album)
@@ -297,10 +327,12 @@ class DbRepository(
 			}
 		}
 
+		val skippedAlbumSongIds = skippedAlbumIds.chunked(LIBRARY_DB_WRITE_BATCH_SIZE)
+			.flatMap { chunk -> songDao.getSongIdsByAlbumIds(chunk) }
 		val deletionPlan = librarySyncDeletionPlan(
 			authoritativeAlbumIds = allAlbumSummaries.mapTo(mutableSetOf()) { it.id },
-			fetchedAlbumIds = allValidAlbumIds,
-			fetchedSongIds = allValidSongIds
+			fetchedAlbumIds = allValidAlbumIds + skippedAlbumIds,
+			fetchedSongIds = allValidSongIds + skippedAlbumSongIds
 		).withRetainedPlaylistSongs(
 			playlistDao.getAllPlaylistSongIds().toSet()
 		)
@@ -309,7 +341,7 @@ class DbRepository(
 
 		Logger.i(
 			"DbRepository",
-			"- Songs Synced: $totalAlbums albums, $finalSongsSynced songs"
+			"- Songs Synced: $totalAlbums albums (${albumsToFetch.size} fetched, complete=$complete), $finalSongsSynced songs"
 		)
 
 		onProgress(1.0f, Res.string.info_syncing_saved)

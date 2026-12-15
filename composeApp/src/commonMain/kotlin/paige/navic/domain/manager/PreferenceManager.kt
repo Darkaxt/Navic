@@ -436,6 +436,8 @@ class PreferenceManager(
 
 	// sync related settings
 	var lastFullSyncTime by preference(0L)
+	// #92 F7: last sync that fetched every album (the hourly pass fetches only changed ones).
+	var lastCompleteLibrarySyncTime by preference(0L)
 
 	fun customHeadersMap(): Map<String, String> = buildMap {
 		for (line in customHeaders.lines()) {

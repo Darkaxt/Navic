@@ -121,6 +121,7 @@ class SessionManager(
 	private suspend fun clearOutgoingSyncState() {
 		syncActionDao.clearAllActions()
 		preferenceManager.lastFullSyncTime = 0L
+		preferenceManager.lastCompleteLibrarySyncTime = 0L
 	}
 
 	fun refreshClient() {

@@ -61,6 +61,7 @@ class SyncManager(
 	private val pendingSyncWaiters = mutableListOf<CompletableDeferred<Result<Unit>>>()
 
 	private val fullSyncThreshold = 1.hours
+	private val completeLibrarySyncThreshold = 24.hours
 
 	val syncState: StateFlow<SyncState>
 		field = MutableStateFlow(SyncState())
@@ -177,7 +178,11 @@ class SyncManager(
 				}
 
 				try {
-					val result = repository.syncEverything { progress, message ->
+					// #92 F7: the hourly pass fetches only changed albums; a forced sync or one a day
+					// after the last complete pass fetches every album again.
+					val complete = forceFull || currentTime -
+						Instant.fromEpochMilliseconds(preferenceManager.lastCompleteLibrarySyncTime) > completeLibrarySyncThreshold
+					val result = repository.syncEverything(complete) { progress, message ->
 						syncState.update {
 							it.copy(isSyncing = true, progress = progress, message = message)
 						}
@@ -185,6 +190,7 @@ class SyncManager(
 
 					if (result.isSuccess) {
 						preferenceManager.lastFullSyncTime = currentTime.toEpochMilliseconds()
+						if (complete) preferenceManager.lastCompleteLibrarySyncTime = currentTime.toEpochMilliseconds()
 						Logger.i("SyncManager", "Full library sync complete.")
 					}
 					cycleResult = result

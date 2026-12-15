@@ -83,6 +83,9 @@ interface AlbumDao {
 	fun getAlbumsByQueryFlow(query: RoomRawQuery): Flow<List<AlbumWithSongs>>
 
 	@Transaction
+	@Query("SELECT * FROM AlbumEntity")
+	suspend fun getAllAlbumEntities(): List<AlbumEntity>
+
 	@Query("SELECT COUNT(albumId) FROM AlbumEntity")
 	suspend fun getAlbumCount(): Int
 
