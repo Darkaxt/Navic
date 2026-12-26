@@ -24,6 +24,8 @@ Rules and traps that the code alone does not make obvious. Status and open work 
 ## Preparation and page turns
 
 - Every deferred outcome needs a real event that resumes it, and every retry needs a limit. Otherwise the reader waits forever.
+- For each stage (preparation, capture, repair, deck, handoff) name who owns it, how it can end, and what restarts a deferred result. Give each deferral its own name instead of a generic "not ready", so the log shows what it waits for. If nothing can restart it, make it a visible failure.
+- For a reader bug, fix the cause and also find why the stage's rules let it through; cover that gap with a test of the event order. If bugs keep appearing at one boundary, review the whole boundary instead of patching callbacks one by one.
 - Do not drop a swipe because the previous turn is still settling. Queue it, and replay it only when the deck is ready.
 - Hiding the curl surface shows the live page, which may be one page behind. Hand a visible surface to the next gesture instead.
 - A stored page or cover that survives an app update is by design: the render-asset digest decides, not the install time.
@@ -39,6 +41,16 @@ Rules and traps that the code alone does not make obvious. Status and open work 
 ## App data
 
 - ViewModels are scoped to the Activity and survive tab changes. A list that reloads on return comes from a screen effect or a cold query, not from a recreated ViewModel. List screens observe Room, and network sync writes to Room in the background.
+
+## Music player and artwork
+
+- By default, artwork comes from Aurral first and Navidrome's own cover last, decided per item: an album without Aurral art must still show its Navidrome cover. `CoverArt` only draws; the choice belongs in `resolveStaticArtwork`.
+- For cut-off or skipped songs, start with the playback ledger (Settings > Developer > Copy playback ledger). It keeps one line per song: played time, source, stalls, and why it ended. Then read the `PlaybackDiagnostics` log events (`stream-*`, `seek-*`, `offline-*`, `media-item-transition`).
+- Navidrome answers `HEAD` on `/rest/stream` with 405. Probe with a one-byte ranged `GET`.
+- Cached byte counts stay at zero until a whole cache fragment closes. Use the live cache writer's progress to decide whether a song is ready.
+- Room `REPLACE` on a parent row deletes its children through the cascade. Use `@Upsert` for playlists and other parents.
+- `AndroidMediaPlayerViewModel` has a line limit enforced by a test. New player logic goes in the playback service or its own class.
+- Pass list rows only the state they need. Progress ticks must not recompose rows, bars or whole screens; `PerformanceAntiRegressionGuardTest` and `CacheAntiRegressionGuardTest` pin the known cases.
 
 ## Debugging the reader
 
