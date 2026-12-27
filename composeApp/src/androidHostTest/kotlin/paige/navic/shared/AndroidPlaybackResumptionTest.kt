@@ -16,6 +16,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -36,6 +37,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -91,6 +93,23 @@ class AndroidPlaybackResumptionTest {
 			runCurrent()
 			assertEquals(newerJson, repository.loadState())
 		}
+	}
+
+	@Test
+	fun unreadableQueueDoesNotAbortRestoreOrPreventSavingANewQueue() = runTest {
+		val store = MemoryPreferencesStore()
+		var unreadable = true
+		val repository = PlayerStateRepository(object : DataStore<Preferences> by store {
+			override val data = flow {
+				if (unreadable) throw java.io.IOException("Unreadable test fixture")
+				emit(store.data.value)
+			}
+		})
+		assertNull(repository.loadStateForUi())
+		unreadable = false
+		val newQueue = Json.encodeToString(snapshot(2))
+		repository.saveState(newQueue)
+		assertEquals(newQueue, repository.loadState())
 	}
 
 	@Test

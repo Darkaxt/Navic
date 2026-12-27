@@ -8,6 +8,7 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.state.updateAppWidgetState
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import paige.navic.domain.models.isNowPlayingWidgetUpdate
 
 /**
  * Base receiver class which widgets' receivers will inherit from. Used with `NowPlayingWidget`
@@ -22,6 +23,8 @@ open class NowPlayingReceiver(
 
 	override fun onReceive(context: Context, intent: Intent) {
 		super.onReceive(context, intent)
+		// Glance handles a scheduled refresh above; it carries no playback metadata.
+		if (!isNowPlayingWidgetUpdate(intent.action, context.packageName)) return
 
 		val isPlaying = intent.getBooleanExtra("isPlaying", false)
 		val title = intent.getStringExtra("title") ?: ""

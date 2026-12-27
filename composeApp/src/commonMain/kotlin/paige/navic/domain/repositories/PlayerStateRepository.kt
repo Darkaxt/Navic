@@ -4,10 +4,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.IOException
+import paige.navic.util.core.Logger
 
 class PlayerStateRepository(
 	private val dataStore: DataStore<Preferences>
@@ -46,11 +49,14 @@ class PlayerStateRepository(
 		written
 	}
 
-	suspend fun loadState(): String? {
-		return dataStore.data.map { prefs ->
-			prefs[stateKey]
-		}.firstOrNull()
-	}
+	suspend fun loadState(): String? = dataStore.data
+		.map { preferences -> preferences[stateKey] }
+		.catch { error ->
+			if (error !is IOException) throw error
+			Logger.w("PlaybackRestore", "Could not read the saved queue", error)
+			emit(null)
+		}
+		.firstOrNull()
 
 	suspend fun clearState() {
 		writer.withLock {

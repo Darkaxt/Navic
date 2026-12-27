@@ -6,6 +6,11 @@ import kotlin.test.assertTrue
 
 class NowPlayingWidgetUpdatePolicyTest {
 	@Test
+	fun androidScheduledRefreshCannotOverwritePlaybackMetadata() {
+		assertFalse(isNowPlayingWidgetUpdate("android.appwidget.action.APPWIDGET_UPDATE", "example.navic"))
+		assertTrue(isNowPlayingWidgetUpdate("example.navic.NOW_PLAYING_UPDATED", "example.navic"))
+	}
+	@Test
 	fun widgetRefreshesWhenPlaybackItemChangesEvenIfPlayingStateDoesNot() {
 		assertTrue(
 			shouldSendNowPlayingWidgetUpdate(

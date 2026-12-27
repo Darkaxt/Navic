@@ -1,6 +1,8 @@
 package paige.navic.di
 
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.emptyPreferences
 import okio.Path.Companion.toPath
 import org.koin.android.ext.koin.androidApplication
 import org.koin.core.module.dsl.singleOf
@@ -40,6 +42,7 @@ actual val platformModule = module {
 		}
 		PlayerStateRepository(
 			PreferenceDataStoreFactory.createWithPath(
+				corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 				produceFile = { producePath().toPath() }
 			)
 		)
