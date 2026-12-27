@@ -14,7 +14,8 @@ class NarrationPlaybackTest {
 	@Test
 	fun backgroundCheckpointsSurviveReopenButCannotRestoreRemovedHistory() {
 		val settings = MapSettings()
-		val recorder = AudiobookProgressRecorder(PreferenceManager(settings)) { 1_000L }
+		val preferences = PreferenceManager(settings).apply { binderyOpdsBaseUrl = firstLibrary }
+		val recorder = AudiobookProgressRecorder(preferences) { 1_000L }
 		val plan = ReadaloudPlaybackPlan(
 			sessionId = "plan", title = "Book", kind = ReaderPublicationKind.Ebook,
 			mediaItems = listOf(ReadaloudMediaItemDescriptor(
@@ -51,5 +52,41 @@ class NarrationPlaybackTest {
 		assertNull(reopenedPosition())
 		report(1_200, playing = true, advancing = true)
 		assertEquals(1_200L, reopenedPosition())
+	}
+
+	@Test
+	fun switchingLibrariesDoesNotMixPositionsForTheSameBookAndVersionIds() {
+		val preferences = PreferenceManager(MapSettings()).apply { binderyOpdsBaseUrl = firstLibrary }
+		val recorder = AudiobookProgressRecorder(preferences) { 1_000L }
+		val plan = ReadaloudPlaybackPlan(
+			sessionId = "plan", title = "Book", kind = ReaderPublicationKind.Ebook,
+			mediaItems = listOf(ReadaloudMediaItemDescriptor(
+				mediaId = "readaloud:one", uri = "https://example.test/one.mp3", title = "One", subtitle = null,
+				artist = null, albumTitle = "Book", albumArtist = null, trackNumber = 1, discNumber = null,
+				requestHeaders = emptyMap()
+			)),
+			startTrackIndex = 0, startPositionMs = 0, playbackSpeed = 1f
+		)
+		fun report(positionMs: Long) = recorder.onPosition("book", "version", plan, ReadaloudPlaybackPosition(
+			sessionId = "plan", trackIndex = 0, mediaId = "readaloud:one", positionMs = positionMs,
+			durationMs = 600_000, isPlaying = true, playbackSpeed = 1f
+		))
+		fun saved() = binderyAudiobookSavedProgress(preferences.binderyAudiobookProgressJson, "book", "version")?.positionMs
+
+		recorder.beginSession("book")
+		report(40_000L)
+		preferences.binderyOpdsBaseUrl = "https://another.example.test/opds"
+		assertNull(saved())
+		report(60_000L) // Last progress pulse from the outgoing playback session.
+		assertNull(saved())
+		recorder.beginSession("book")
+		report(20_000L)
+		assertEquals(20_000L, saved())
+		preferences.binderyOpdsBaseUrl = firstLibrary
+		assertEquals(60_000L, saved())
+	}
+
+	private companion object {
+		const val firstLibrary = "https://example.test/opds"
 	}
 }

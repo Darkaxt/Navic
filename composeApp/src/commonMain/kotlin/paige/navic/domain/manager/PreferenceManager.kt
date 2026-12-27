@@ -1,6 +1,7 @@
 package paige.navic.domain.manager
 
 import paige.navic.data.remote.aurral.aurralBasicAuthHeaders
+import paige.navic.data.remote.bindery.configuredBinderyOpdsBaseUrl
 
 import androidx.compose.runtime.mutableIntStateOf
 
@@ -253,7 +254,24 @@ class PreferenceManager(
 	/** The open sheet's last book and audiobook language per Bindery book (JSON). */
 	var binderyBookLanguageChoicesJson by preference("")
 	var binderyBookGridColumns by preference(BinderyDefaultBookGridColumns)
-	var binderyAudiobookProgressJson by preference("")
+	internal val binderyPlaybackLibraryId: String?
+		get() = configuredBinderyOpdsBaseUrl(binderyOpdsBaseUrl)
+	private val binderyAudiobookProgressRevision = mutableIntStateOf(0)
+	val binderyAudiobookProgressJson: String
+		get() = binderyPlaybackLibraryId?.let(::readBinderyAudiobookProgress).orEmpty()
+
+	// Old unscoped entries have no trustworthy library identity. Leave them intact, but
+	// never let them seed another installation's listening position.
+	internal fun readBinderyAudiobookProgress(libraryId: String): String {
+		binderyAudiobookProgressRevision.intValue
+		return settings.getString("binderyAudiobookProgress:$libraryId", "")
+	}
+
+	internal fun writeBinderyAudiobookProgress(libraryId: String, json: String) {
+		settings.putString("binderyAudiobookProgress:$libraryId", json)
+		binderyAudiobookProgressRevision.intValue++
+	}
+
 	var binderyWhispersyncCompanionProgressJson by preference("")
 	private var aurralEnabledPreference by preference("aurralEnabled", false)
 	var aurralEnabled: Boolean

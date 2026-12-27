@@ -106,6 +106,7 @@ class AndroidAudiobookPlaybackManager(
 		activeCoverCacheKey = coverCacheKey
 		activeImageRequestHeaders = imageRequestHeaders
 		if (
+			progressRecorder.belongsToConfiguredLibrary() &&
 			activeBookId == bookId &&
 			activeVersionRowId == versionRowId &&
 			activePlan?.sessionId == playbackPlan.sessionId &&

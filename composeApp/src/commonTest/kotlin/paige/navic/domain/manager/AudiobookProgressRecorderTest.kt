@@ -12,8 +12,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class AudiobookProgressRecorderTest {
-	private val preferences = PreferenceManager(MapSettings())
-	private val recorder = AudiobookProgressRecorder(preferences) { 1_000L }
+	private val preferences = PreferenceManager(MapSettings()).apply { binderyOpdsBaseUrl = "https://example.test/opds" }
+	private val recorder = AudiobookProgressRecorder(preferences) { 1_000L }.apply { beginSession("book") }
 	private val plan = ReadaloudPlaybackPlan(
 		sessionId = "session", title = "Book", kind = ReaderPublicationKind.Ebook,
 		mediaItems = listOf(ReadaloudMediaItemDescriptor(
