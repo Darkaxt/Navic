@@ -11,7 +11,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,6 +24,7 @@ import org.koin.core.component.inject
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
 import paige.navic.data.remote.bindery.binderyRequestHeadersForUrl
+import paige.navic.shared.playbackHttpDataSourceFactory
 import paige.navic.ui.components.common.CoilBitmapLoader
 import paige.navic.util.core.Logger
 import paige.navic.util.core.ResourceProvider
@@ -50,7 +50,7 @@ class ReadaloudPlaybackService : MediaSessionService(), KoinComponent {
 		val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
 			.build()
 			.apply { setSmallIcon(resourceProvider.icNavic) }
-		val baseDataSourceFactory = DefaultDataSource.Factory(this, DefaultHttpDataSource.Factory())
+		val baseDataSourceFactory = DefaultDataSource.Factory(this, playbackHttpDataSourceFactory())
 		val dataSourceFactory = ResolvingDataSource.Factory(baseDataSourceFactory) { dataSpec ->
 			val headers = binderyRequestHeadersForUrl(
 				baseUrl = preferenceManager.binderyOpdsBaseUrl,

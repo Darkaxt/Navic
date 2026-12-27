@@ -52,6 +52,37 @@ class ServerScopedHttpDataSourceTest {
 	}
 
 	@Test
+	fun aRedirectToAnotherServerLeavesThePrivateHeadersBehind() {
+		val music = server()
+		val other = server()
+		try {
+			music.createContext("/moved") { exchange ->
+				exchange.responseHeaders.set("Location", "http://127.0.0.1:${other.address.port}/file")
+				exchange.sendResponseHeaders(302, -1)
+				exchange.close()
+			}
+			music.createContext("/inside") { exchange ->
+				exchange.responseHeaders.set("Location", "/rest/stream")
+				exchange.sendResponseHeaders(302, -1)
+				exchange.close()
+			}
+			val base = "http://127.0.0.1:${music.address.port}"
+			val factory = ServerScopedHttpDataSourceFactory({ base }, mapOf("X-Private" to "secret"))
+			fun open(path: String) = factory.createDataSource().run {
+				open(DataSpec(Uri.parse(base + path)))
+				close()
+			}
+			open("/inside")
+			assertEquals("secret", received.get())
+			open("/moved")
+			assertNull(received.get())
+		} finally {
+			music.stop(0)
+			other.stop(0)
+		}
+	}
+
+	@Test
 	fun originIgnoresCaseAndDefaultPortButNotScheme() {
 		val server = Uri.parse("https://Music.example/app")
 		assertTrue(isSameHttpOrigin(Uri.parse("https://music.example:443/rest"), server))

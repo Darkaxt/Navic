@@ -21,7 +21,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -32,6 +31,7 @@ import paige.navic.domain.models.lidaClipPlaybackErrorMessage
 import paige.navic.domain.models.settings.LidaClipsVideoFitMode
 import paige.navic.domain.models.shouldCropLidaClipsVideoFrame
 import paige.navic.domain.models.shouldHandleLidaClipAudioFocus
+import paige.navic.shared.playbackHttpDataSourceFactory
 import paige.navic.util.core.Logger
 import kotlin.math.roundToLong
 
@@ -63,7 +63,7 @@ actual fun PlatformLidaClipPlayer(
 	val activity = LocalActivity.current
 	val pendingSeekProgress = remember(clip.id) { mutableStateOf<Float?>(null) }
 	val player = remember(context, clip.streamUrl, requestHeaders, retryKey, startPositionMs, startProgress) {
-		val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+		val httpDataSourceFactory = playbackHttpDataSourceFactory()
 			.setDefaultRequestProperties(requestHeaders)
 		val dataSourceFactory = DefaultDataSource.Factory(
 			context,
