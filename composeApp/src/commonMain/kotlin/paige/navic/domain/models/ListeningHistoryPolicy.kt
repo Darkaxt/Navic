@@ -8,3 +8,6 @@ fun shouldSubmitListeningHistory(
 	enableScrobbling &&
 		!pauseListeningHistory &&
 		hasStableNavidromeSongId(songId)
+
+internal fun meetsScrobbleMinimumLength(durationMs: Long, minimumSeconds: Float): Boolean =
+	durationMs > 0 && durationMs >= minimumSeconds.toDouble() * 1_000.0

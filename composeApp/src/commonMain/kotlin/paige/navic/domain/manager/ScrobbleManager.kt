@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import paige.navic.data.database.entities.SyncActionType
+import paige.navic.domain.models.meetsScrobbleMinimumLength
 import paige.navic.domain.models.shouldSubmitListeningHistory
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -79,13 +80,10 @@ class ScrobbleManager(
 		if (hasScrobbledCurrent) return
 
 		val duration = playerSource.duration
-		if (duration <= 0) return
+		if (!meetsScrobbleMinimumLength(duration, preferenceManager.minDurationToScrobble)) return
 
 		val percent = accumulatedPlayTime.toFloat() / duration.toFloat()
-		val playedEnoughPercent = percent >= preferenceManager.scrobblePercentage
-		val isValidSong = duration >= preferenceManager.minDurationToScrobble
-
-		if (isValidSong && playedEnoughPercent) {
+		if (percent >= preferenceManager.scrobblePercentage) {
 			scrobbleSubmission(currentMediaId)
 			hasScrobbledCurrent = true
 		}
