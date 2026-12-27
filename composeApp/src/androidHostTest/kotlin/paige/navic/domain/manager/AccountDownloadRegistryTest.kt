@@ -82,6 +82,14 @@ class AccountDownloadRegistryTest {
 	}
 
 	@Test
+	fun aClockSetBackDoesNotHoldQueuedDownloads(): Unit = runBlocking {
+		val hour = 3_600_000L
+		registry.enqueueFreshIntent("before-the-change", 2 * hour)
+		assertNull(registry.nextDeferredDownload(now = hour))
+		assertEquals("before-the-change", registry.claimNextQueuedDownload(now = hour)?.songId)
+	}
+
+	@Test
 	fun cancellingTheLibraryBatchKeepsEarlierAndReplacementIntents(): Unit = runBlocking {
 		registry.enqueueFreshIntent("already-queued", 1L)
 		val bulk = registry.enqueueFreshIntent("bulk-only", 2L)

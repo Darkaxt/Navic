@@ -452,7 +452,7 @@ class DownloadManager(
 			if (nextAttempt == null) {
 				downloadWakeups.receive()
 			} else {
-				val remaining = (nextAttempt - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(1L)
+				val remaining = (nextAttempt - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(100L)
 				withTimeoutOrNull(remaining) { downloadWakeups.receive() }
 			}
 		}

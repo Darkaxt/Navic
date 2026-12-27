@@ -14,6 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -73,8 +77,10 @@ internal fun KomikkuReaderAnnotationDialog(
 					modifier = Modifier.align(Alignment.End)
 				) {
 					annotation.annotationId?.let { id ->
-						TextButton(onClick = { onRemoveAnnotation(id) }) {
-							Text("Delete")
+						// Deleting has no undo, so it takes a second tap, as in the list.
+						var asked by remember(id) { mutableStateOf(false) }
+						TextButton(onClick = { if (asked) onRemoveAnnotation(id) else asked = true }) {
+							Text(if (asked) "Delete?" else "Delete")
 						}
 					}
 					TextButton(onClick = onDismissAnnotationPopup) {

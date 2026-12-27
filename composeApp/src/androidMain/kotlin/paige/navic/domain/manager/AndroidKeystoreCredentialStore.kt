@@ -50,9 +50,10 @@ class AndroidKeystoreCredentialStore(
 		return cipher.doFinal(ciphertext).decodeToString()
 	}
 
-	private fun secretKey(): SecretKey {
+	/** One key for the app: two creations at once would leave a value encrypted with the replaced one. */
+	private fun secretKey(): SecretKey = synchronized(KeyLock) {
 		val keyStore = KeyStore.getInstance(AndroidKeyStoreProvider).apply { load(null) }
-		(keyStore.getKey(KeyAlias, null) as? SecretKey)?.let { return it }
+		(keyStore.getKey(KeyAlias, null) as? SecretKey)?.let { return@synchronized it }
 		val generator = KeyGenerator.getInstance(
 			KeyProperties.KEY_ALGORITHM_AES,
 			AndroidKeyStoreProvider
@@ -67,10 +68,11 @@ class AndroidKeystoreCredentialStore(
 				.setKeySize(256)
 				.build()
 		)
-		return generator.generateKey()
+		generator.generateKey()
 	}
 
 	companion object {
+		private val KeyLock = Any()
 		const val SecureCredentialPreferences = "navic_secure_credentials"
 		private const val AndroidKeyStoreProvider = "AndroidKeyStore"
 		private const val KeyAlias = "darkaxt.navic.credentials.v1"

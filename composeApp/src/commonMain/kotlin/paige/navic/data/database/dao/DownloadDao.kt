@@ -9,6 +9,12 @@ import kotlinx.coroutines.flow.Flow
 import paige.navic.data.database.entities.DownloadEntity
 import paige.navic.data.database.entities.DownloadStatus
 
+/**
+ * No retry is put off further than this, so a queue time beyond it means the clock was set back.
+ * Such a row is due now.
+ */
+const val DownloadMaxDeferralMs = 60_000L
+
 @Dao
 interface DownloadDao {
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -45,14 +51,15 @@ interface DownloadDao {
 		"""
 		SELECT * FROM DownloadEntity
 		WHERE ownerId = :ownerId AND status = 'QUEUED' AND cancelled = 0
-			AND queuedAtEpochMs <= :now AND songId NOT IN (:excludedSongIds)
+			AND (queuedAtEpochMs <= :now OR queuedAtEpochMs > :now + $DownloadMaxDeferralMs)
+			AND songId NOT IN (:excludedSongIds)
 		ORDER BY queuedAtEpochMs ASC, songId ASC
 		LIMIT 1
 		"""
 	)
 	suspend fun getNextQueuedDownload(ownerId: String, excludedSongIds: Set<String>, now: Long): DownloadEntity?
 
-	@Query("SELECT MIN(queuedAtEpochMs) FROM DownloadEntity WHERE ownerId = :ownerId AND status = 'QUEUED' AND cancelled = 0 AND queuedAtEpochMs > :now")
+	@Query("SELECT MIN(queuedAtEpochMs) FROM DownloadEntity WHERE ownerId = :ownerId AND status = 'QUEUED' AND cancelled = 0 AND queuedAtEpochMs > :now AND queuedAtEpochMs <= :now + $DownloadMaxDeferralMs")
 	suspend fun nextDeferredDownload(ownerId: String, now: Long): Long?
 
 	@Query(
