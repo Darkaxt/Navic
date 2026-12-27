@@ -28,6 +28,7 @@ object StorytellerReadaloudAudioCache {
 		readaloudPackage: StorytellerReadaloudPackage,
 		cacheRoot: File
 	): MaterializedStorytellerReadaloudAudio {
+		archive.ensureActive()
 		val sessionDirectory = File(
 			cacheRoot,
 			"$ReaderReadaloudSessionDirectoryName/${sanitizeSegment(sessionId ?: "anonymous")}"
@@ -87,6 +88,7 @@ object StorytellerReadaloudAudioCache {
 				}
 				target
 			}
+			archive.ensureActive()
 			if (versionDirectory.exists()) {
 				check(versionDirectory.deleteRecursively()) {
 					"Could not replace incomplete Storyteller cache '${versionDirectory.path}'."
@@ -96,6 +98,7 @@ object StorytellerReadaloudAudioCache {
 			pendingFiles.map { pending -> File(versionDirectory, pending.name) }
 		} catch (error: Throwable) {
 			pendingDirectory.deleteRecursively()
+			sessionDirectory.delete() // Only removes a new, empty session; leave the last usable cache alone.
 			throw error
 		}
 	}

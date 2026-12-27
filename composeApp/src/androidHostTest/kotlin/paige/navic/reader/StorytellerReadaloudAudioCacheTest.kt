@@ -3,10 +3,12 @@ package paige.navic.reader
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -124,7 +126,32 @@ class StorytellerReadaloudAudioCacheTest {
 		assertTrue(sessionDirectory.listFiles().orEmpty().none { it.name.startsWith("v2.pending-") })
 	}
 
-	private fun storytellerEpubWithAudioFixture(): ByteArray {
+	@Test
+	fun cancellationDuringAnAudioCopyDiscardsThePendingExtraction() {
+		val root = createTempDirectory("navic-readaloud-cancelled").toFile()
+		try {
+			val publication = root.resolve("publication.epub").apply {
+				writeBytes(storytellerEpubWithAudioFixture(ByteArray(StorytellerEpubArchive.StreamBufferBytes * 2)))
+			}
+			val metrics = StorytellerArchiveReadMetrics()
+			var copyChecks = 0
+			StorytellerEpubArchive.open(publication, metrics) {
+				if (metrics.streamedEntryNames.isNotEmpty() && ++copyChecks == 2) throw CancellationException()
+			}.use { archive ->
+				val parsed = StorytellerMediaOverlayParser.parsePackage(archive)
+				assertFailsWith<CancellationException> {
+					StorytellerReadaloudAudioCache.materialize("book", archive, publication, "", parsed, root)
+				}
+			}
+			assertEquals(2, copyChecks)
+			assertTrue(root.resolve("storyteller-readaloud").listFiles().isNullOrEmpty())
+			assertTrue(publication.isFile)
+		} finally {
+			root.deleteRecursively()
+		}
+	}
+
+	private fun storytellerEpubWithAudioFixture(audioBytes: ByteArray = "AUDIO_BYTES".encodeToByteArray()): ByteArray {
 		val entries = mapOf(
 			"META-INF/container.xml" to """
 				<?xml version="1.0" encoding="UTF-8"?>
@@ -164,7 +191,7 @@ class StorytellerReadaloudAudioCacheTest {
 			"EPUB/Text/chapter1.xhtml" to """
 				<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="frag-1">First.</p></body></html>
 			""".trimIndent().encodeToByteArray(),
-			"EPUB/Audio/chapter1.mp3" to "AUDIO_BYTES".encodeToByteArray()
+			"EPUB/Audio/chapter1.mp3" to audioBytes
 		)
 		return ByteArrayOutputStream().use { output ->
 			ZipOutputStream(output).use { zip ->

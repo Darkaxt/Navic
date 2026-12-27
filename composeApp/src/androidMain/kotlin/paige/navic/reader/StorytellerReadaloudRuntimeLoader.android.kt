@@ -1,6 +1,9 @@
 package paige.navic.reader
 
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 data class StorytellerReadaloudRuntime(
 	val publicationUrl: String,
@@ -24,34 +27,37 @@ class StorytellerReadaloudRuntimeLoader internal constructor(
 			fetchResourceBytes = fetchResourceBytes,
 			cacheRoot = cacheRoot
 		).resolve(request)
-		val archiveMetrics = StorytellerArchiveReadMetrics()
-		val (readaloudPackage, cache) = try {
-			StorytellerEpubArchive.open(resolved.publicationFile, archiveMetrics).use { archive ->
-				val parsed = StorytellerMediaOverlayParser.parsePackage(archive)
-				parsed to StorytellerReadaloudAudioCache.materialize(
-					sessionId = resolved.cacheKey,
-					archive = archive,
-					publicationFile = resolved.publicationFile,
-					publicationUrl = resolved.publicationUrl,
-					readaloudPackage = parsed,
-					cacheRoot = cacheRoot
-				)
+		return withContext(Dispatchers.IO) {
+			val ioContext = coroutineContext
+			val archiveMetrics = StorytellerArchiveReadMetrics()
+			val (readaloudPackage, cache) = try {
+				StorytellerEpubArchive.open(resolved.publicationFile, archiveMetrics) { ioContext.ensureActive() }.use { archive ->
+					val parsed = StorytellerMediaOverlayParser.parsePackage(archive)
+					parsed to StorytellerReadaloudAudioCache.materialize(
+						sessionId = resolved.cacheKey,
+						archive = archive,
+						publicationFile = resolved.publicationFile,
+						publicationUrl = resolved.publicationUrl,
+						readaloudPackage = parsed,
+						cacheRoot = cacheRoot
+					)
+				}
+			} finally {
+				archiveReadObserver(archiveMetrics)
 			}
-		} finally {
-			archiveReadObserver(archiveMetrics)
+			val session = readaloudPackage.toReadaloudAudioSession(
+				id = request.bookId,
+				title = request.title,
+				audioHrefResolver = cache::audioHrefResolver
+			)
+			StorytellerReadaloudRuntime(
+				publicationUrl = cache.publicationUrl,
+				playbackPlan = session.toReadaloudPlaybackPlan(),
+				timeline = readaloudPackage.timeline,
+				cacheKey = resolved.cacheKey,
+				fromCache = resolved.fromCache,
+				sessionLease = resolved.sessionLease + cache.sessionLease
+			)
 		}
-		val session = readaloudPackage.toReadaloudAudioSession(
-			id = request.bookId,
-			title = request.title,
-			audioHrefResolver = cache::audioHrefResolver
-		)
-		return StorytellerReadaloudRuntime(
-			publicationUrl = cache.publicationUrl,
-			playbackPlan = session.toReadaloudPlaybackPlan(),
-			timeline = readaloudPackage.timeline,
-			cacheKey = resolved.cacheKey,
-			fromCache = resolved.fromCache,
-			sessionLease = resolved.sessionLease + cache.sessionLease
-		)
 	}
 }
