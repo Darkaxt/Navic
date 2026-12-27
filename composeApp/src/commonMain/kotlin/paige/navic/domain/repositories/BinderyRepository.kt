@@ -3,10 +3,17 @@ package paige.navic.domain.repositories
 import paige.navic.data.remote.bindery.*
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -45,6 +52,9 @@ class BinderyRepository(
 	private val metadataCache: BinderyMetadataCache = NoOpBinderyMetadataCache,
 	private val currentTimeMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
+	private val readerProgressScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	private val readerProgressWriteMutex = Mutex()
+
 	/** The configured OPDS base URL, as reader routes are built from it. */
 	val configuredOpdsBaseUrl: String get() = preferenceManager.binderyOpdsBaseUrl
 
@@ -602,10 +612,21 @@ class BinderyRepository(
 			apiClient.fetchReadingProgress(baseUrl, headers, bookId, alias)
 		}
 
+	/** Register each relocation before dispatching to IO, and outlive the reader that submitted it. */
+	internal fun enqueueReadingProgress(progress: BinderyReadingProgress) {
+		readerProgressScope.launch(start = CoroutineStart.UNDISPATCHED) {
+			putReadingProgress(progress).onFailure { Logger.w(TAG, "Reader progress save failed", it) }
+		}
+	}
+
 	suspend fun putReadingProgress(progress: BinderyReadingProgress): Result<Unit> =
 		withConfiguredClient { baseUrl, headers ->
-			apiClient.putReadingProgress(baseUrl, headers, progress)
-			invalidateBinderyProgressMutation(baseUrl, progress.bookId)
+			readerProgressWriteMutex.withLock {
+				withContext(Dispatchers.IO) {
+					apiClient.putReadingProgress(baseUrl, headers, progress)
+					invalidateBinderyProgressMutation(baseUrl, progress.bookId)
+				}
+			}
 		}
 
 	suspend fun getBookFindings(bookId: String, forceRefresh: Boolean = false): Result<BinderyCatalog> =

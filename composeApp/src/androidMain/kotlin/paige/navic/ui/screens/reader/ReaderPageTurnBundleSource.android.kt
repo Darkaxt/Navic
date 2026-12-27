@@ -2465,51 +2465,54 @@ internal class ReaderPageTurnBundleSource(
 	 * "Prepare pages" (#66): records the displayed pagination of this book as fully prepared, so
 	 * chapter retention keeps all of it. [onResult] runs on the main thread.
 	 */
-	fun markBookPrepared(orientation: ReaderPreparationOrientation, onResult: (Boolean) -> Unit) {
+	fun markBookPrepared(
+		orientation: ReaderPreparationOrientation,
+		pageCount: Int,
+		onResult: (ReaderBookRasterCoverage) -> Unit
+	) {
 		val chapter = currentRetentionChapter
 			?.takeIf { candidate -> candidate.generation == activeGeneration }
-		val scheduler = rasterScheduler
-		if (closed || chapter == null || scheduler == null) {
-			onResult(false)
+		if (chapter == null) {
+			onResult(ReaderBookRasterCoverage())
 			return
 		}
-		val job = rasterScope.launch {
-			val marked = !closed &&
-				scheduler.markBookPrepared(chapter.publicationHash, orientation.persistedValue, chapter.paginationHash)
-			Logger.i(
-				ReaderPageTurnBundleSourceTag,
-				"Page raster book prepared marked=$marked orientation=${orientation.persistedValue} " +
-					"spine=${chapter.spineIndex}"
-			)
-			onResult(marked)
-		}
-		trackRasterPersistenceJob(job)
+		markVerifiedBookPrepared(chapter.publicationHash, orientation, chapter.paginationHash, pageCount, onResult)
 	}
 
-	/**
-	 * #70 "Prepare pages" without rotation: records the other orientation's pagination, named by
-	 * [descriptor] (a page persisted by [persistAlternateLayoutRaster]), as prepared for this book.
-	 * [onResult] runs on the main thread.
-	 */
+	/** #70: the alternate descriptor identifies the other orientation's pagination. */
 	fun markAlternateBookPrepared(
 		orientation: ReaderPreparationOrientation,
 		descriptor: ReaderPageRasterDescriptor,
-		onResult: (Boolean) -> Unit
+		pageCount: Int,
+		onResult: (ReaderBookRasterCoverage) -> Unit
+	) {
+		val key = descriptor.key(bitmapQuality)
+		markVerifiedBookPrepared(key.publicationHash, orientation, key.paginationHash, pageCount, onResult)
+	}
+
+	private fun markVerifiedBookPrepared(
+		publicationHash: String,
+		orientation: ReaderPreparationOrientation,
+		paginationHash: String,
+		pageCount: Int,
+		onResult: (ReaderBookRasterCoverage) -> Unit
 	) {
 		val scheduler = rasterScheduler
 		if (closed || scheduler == null) {
-			onResult(false)
+			onResult(ReaderBookRasterCoverage())
 			return
 		}
-		val key = descriptor.key(bitmapQuality)
+		val quality = bitmapQuality
 		val job = rasterScope.launch {
-			val marked = !closed &&
-				scheduler.markBookPrepared(key.publicationHash, orientation.persistedValue, key.paginationHash)
+			val coverage = scheduler.markVerifiedBookPrepared(
+				publicationHash, orientation.persistedValue, paginationHash, quality, pageCount
+			)
 			Logger.i(
 				ReaderPageTurnBundleSourceTag,
-				"Page raster alternate book prepared marked=$marked orientation=${orientation.persistedValue}"
+				"Page raster book prepared marked=${coverage.recorded} orientation=${orientation.persistedValue} " +
+					"durable=${coverage.durableOrdinals.size}/$pageCount"
 			)
-			onResult(marked)
+			onResult(coverage)
 		}
 		trackRasterPersistenceJob(job)
 	}
@@ -4284,7 +4287,8 @@ internal class ReaderPageTurnBundleSource(
 						onDiagnostic = { diagnostic ->
 							Logger.w(ReaderPageTurnBundleSourceTag, "Page raster cache $diagnostic")
 						},
-						onOwnershipMutated = onOwnershipMutated
+						onOwnershipMutated = onOwnershipMutated,
+						shareFrameDisk = true
 					).also { created -> cache = created }
 				}
 				requireRasterInitializationOpen()

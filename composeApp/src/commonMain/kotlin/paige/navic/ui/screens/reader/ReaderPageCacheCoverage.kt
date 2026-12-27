@@ -1,6 +1,8 @@
 package paige.navic.ui.screens.reader
 
 import androidx.compose.runtime.Composable
+import paige.navic.reader.ReaderPageBitmapQuality
+import paige.navic.reader.ReaderPreparationOrientation
 import paige.navic.ui.navigation.Screen
 
 /**
@@ -10,7 +12,9 @@ import paige.navic.ui.navigation.Screen
  */
 data class ReaderPageCacheCoverage(
 	val cachedPages: Int,
-	val totalPages: Int
+	val totalPages: Int,
+	/** Prepared orientations of a single edition that still have raster files in each listed quality. */
+	val preparedQualities: Map<ReaderPreparationOrientation, Set<ReaderPageBitmapQuality>> = emptyMap()
 ) {
 	val percent: Int
 		get() = if (totalPages <= 0) 0 else ((cachedPages * 100.0) / totalPages).toInt().coerceIn(0, 100)

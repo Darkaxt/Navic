@@ -526,18 +526,9 @@ internal class ReaderAlternateLayoutPreparation(
 					failBook(target, "prefetch-stopped")
 					return@start
 				}
-				bundleSource.markAlternateBookPrepared(target.orientation, descriptor) { marked ->
+				bundleSource.markAlternateBookPrepared(target.orientation, descriptor, plan.pageCount) { coverage ->
 					if (!bookIsCurrent(target, token)) return@markAlternateBookPrepared
-					if (!marked) return@markAlternateBookPrepared failBook(target, "record-failed")
-					reportBook(
-						target,
-						readerAlternateLayoutBookProgress(
-							plan,
-							plan.pageCount,
-							ReaderBookPreparationPhase.Complete,
-							target.orientation
-						)
-					)
+					reportBook(target, coverage.toProgress(plan.pageCount, plan.chapterRanges, target.orientation))
 				}
 			}
 		}
@@ -600,7 +591,7 @@ internal class ReaderAlternateLayoutPreparation(
 		onEnded: (persisted: Int, finished: Boolean, descriptor: ReaderPageRasterDescriptor?) -> Unit
 	) {
 		var created: ReaderAlternateLayoutRasterPrefetcher? = null
-		val runtime = ReaderPassiveRasterWebViewHost(
+		val runtime = ReaderPassiveRasterWebViewHost.openOrNull(
 			activity = activity,
 			passiveSessionId = UUID.randomUUID().toString(),
 			viewportGeometry = ReaderPassiveRasterGeometry(
@@ -636,7 +627,10 @@ internal class ReaderAlternateLayoutPreparation(
 					onEnded(0, false, null)
 				}
 			}
-		)
+		) ?: run {
+			onEnded(0, false, null)
+			return
+		}
 		val session = ReaderPassiveRasterPrototypeSession(
 			runtime = runtime,
 			releaseRaster = { bitmap: Bitmap -> bitmap.takeUnless { it.isRecycled }?.recycle() }

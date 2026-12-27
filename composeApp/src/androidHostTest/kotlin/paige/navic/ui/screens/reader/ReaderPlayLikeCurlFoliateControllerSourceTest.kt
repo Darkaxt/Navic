@@ -71,6 +71,22 @@ class ReaderPlayLikeCurlFoliateControllerSourceTest {
 	private val readerAssetRoot = File("src/androidMain/assets/reader")
 
 	@Test
+	fun explicitJumpDrainsOldCatchUpBeforeItCanOverrideTheDestination() {
+		val originalDispatch = controllerFile.readText()
+		val supersede = requiredFoliateSourceSlice(originalDispatch, "fun supersedeCatchUpForExplicitJump()", "fun setFoliateSessionId(")
+		assertContains(supersede, "drainRelocationOwnership(\"explicit-reader-jump\"")
+		assertContains(hostFile.readText(), "playLikeCurlController.supersedeCatchUpForExplicitJump()")
+		val dispatch = requiredFoliateSourceSlice(originalDispatch, "private fun dispatchExactVisualPage(", "private fun rejectDispatchedRelocation(")
+		assertContains(dispatch, "ReaderWebRuntime.exactCatchUpScript")
+		val bridge = File("src/androidMain/kotlin/paige/navic/reader/ReaderWebRuntime.kt").readText()
+		val jump = requiredFoliateSourceSlice(bridge, "internal fun explicitJumpScript(", "class ReaderJavascriptBridge(")
+		assertContains(jump, "if (!pending) return jump();")
+		assertContains(jump, "bridge.armNativePageTurnSettle(null);")
+		assertContains(jump, "return pending.then(() => {")
+		assertTrue(jump.indexOf("return pending.then") < jump.indexOf("if (!expired) return jump();"))
+	}
+
+	@Test
 	fun casedTurnsSendTheSpreadsCaseBackdropBeforeTheTurnIsAdmitted() {
 		val source = controllerFile.readText()
 		// The curl's SurfaceView punches through the window, so the case is drawn behind the leaves.

@@ -65,13 +65,45 @@ class ReaderPageRasterCacheTest {
 			"PNG encoding and fsync must precede the cache state commit."
 		)
 		assertTrue(
-			"synchronized(this)" in commit,
-			"The atomic cache commit must own the cache state monitor."
+			"synchronized(disk)" in commit,
+			"The atomic cache commit must own the disk state monitor."
 		)
 		assertFalse(
 			source.contains("@Synchronized\n\tfun write("),
 			"The whole raster write must not be synchronized."
 		)
+	}
+
+	@Test
+	fun overlappingReaderFramesKeepBothPagesInTheDurableManifest() {
+		val root = createTempDirectory("overlapping-reader-rasters").toFile()
+		fun open() = ReaderPageRasterCache(root, ByteArrayRasterCodec(), shareFrameDisk = true)
+		val a = key(chapterPageIndex = 0)
+		val b = key(chapterPageIndex = 1)
+		val c = key(chapterPageIndex = 2)
+		val first = open()
+		val second = open()
+		try {
+			assertTrue(first.write(a, metadata(), pngBytes("first")))
+			assertTrue(second.write(b, metadata(), pngBytes("second")))
+			assertTrue(first.write(c, metadata(), pngBytes("third")))
+			assertTrue(second.write(a, metadata(), pngBytes("updated")))
+			assertContentEquals(pngBytes("updated"), first.read(a)?.value)
+			first.close()
+			second.close()
+			val reopened = open()
+			try {
+				assertTrue(reopened.pathFor(a).isFile)
+				assertContentEquals(pngBytes("second"), reopened.read(b)?.value)
+				assertContentEquals(pngBytes("third"), reopened.read(c)?.value)
+			} finally {
+				reopened.close()
+			}
+		} finally {
+			first.close()
+			second.close()
+			root.deleteRecursively()
+		}
 	}
 
 	@Test
@@ -1512,6 +1544,30 @@ class ReaderPageRasterCacheTest {
 		assertTrue(readerBookFinished(visualPageOrdinal = 455, pageCount = 470))
 		assertTrue(readerBookFinished(visualPageOrdinal = 469, pageCount = 470))
 		assertFalse(readerBookFinished(visualPageOrdinal = 5, pageCount = 0))
+	}
+
+	@Test
+	fun wholeBookCannotCompleteAfterAnEarlierRasterIsEvicted() {
+		val fixture = fixture(maxDecodedEntries = 0)
+		val first = ownedKey(0).copy(pageCount = 2)
+		val second = ownedKey(1).copy(pageCount = 2)
+		val otherLayout = first.copy(paginationHash = "other-layout")
+		assertTrue(fixture.cache.write(first, metadata(), pngBytes("first")))
+		assertTrue(fixture.cache.write(second, metadata(), pngBytes("second")))
+		assertTrue(fixture.cache.write(otherLayout, metadata(), pngBytes("other-layout")))
+		assertTrue(fixture.cache.pathFor(first).delete())
+
+		fun verify() = fixture.cache.markVerifiedBookPrepared(
+			first.publicationHash, "landscape", first.paginationHash, first.quality, first.pageCount
+		)
+		val incomplete = verify()
+		assertEquals(setOf(1), incomplete.durableOrdinals)
+		assertFalse(incomplete.recorded)
+		assertFalse(fixture.root.resolve(ReaderPageRasterPreparedBooksFileName).exists())
+		assertTrue(fixture.cache.write(first, metadata(), pngBytes("first")))
+		val complete = verify()
+		assertEquals(setOf(0, 1), complete.durableOrdinals)
+		assertTrue(complete.recorded)
 	}
 
 	@Test

@@ -7,6 +7,10 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.IdentityHashMap
+import paige.navic.reader.ReaderBookPreparationPhase
+import paige.navic.reader.ReaderBookPreparationProgress
+import paige.navic.reader.ReaderPageBitmapQuality
+import paige.navic.reader.ReaderPreparationOrientation
 import paige.navic.util.core.Logger
 
 /** No implicit ceiling: production passes the Cache manager limit, which defaults to "No limit" (#57). */
@@ -65,6 +69,60 @@ internal fun readerBookFinished(visualPageOrdinal: Int, pageCount: Int): Boolean
 		visualPageOrdinal >= 0 &&
 		visualPageOrdinal + 1 >= kotlin.math.ceil(pageCount * ReaderBookFinishedFraction).toInt()
 
+internal data class ReaderBookRasterCoverage(
+	val durableOrdinals: Set<Int> = emptySet(),
+	val recorded: Boolean = false
+) {
+	fun toProgress(
+		pageCount: Int,
+		chapterRanges: List<ReaderPageRasterPreparedChapterRange>,
+		orientation: ReaderPreparationOrientation?
+	): ReaderBookPreparationProgress {
+		val chapters = chapterRanges.filter { it.pageCount > 0 }
+		return ReaderBookPreparationProgress(
+			phase = if (recorded) ReaderBookPreparationPhase.Complete else ReaderBookPreparationPhase.Incomplete,
+			preparedPages = durableOrdinals.size,
+			plannedPages = pageCount,
+			preparedChapters = chapters.count { chapter ->
+				(chapter.startPageIndex until chapter.endPageIndexExclusive).all { it in durableOrdinals }
+			},
+			plannedChapters = chapters.size,
+			orientation = orientation
+		)
+	}
+}
+
+private fun File.isRegularRaster(expectedSize: Long): Boolean =
+	isFile && !Files.isSymbolicLink(toPath()) && length() == expectedSize && expectedSize > 0L
+
+private fun readerDurableBookPageOrdinals(
+	root: File,
+	entries: Collection<ReaderPageRasterManifestEntry>,
+	publicationHash: String,
+	paginationHash: String,
+	quality: ReaderPageBitmapQuality,
+	pageCount: Int
+): Set<Int> = entries.asSequence().filter { entry ->
+	val key = entry.key
+	key.publicationHash == publicationHash && key.paginationHash == paginationHash &&
+		key.quality == quality && key.schemaVersion == ReaderPageRasterSchemaVersion &&
+		key.pageCount == pageCount && key.visualPageOrdinal in 0 until pageCount &&
+		root.resolve(entry.rasterFileName).isRegularRaster(entry.byteSize)
+}.map { entry -> entry.key.visualPageOrdinal }.toSet()
+
+// Frames can overlap during navigation and window replacement. Serialize the entire disk
+// index, including startup cleanup, without sharing their bitmap ownership or callbacks.
+private class ReaderPageRasterDisk(root: File, val byteLimit: Long) {
+	val manifest = ReaderPageRasterManifest(root)
+	val entries = linkedMapOf<String, ReaderPageRasterManifestEntry>()
+	val revisions = mutableMapOf<String, Long>()
+	var nextRevision = 1L
+	var initialized = false
+	var frameCount = 0
+}
+
+private val readerFrameRasterDisks = mutableMapOf<File, ReaderPageRasterDisk>()
+
 internal class ReaderPageRasterCache<T : Any>(
 	private val root: File,
 	private val codec: ReaderPageRasterCodec<T>,
@@ -72,7 +130,8 @@ internal class ReaderPageRasterCache<T : Any>(
 	private val maxDecodedEntries: Int = ReaderPageRasterDecodedMaxEntries,
 	private val clock: () -> Long = System::currentTimeMillis,
 	private val onDiagnostic: (String) -> Unit = {},
-	private val onOwnershipMutated: () -> Unit = {}
+	private val onOwnershipMutated: () -> Unit = {},
+	private val shareFrameDisk: Boolean = false
 ) {
 	private data class EncodedWindowProtection(
 		val profile: ReaderPageRasterProfile,
@@ -96,7 +155,8 @@ internal class ReaderPageRasterCache<T : Any>(
 	private class DecodedCacheEntry<T : Any>(
 		val key: ReaderPageRasterKey,
 		val metadata: ReaderPageRasterMetadata,
-		val owner: DecodedCacheOwner<T>
+		val owner: DecodedCacheOwner<T>,
+		val revision: Long?
 	)
 
 	private data class DecodedDiskRaster<T : Any>(
@@ -126,17 +186,24 @@ internal class ReaderPageRasterCache<T : Any>(
 		RetryAfterRelease
 	}
 
-	private val diskByteLimit = maxDiskBytes.coerceAtLeast(0L)
+	private val frameDiskPath = root.absoluteFile.takeIf { shareFrameDisk }
+	private val disk = frameDiskPath?.let { path ->
+		synchronized(readerFrameRasterDisks) {
+			readerFrameRasterDisks.getOrPut(path) {
+				ReaderPageRasterDisk(root, maxDiskBytes.coerceAtLeast(0L))
+			}.also { it.frameCount++ }
+		}
+	} ?: ReaderPageRasterDisk(root, maxDiskBytes.coerceAtLeast(0L))
+	private val diskByteLimit get() = disk.byteLimit
 	private val uniqueDecodedBitmapLimit = maxDecodedEntries.coerceAtLeast(0)
 	private val storageAvailable = !root.exists() || !Files.isSymbolicLink(root.toPath())
-	private val manifest = ReaderPageRasterManifest(root)
-	private val entries = linkedMapOf<String, ReaderPageRasterManifestEntry>()
-	private val entryRevisions = mutableMapOf<String, Long>()
+	private val manifest get() = disk.manifest
+	private val entries get() = disk.entries
+	private val entryRevisions get() = disk.revisions
 	private val decoded =
 		LinkedHashMap<String, DecodedCacheEntry<T>>(0, 0.75f, true)
 	private val decodedOwners = IdentityHashMap<T, DecodedCacheOwner<T>>()
 	private val decodedEncodePins = IdentityHashMap<T, Int>()
-	private var nextInProcessRevision = 1L
 	private var protectedChapter: ReaderPageRasterChapterKey? = null
 	private var encodedWindowProtection: EncodedWindowProtection? = null
 	private var protectedDecodedPageIndices = emptySet<Int>()
@@ -146,45 +213,65 @@ internal class ReaderPageRasterCache<T : Any>(
 	private var decodedClosed = false
 
 	init {
-		if (storageAvailable) {
-			root.mkdirs()
-			cleanupTemporaryAndSymlinkFiles()
-			val openStartedAt = System.nanoTime()
-			val stored = manifest.read()
-			val readAt = System.nanoTime()
-			stored.forEach { entry ->
-				val path = root.resolve(entry.rasterFileName)
-				if (entry.key.schemaVersion == ReaderPageRasterSchemaVersion &&
-					path.isRegularRaster(entry.byteSize)
-				) {
-					entries[entry.key.digest] = entry.copy(
-						lastAccessEpochMillis = maxOf(
-							entry.lastAccessEpochMillis,
-							path.lastModified()
-						)
-					)
+		try {
+			synchronized(disk) {
+				if (storageAvailable && !disk.initialized) {
+					initializeDisk()
+					disk.initialized = true
 				}
 			}
-			val retained = retainedWithinDiskLimit(entries.values)
-			entries.clear()
-			retained.forEach { entry -> entries[entry.key.digest] = entry }
-			deleteOrphanRasters()
-			val indexedAt = System.nanoTime()
-			if (indexedAt - openStartedAt >= ReaderPageRasterManifestSlowWriteNanos) {
-				Logger.i(
-					"ReaderPageRasterCache",
-					"Cache open entries=${stored.size} retained=${retained.size} " +
-						"readMs=${(readAt - openStartedAt) / 1_000_000L} " +
-						"indexMs=${(indexedAt - readAt) / 1_000_000L}"
+		} catch (failure: Throwable) {
+			releaseFrameDisk()
+			throw failure
+		}
+	}
+
+	private fun releaseFrameDisk() {
+		val path = frameDiskPath ?: return
+		synchronized(readerFrameRasterDisks) {
+			if (--disk.frameCount == 0) readerFrameRasterDisks.remove(path)
+		}
+	}
+
+	private fun initializeDisk() {
+		entries.clear()
+		root.mkdirs()
+		cleanupTemporaryAndSymlinkFiles()
+		val openStartedAt = System.nanoTime()
+		val stored = manifest.read()
+		val readAt = System.nanoTime()
+		stored.forEach { entry ->
+			val path = root.resolve(entry.rasterFileName)
+			if (entry.key.schemaVersion == ReaderPageRasterSchemaVersion &&
+				path.isRegularRaster(entry.byteSize)
+			) {
+				entries[entry.key.digest] = entry.copy(
+					lastAccessEpochMillis = maxOf(
+						entry.lastAccessEpochMillis,
+						path.lastModified()
+					)
 				)
 			}
-			// Rewriting an unchanged manifest of every stored page costs about a second on each
-			// book open; only a pruned or refreshed entry, or an obsolete/unreadable file, needs it.
-			if (retained.toSet() != stored.toSet() || (stored.isEmpty() && manifest.file.isFile)) {
-				persistManifest()
-			}
-			assertDiskBoundLocked()
 		}
+		val retained = retainedWithinDiskLimit(entries.values)
+		entries.clear()
+		retained.forEach { entry -> entries[entry.key.digest] = entry }
+		deleteOrphanRasters()
+		val indexedAt = System.nanoTime()
+		if (indexedAt - openStartedAt >= ReaderPageRasterManifestSlowWriteNanos) {
+			Logger.i(
+				"ReaderPageRasterCache",
+				"Cache open entries=${stored.size} retained=${retained.size} " +
+					"readMs=${(readAt - openStartedAt) / 1_000_000L} " +
+					"indexMs=${(indexedAt - readAt) / 1_000_000L}"
+			)
+		}
+		// Rewriting an unchanged manifest of every stored page costs about a second on each
+		// book open; only a pruned or refreshed entry, or an obsolete/unreadable file, needs it.
+		if (retained.toSet() != stored.toSet() || (stored.isEmpty() && manifest.file.isFile)) {
+			persistManifest()
+		}
+		assertDiskBoundLocked()
 	}
 
 	fun write(
@@ -283,7 +370,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		lockRequestedAt: Long
 	): ReaderPageRasterWriteResult {
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		val persisted = synchronized(this) {
+		val persisted = synchronized(disk) {
 			val lockWaitMillis = elapsedMillis(lockRequestedAt)
 			if (lockWaitMillis >= ReaderPageRasterContentionDiagnosticMillis) {
 				onDiagnostic(
@@ -354,7 +441,7 @@ internal class ReaderPageRasterCache<T : Any>(
 			entryRevisions.keys.retainAll(retainedIds)
 			assertDiskBoundLocked()
 
-			val revision = nextInProcessRevision++
+			val revision = disk.nextRevision++
 			entryRevisions[key.digest] = revision
 			ReaderPageRasterWriteResult(
 				persisted = true,
@@ -370,7 +457,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		if (!persisted.persisted || mode != ReaderPageRasterWriteMode.AdoptDecoded) {
 			return persisted
 		}
-		val ownership = when (adoptDecodedValue(key, metadata, value)) {
+		val ownership = when (adoptDecodedValue(key, metadata, value, receipt = persisted.receipt)) {
 			DecodedCacheAdoption.Adopted,
 			DecodedCacheAdoption.ConsumedByStore -> ReaderPageRasterValueOwnership.Store
 			DecodedCacheAdoption.Caller -> ReaderPageRasterValueOwnership.Caller
@@ -400,7 +487,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	fun contains(
 		key: ReaderPageRasterKey,
 		expectedMetadata: ReaderPageRasterMetadata?
-	): Boolean = synchronized(this) {
+	): Boolean = synchronized(disk) {
 		if (!storageAvailable) return@synchronized false
 		val entry = entries[key.digest]?.takeIf { candidate ->
 			candidate.key.identity == key.identity &&
@@ -414,7 +501,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	 * The full key of the raster a receipt-verified capture of [issuedDigest] produced, or null.
 	 * The alias lives on the manifest entry, so every removal path drops it with its raster.
 	 */
-	fun aliasedKey(issuedDigest: String, token: String): ReaderPageRasterKey? = synchronized(this) {
+	fun aliasedKey(issuedDigest: String, token: String): ReaderPageRasterKey? = synchronized(disk) {
 		if (!storageAvailable) return@synchronized null
 		entries.values
 			.firstOrNull { entry -> entry.issuedDigest == issuedDigest }
@@ -429,7 +516,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		realizedKey: ReaderPageRasterKey,
 		issuedDigest: String,
 		token: String
-	): Boolean = synchronized(this) {
+	): Boolean = synchronized(disk) {
 		if (!storageAvailable) return@synchronized false
 		val entry = entries[realizedKey.digest]
 			?.takeIf { candidate -> candidate.key.identity == realizedKey.identity }
@@ -455,12 +542,9 @@ internal class ReaderPageRasterCache<T : Any>(
 
 	fun read(key: ReaderPageRasterKey): ReaderPageRaster<T>? {
 		if (!storageAvailable) return null
-		val decodedHit = synchronized(this) {
+		val decodedHit = synchronized(disk) {
 			if (decodedClosed) return@synchronized null
-			decoded[key.digest]?.takeIf { entry ->
-				entry.key.identity == key.identity &&
-					entry.owner.state == DecodedCacheOwnerState.Active
-			}?.also { touchLocked(key.digest) }
+			decodedHitForLocked(key)?.also { touchLocked(key.digest) }
 		}
 		if (decodedHit != null) {
 			return ReaderPageRaster(
@@ -474,7 +558,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		val entry = diskRaster.entry
 		val value = diskRaster.value
 		if (uniqueDecodedBitmapLimit <= 0) {
-			val current = synchronized(this) {
+			val current = synchronized(disk) {
 				(entries[key.digest] == entry && !decodedClosed).also { retained ->
 					if (retained) touchLocked(key.digest)
 				}
@@ -494,10 +578,9 @@ internal class ReaderPageRasterCache<T : Any>(
 				expectedDiskEntry = entry
 			)
 		) {
-			DecodedCacheAdoption.Adopted -> synchronized(this) {
-				decoded[key.digest]?.takeIf { current ->
-					current.owner.value === value &&
-						current.owner.state == DecodedCacheOwnerState.Active
+			DecodedCacheAdoption.Adopted -> synchronized(disk) {
+				decodedHitForLocked(key)?.takeIf { current ->
+					current.owner.value === value
 				}?.also { touchLocked(key.digest) }?.let { current ->
 					ReaderPageRaster(current.key, current.metadata, current.owner.value)
 				}
@@ -513,7 +596,7 @@ internal class ReaderPageRasterCache<T : Any>(
 
 	private fun decodeDiskRaster(key: ReaderPageRasterKey): DecodedDiskRaster<T>? {
 		if (!storageAvailable) return null
-		val entry = synchronized(this) {
+		val entry = synchronized(disk) {
 			if (decodedClosed) return@synchronized null
 			entries[key.digest]?.takeIf { candidate ->
 				candidate.key.identity == key.identity
@@ -538,11 +621,8 @@ internal class ReaderPageRasterCache<T : Any>(
 	): ReaderPageRaster<R>? {
 		val lockRequestedAt = System.nanoTime()
 		var decodedFound = false
-		val decodedCopy = synchronized(this) {
-			decoded[key.digest]?.takeIf { entry ->
-				entry.key.identity == key.identity &&
-					entry.owner.state == DecodedCacheOwnerState.Active
-			}?.let { entry ->
+		val decodedCopy = synchronized(disk) {
+			decodedHitForLocked(key)?.let { entry ->
 				decodedFound = true
 				touchLocked(key.digest)
 				copy(entry.owner.value)?.let { copied ->
@@ -564,10 +644,9 @@ internal class ReaderPageRasterCache<T : Any>(
 					expectedDiskEntry = diskRaster.entry
 				)
 			) {
-				DecodedCacheAdoption.Adopted -> synchronized(this) {
-					decoded[key.digest]?.takeIf { entry ->
-						entry.owner.value === diskRaster.value &&
-							entry.owner.state == DecodedCacheOwnerState.Active
+				DecodedCacheAdoption.Adopted -> synchronized(disk) {
+					decodedHitForLocked(key)?.takeIf { entry ->
+						entry.owner.value === diskRaster.value
 					}?.let { entry ->
 						copy(entry.owner.value)?.let { copied ->
 							ReaderPageRaster(key, entry.metadata, copied)
@@ -595,7 +674,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		diskRaster: DecodedDiskRaster<T>,
 		copy: (T) -> R?
 	): ReaderPageRaster<R>? {
-		val current = synchronized(this) {
+		val current = synchronized(disk) {
 			(entries[key.digest] == diskRaster.entry && !decodedClosed).also { retained ->
 				if (retained) touchLocked(key.digest)
 			}
@@ -625,7 +704,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		pinnedPageOrdinals: Set<Int>
 	) {
 		require(centerPageOrdinal >= 0)
-		synchronized(this) {
+		synchronized(disk) {
 			encodedWindowProtection = encodedWindowProtection(
 				profile = profile,
 				centerPageOrdinal = centerPageOrdinal,
@@ -646,7 +725,7 @@ internal class ReaderPageRasterCache<T : Any>(
 			pinnedPageOrdinals = pinnedPageOrdinals
 		)
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		synchronized(this) {
+		synchronized(disk) {
 			if (!storageAvailable || encodedWindowProtection == protection) return@synchronized
 			encodedWindowProtection = protection
 			val retained = retainedWithinDiskLimit(entries.values)
@@ -667,13 +746,13 @@ internal class ReaderPageRasterCache<T : Any>(
 	}
 
 	fun clearEncodedWindowProtection() {
-		synchronized(this) { encodedWindowProtection = null }
+		synchronized(disk) { encodedWindowProtection = null }
 	}
 
 	fun protectChapter(chapter: ReaderPageRasterChapterKey?) {
 		if (!storageAvailable) return
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		synchronized(this) {
+		synchronized(disk) {
 			if (protectedChapter == chapter) return@synchronized
 			protectedChapter = chapter
 			val retained = retainedWithinDiskLimit(entries.values)
@@ -709,7 +788,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	): Int {
 		if (!storageAvailable) return 0
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		val removed = synchronized(this) {
+		val removed = synchronized(disk) {
 			val protection = encodedWindowProtection
 			// A prepared pagination (#66) keeps every chapter and is never pruned as superseded.
 			val preparedPaginations = readPreparedBooks()
@@ -767,7 +846,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	fun retireFinishedBooks(publicationHash: String, finished: Boolean): Int {
 		if (!storageAvailable) return 0
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		val removed = synchronized(this) {
+		val removed = synchronized(disk) {
 			val finishedBooks = readFinishedBooks()
 			if (finished) finishedBooks += publicationHash else finishedBooks -= publicationHash
 			val cutoff = clock() - ReaderPageRasterFinishedBookGraceMillis
@@ -800,6 +879,22 @@ internal class ReaderPageRasterCache<T : Any>(
 		return removed
 	}
 
+	/** Engine ordinals count spreads already. Check every required ordinal before marking the layout. */
+	fun markVerifiedBookPrepared(
+		publicationHash: String,
+		orientation: String,
+		paginationHash: String,
+		quality: ReaderPageBitmapQuality,
+		pageCount: Int
+	): ReaderBookRasterCoverage = synchronized(disk) {
+		if (!storageAvailable || pageCount <= 0) return@synchronized ReaderBookRasterCoverage()
+		val durable = readerDurableBookPageOrdinals(root, entries.values, publicationHash, paginationHash, quality, pageCount)
+		ReaderBookRasterCoverage(
+			durableOrdinals = durable,
+			recorded = durable.size == pageCount && markBookPrepared(publicationHash, orientation, paginationHash)
+		)
+	}
+
 	/**
 	 * "Prepare pages" (#66, #68): records [paginationHash] as the prepared [orientation] pagination
 	 * of [publicationHash], replacing that orientation's older one, so chapter retention keeps the
@@ -809,7 +904,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		if (!storageAvailable) return false
 		val line = "$publicationHash|$orientation|$paginationHash"
 		if (!ReaderPageRasterPreparedBookPattern.matches(line)) return false
-		return synchronized(this) {
+		return synchronized(disk) {
 			val books = readPreparedBooks()
 			books.removeAll { existing -> existing.startsWith("$publicationHash|$orientation|") }
 			books += line
@@ -853,7 +948,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	}
 
 	fun protectDecodedPageIndices(pageIndices: Set<Int>) {
-		synchronized(this) {
+		synchronized(disk) {
 			protectedDecodedPageIndices = pageIndices.filterTo(mutableSetOf()) { it >= 0 }
 			assertDecodedBoundsLocked()
 		}
@@ -861,7 +956,7 @@ internal class ReaderPageRasterCache<T : Any>(
 
 	fun trimDecodedToProtectedWindow(): Int {
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		val removed = synchronized(this) {
+		val removed = synchronized(disk) {
 			val digests = decoded.entries
 				.filter { (_, entry) ->
 					entry.key.visualPageOrdinal !in protectedDecodedPageIndices
@@ -884,7 +979,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		expectedMetadata: ReaderPageRasterMetadata?
 	): Boolean {
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		val removed = synchronized(this) {
+		val removed = synchronized(disk) {
 			val entry = entries[key.digest]?.takeIf { candidate ->
 				candidate.key.identity == key.identity &&
 					(expectedMetadata == null || candidate.metadata == expectedMetadata)
@@ -903,7 +998,7 @@ internal class ReaderPageRasterCache<T : Any>(
 
 	fun rollbackPublication(receipt: ReaderPageRasterWriteReceipt): Boolean {
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		val removed = synchronized(this) {
+		val removed = synchronized(disk) {
 			val entry = entries[receipt.key.digest]?.takeIf { candidate ->
 				candidate.key.identity == receipt.key.identity &&
 					candidate.rasterFileName == receipt.rasterFileName &&
@@ -928,7 +1023,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		return removed
 	}
 
-	fun metrics(): ReaderPageRasterCacheMetrics = synchronized(this) {
+	fun metrics(): ReaderPageRasterCacheMetrics = synchronized(disk) {
 		assertDiskBoundLocked()
 		assertDecodedBoundsLocked()
 		ReaderPageRasterCacheMetrics(
@@ -945,7 +1040,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	}
 
 	fun close() {
-		val scheduled = synchronized(this) {
+		val scheduled = synchronized(disk) {
 			if (decodedClosed) return
 			check(activeEncodePins == 0) {
 				"Decoded raster cache closed with active encode pins"
@@ -960,14 +1055,18 @@ internal class ReaderPageRasterCache<T : Any>(
 				}
 			}
 		}
-		releaseDecodedOwners(scheduled)
-		val failure = synchronized(this) {
-			check(decoded.isEmpty())
-			check(decodedOwners.isEmpty())
-			check(decodedEncodePins.isEmpty())
-			check(activeEncodePins == 0)
-			check(pendingDecodedReleases == 0)
-			decodedReleaseFailure.also { decodedReleaseFailure = null }
+		val failure = try {
+			releaseDecodedOwners(scheduled)
+			synchronized(disk) {
+				check(decoded.isEmpty())
+				check(decodedOwners.isEmpty())
+				check(decodedEncodePins.isEmpty())
+				check(activeEncodePins == 0)
+				check(pendingDecodedReleases == 0)
+				decodedReleaseFailure.also { decodedReleaseFailure = null }
+			}
+		} finally {
+			releaseFrameDisk()
 		}
 		when (failure) {
 			null -> Unit
@@ -980,7 +1079,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		}
 	}
 
-	internal fun pathFor(key: ReaderPageRasterKey): File = synchronized(this) {
+	internal fun pathFor(key: ReaderPageRasterKey): File = synchronized(disk) {
 		entries[key.digest]?.let { entry -> root.resolve(entry.rasterFileName) }
 			?: root.resolve("${key.digest}.png")
 	}
@@ -1026,7 +1125,7 @@ internal class ReaderPageRasterCache<T : Any>(
 
 	private fun acquireDecodedEncodePin(
 		value: T
-	): DecodedCacheEncodeAdmission<T> = synchronized(this) {
+	): DecodedCacheEncodeAdmission<T> = synchronized(disk) {
 		if (decodedClosed) {
 			return@synchronized DecodedCacheEncodeAdmission.CacheClosed
 		}
@@ -1047,7 +1146,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	}
 
 	private fun requirePersistOnlyIdentityAvailable(value: T) {
-		synchronized(this) {
+		synchronized(disk) {
 			check(!decodedClosed) { "Decoded raster cache is closed" }
 			check(decodedOwners[value] == null) {
 				"PersistOnly value is already owned by the decoded cache"
@@ -1060,7 +1159,7 @@ internal class ReaderPageRasterCache<T : Any>(
 
 	private fun ownershipForPinnedFailure(
 		pin: DecodedCacheEncodePin<T>
-	): ReaderPageRasterValueOwnership = synchronized(this) {
+	): ReaderPageRasterValueOwnership = synchronized(disk) {
 		check(!pin.released)
 		if (decodedOwners[pin.value] != null) {
 			ReaderPageRasterValueOwnership.Store
@@ -1071,7 +1170,7 @@ internal class ReaderPageRasterCache<T : Any>(
 
 	private fun releaseDecodedEncodePin(pin: DecodedCacheEncodePin<T>) {
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		synchronized(this) {
+		synchronized(disk) {
 			check(!pin.released) { "Decoded encode pin released twice" }
 			pin.released = true
 			val count = checkNotNull(decodedEncodePins[pin.value])
@@ -1137,6 +1236,14 @@ internal class ReaderPageRasterCache<T : Any>(
 		}
 	}
 
+	private fun decodedHitForLocked(key: ReaderPageRasterKey): DecodedCacheEntry<T>? =
+		decoded[key.digest]?.takeIf { entry ->
+			entry.key.identity == key.identity &&
+				entry.owner.state == DecodedCacheOwnerState.Active &&
+				(!shareFrameDisk || (entries.containsKey(key.digest) &&
+					entry.revision == entryRevisions[key.digest]))
+		}
+
 	private fun attachDecodedEntryLocked(
 		key: ReaderPageRasterKey,
 		metadata: ReaderPageRasterMetadata,
@@ -1144,7 +1251,7 @@ internal class ReaderPageRasterCache<T : Any>(
 	) {
 		check(owner.state == DecodedCacheOwnerState.Active)
 		check(decoded[key.digest] == null)
-		decoded[key.digest] = DecodedCacheEntry(key, metadata, owner)
+		decoded[key.digest] = DecodedCacheEntry(key, metadata, owner, entryRevisions[key.digest])
 		owner.entryReferences += 1
 		assertDecodedBoundsLocked()
 		onOwnershipMutated()
@@ -1154,17 +1261,19 @@ internal class ReaderPageRasterCache<T : Any>(
 		key: ReaderPageRasterKey,
 		metadata: ReaderPageRasterMetadata,
 		value: T,
-		expectedDiskEntry: ReaderPageRasterManifestEntry? = null
+		expectedDiskEntry: ReaderPageRasterManifestEntry? = null,
+		receipt: ReaderPageRasterWriteReceipt? = null
 	): DecodedCacheAdoption {
 		if (uniqueDecodedBitmapLimit <= 0) return DecodedCacheAdoption.Caller
 
 		while (true) {
 			val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-			val decision = synchronized(this) {
+			val decision = synchronized(disk) {
 				val durableEntry = entries[key.digest]
 				if (decodedClosed ||
 					durableEntry?.key?.identity != key.identity ||
-					(expectedDiskEntry != null && durableEntry != expectedDiskEntry)
+					(expectedDiskEntry != null && durableEntry != expectedDiskEntry) ||
+					(receipt != null && entryRevisions[key.digest] != receipt.inProcessRevision)
 				) {
 					return@synchronized DecodedCacheAdoption.Caller
 				}
@@ -1174,7 +1283,7 @@ internal class ReaderPageRasterCache<T : Any>(
 					existingOwner?.state == DecodedCacheOwnerState.Active
 				) {
 					decoded[key.digest] =
-						DecodedCacheEntry(key, metadata, existingOwner)
+						DecodedCacheEntry(key, metadata, existingOwner, entryRevisions[key.digest])
 					return@synchronized DecodedCacheAdoption.Adopted
 				}
 
@@ -1245,7 +1354,7 @@ internal class ReaderPageRasterCache<T : Any>(
 			} catch (failure: Throwable) {
 				callbackFailure = failure
 			} finally {
-				synchronized(this) {
+				synchronized(disk) {
 					callbackFailure?.let(::recordDecodedReleaseFailureLocked)
 					check(owner.state == DecodedCacheOwnerState.Releasing)
 					check(decodedOwners.remove(owner.value) === owner)
@@ -1263,7 +1372,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		try {
 			codec.release(value)
 		} catch (failure: Throwable) {
-			synchronized(this) { recordDecodedReleaseFailureLocked(failure) }
+			synchronized(disk) { recordDecodedReleaseFailureLocked(failure) }
 		}
 	}
 
@@ -1335,7 +1444,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		expected: ReaderPageRasterManifestEntry? = null
 	) {
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
-		synchronized(this) {
+		synchronized(disk) {
 			val entry = entries[digest] ?: return@synchronized
 			if (expected != null && entry != expected) return@synchronized
 			entries.remove(digest)
@@ -1394,12 +1503,6 @@ internal class ReaderPageRasterCache<T : Any>(
 	}
 
 	private fun persistManifest(): Boolean = manifest.write(entries.values)
-
-	private fun File.isRegularRaster(expectedSize: Long): Boolean =
-		isFile &&
-			!Files.isSymbolicLink(toPath()) &&
-			length() == expectedSize &&
-			expectedSize > 0L
 
 	private fun File.sha256(): String {
 		val digest = MessageDigest.getInstance("SHA-256")

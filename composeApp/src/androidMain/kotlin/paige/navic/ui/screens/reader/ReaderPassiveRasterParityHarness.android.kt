@@ -303,12 +303,12 @@ private class ReaderPassiveRasterParityHarnessImpl(
 	}
 
 	private fun createPassiveHost(geometry: ReaderPassiveRasterGeometry) {
-		val host = ReaderPassiveRasterWebViewHost(
+		val host = ReaderPassiveRasterWebViewHost.openOrNull(
 			activity = activity,
 			passiveSessionId = UUID.randomUUID().toString(),
 			viewportGeometry = geometry,
 			onRendererGone = ::handleRendererProcessGone
-		)
+		) ?: return
 		passiveHost = host
 		passiveSession = ReaderPassiveRasterPrototypeSession(host, Bitmap::recycle)
 		passiveExpectedCommitSequence = 0L

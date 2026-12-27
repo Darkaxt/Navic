@@ -65,7 +65,7 @@ class WhispersyncOverlaySyncAdapter(
 			audioTrackIndex = input.audioTrackIndex
 		) ?: return null
 		val visualPositionMs =
-			(input.positionMs + input.highlightLeadMs.coerceAtLeast(0).toLong())
+			(input.positionMs + input.highlightLeadMs.toLong())
 				.coerceIn(segment.startMs, segment.endMs)
 		val progressTextEnd = segment.textProgressEndForSync(visualPositionMs)
 		val progressFraction = segment.textProgressFractionForSync(visualPositionMs)

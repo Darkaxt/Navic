@@ -12,6 +12,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import paige.navic.reader.ReaderPageBitmapQuality
 import paige.navic.reader.ReaderPageRasterPriority
 
 internal enum class ReaderPageRasterScheduleStatus {
@@ -108,7 +109,13 @@ internal interface ReaderPageRasterStore<T : Any> {
 		currentPaginationHash: String? = null
 	): Int = 0
 	fun retireFinishedBooks(publicationHash: String, finished: Boolean): Int = 0
-	fun markBookPrepared(publicationHash: String, orientation: String, paginationHash: String): Boolean = false
+	fun markVerifiedBookPrepared(
+		publicationHash: String,
+		orientation: String,
+		paginationHash: String,
+		quality: ReaderPageBitmapQuality,
+		pageCount: Int
+	): ReaderBookRasterCoverage = ReaderBookRasterCoverage()
 	fun encodedBytes(key: ReaderPageRasterKey): Long
 }
 
@@ -258,8 +265,15 @@ internal class ReaderPageRasterCacheStore<T : Any>(
 	override fun retireFinishedBooks(publicationHash: String, finished: Boolean): Int =
 		withOpen(0) { cache.retireFinishedBooks(publicationHash, finished) }
 
-	override fun markBookPrepared(publicationHash: String, orientation: String, paginationHash: String): Boolean =
-		withOpen(false) { cache.markBookPrepared(publicationHash, orientation, paginationHash) }
+	override fun markVerifiedBookPrepared(
+		publicationHash: String,
+		orientation: String,
+		paginationHash: String,
+		quality: ReaderPageBitmapQuality,
+		pageCount: Int
+	): ReaderBookRasterCoverage = withOpen(ReaderBookRasterCoverage()) {
+		cache.markVerifiedBookPrepared(publicationHash, orientation, paginationHash, quality, pageCount)
+	}
 
 	override fun encodedBytes(key: ReaderPageRasterKey): Long =
 		withOpen(0L) {
@@ -439,8 +453,15 @@ internal class ReaderPageRasterScheduler<T : Any>(
 	suspend fun retireFinishedBooks(publicationHash: String, finished: Boolean): Int =
 		withContext(ioDispatcher) { store.retireFinishedBooks(publicationHash, finished) }
 
-	suspend fun markBookPrepared(publicationHash: String, orientation: String, paginationHash: String): Boolean =
-		withContext(ioDispatcher) { store.markBookPrepared(publicationHash, orientation, paginationHash) }
+	suspend fun markVerifiedBookPrepared(
+		publicationHash: String,
+		orientation: String,
+		paginationHash: String,
+		quality: ReaderPageBitmapQuality,
+		pageCount: Int
+	): ReaderBookRasterCoverage = withContext(ioDispatcher) {
+		store.markVerifiedBookPrepared(publicationHash, orientation, paginationHash, quality, pageCount)
+	}
 
 	private suspend fun drain() {
 		while (true) {

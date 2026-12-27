@@ -33,6 +33,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,7 +76,10 @@ import paige.navic.domain.manager.BinderyReaderPrefetcher
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.reader.ReaderPublicationFormat
 import paige.navic.domain.manager.isReaderBookPrepared
+import paige.navic.domain.manager.preparedEditionKey
+import paige.navic.domain.manager.readerPreparationOrientations
 import paige.navic.reader.ReaderPreparationOrientation
+import paige.navic.reader.normalizeReaderPageBitmapQuality
 import paige.navic.reader.readerSettingsForBook
 import paige.navic.domain.models.queueTotalDurationLabel
 import paige.navic.domain.repositories.BinderyLink
@@ -103,6 +107,7 @@ import paige.navic.ui.components.layouts.RootTopBar
 import paige.navic.ui.components.sheets.ModalBottomSheet
 import paige.navic.ui.core.UiState
 import paige.navic.ui.navigation.Screen
+import paige.navic.ui.screens.reader.rememberReaderPageCacheCoverage
 import paige.navic.util.core.Logger
 import kotlin.math.roundToLong
 
@@ -724,29 +729,32 @@ private fun BinderyBookVersionListItem(
 				readerDestination != null &&
 				readerDestination.publicationFormat == ReaderPublicationFormat.Epub
 			) {
-				val prepared = preferenceManager.isReaderBookPrepared(
-					bookId,
-					preferenceManager.readerSettingsForBook(bookId),
-					ReaderPreparationOrientation.forAspectRatio(readerLaunchTargetAspectRatio)
-						?: ReaderPreparationOrientation.Landscape
+				val prepareDestination = readerDestination.copy(
+					prepareBookPages = true,
+					skipNativeShellCover = true,
+					mediaOverlayEnabled = false,
+					whispersyncSidecarUrl = null,
+					whispersyncArtifactId = null,
+					whispersyncAudiobookId = null,
+					whispersyncAudiobookBookFileId = null,
+					whispersyncAudiobookTitle = null,
+					whispersyncWordSync = null
 				)
-				IconButton(
-					onClick = {
-						onOpenReader(
-							readerDestination.copy(
-								prepareBookPages = true,
-								skipNativeShellCover = true,
-								mediaOverlayEnabled = false,
-								whispersyncSidecarUrl = null,
-								whispersyncArtifactId = null,
-								whispersyncAudiobookId = null,
-								whispersyncAudiobookBookFileId = null,
-								whispersyncAudiobookTitle = null,
-								whispersyncWordSync = null
-							)
-						)
-					}
-				) {
+				val settings = preferenceManager.readerSettingsForBook(bookId)
+				val orientation = ReaderPreparationOrientation.forAspectRatio(readerLaunchTargetAspectRatio)
+					?: ReaderPreparationOrientation.Landscape
+				val recorded = preferenceManager.isReaderBookPrepared(
+					prepareDestination.preparedEditionKey(), settings, orientation, legacyBookId = bookId
+				)
+				val currentScreen = LocalNavStack.current.lastOrNull()
+				val coverage = key(currentScreen, prepareDestination) {
+					rememberReaderPageCacheCoverage(if (recorded) listOf(prepareDestination) else emptyList())
+				}
+				val quality = normalizeReaderPageBitmapQuality(settings.pageBitmapQuality)
+				val prepared = recorded && readerPreparationOrientations(settings, orientation).all { required ->
+					quality in coverage?.preparedQualities?.get(required).orEmpty()
+				}
+				IconButton(onClick = { onOpenReader(prepareDestination) }) {
 					Icon(
 						imageVector = if (prepared) Icons.Outlined.Check else Icons.Outlined.CollectionBooks,
 						contentDescription = stringResource(

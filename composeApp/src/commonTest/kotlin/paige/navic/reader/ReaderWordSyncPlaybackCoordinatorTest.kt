@@ -80,6 +80,29 @@ class ReaderWordSyncPlaybackCoordinatorTest {
 	}
 
 	@Test
+	fun transientWordSyncLoadsRetryOnceOnPlayButNotOnPlaybackTicks() {
+		val controller = ReaderController()
+		val demand = ReaderControllerStep(controller, engineCommands = listOf(cueCommand()))
+		val playback = playbackIdentity(positionMs = 1_050)
+		val first = ReaderWordSyncPlaybackCoordinator().configure(reference).coordinate(demand, playback)
+		val initialIndex = assertIs<ReaderWordSyncEffect.LoadIndex>(first.effects.single())
+		val offlineIndex = first.coordinator.onIndexFailed(initialIndex.generation, controller, retryable = true).coordinator
+		assertEquals(reference, offlineIndex.reference)
+		assertTrue(offlineIndex.coordinate(demand, playback).effects.isEmpty())
+		val retry = offlineIndex.retryTransientFailuresOnPlay(controller)
+		assertEquals(initialIndex, retry.effects.single())
+		val indexed = retry.coordinator.onIndexVerified(initialIndex.generation, index, provenance, controller)
+		val initialChapter = assertIs<ReaderWordSyncEffect.LoadChapter>(indexed.effects.single())
+		val key = initialChapter.summary.chapterKey
+		val offlineChapter = indexed.coordinator.onChapterFailed(initialIndex.generation, key, controller, retryable = true).coordinator
+		assertTrue(offlineChapter.coordinate(demand, playback).effects.isEmpty())
+		val shardRetry = offlineChapter.retryTransientFailuresOnPlay(controller)
+		assertEquals(initialChapter, shardRetry.effects.single())
+		val exhausted = shardRetry.coordinator.onChapterFailed(initialIndex.generation, key, controller, retryable = true).coordinator
+		assertTrue(exhausted.retryTransientFailuresOnPlay(controller).effects.isEmpty())
+	}
+
+	@Test
 	fun boundaryInputDiagnosticDistinguishesDataDemandFromTrackAuthority() {
 		val playback = playbackIdentity(positionMs = 1_050)
 		val configured = ReaderWordSyncPlaybackCoordinator().configure(reference)

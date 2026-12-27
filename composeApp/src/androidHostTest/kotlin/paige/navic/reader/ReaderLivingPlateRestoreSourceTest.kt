@@ -48,7 +48,9 @@ class ReaderLivingPlateRestoreSourceTest {
 			File("src/androidMain/kotlin/paige/navic/reader/ReaderEngineWebViewHost.android.kt"),
 			File("composeApp/src/androidMain/kotlin/paige/navic/reader/ReaderEngineWebViewHost.android.kt")
 		).first { it.isFile }.readText()
-		assertContains(webViewHost, "if (dispatch.command.isReaderJump()) findReaderJumpObserver()?.onReaderJumpDispatched()")
+		val explicitDispatch = webViewHost.substringAfter("if (dispatch.command.isReaderJump()) {")
+			.substringBefore("} else ReaderWebRuntime.commandScript(dispatch)")
+		assertContains(explicitDispatch, "findReaderJumpObserver()?.onReaderJumpDispatched()")
 		assertContains(host, "ReaderSettingsWebViewMutationHost,\n\tReaderJumpObserver {")
 		val jump = host.substringAfter("override fun onReaderJumpDispatched() {").substringBefore("\n\t}\n")
 		assertContains(jump, "livingPlatesAwaitJumpLocation = true")

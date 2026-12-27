@@ -6,8 +6,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import paige.navic.reader.ReaderPreparationOrientation
 import paige.navic.reader.ReaderPublicationFormat
 import paige.navic.reader.readerEpubPublicationAssetUrl
 import paige.navic.reader.readerPageRasterStorageRoot
@@ -58,8 +60,29 @@ internal fun readerPageCacheCoverage(root: File, publicationHashes: Set<String>)
 	val pageCount = latest.maxOf { entry -> entry.key.pageCount }
 	val totalPages = (pageCount + step - 1) / step
 	val cachedPages = ordinals.size
+	val publication = publicationHashes.singleOrNull()
+	val preparedFile = root.resolve(ReaderPageRasterPreparedBooksFileName)
+	val preparedQualities = if (publication != null &&
+		preparedFile.isFile && !Files.isSymbolicLink(preparedFile.toPath())
+	) {
+		val marked = runCatching { preparedFile.readLines().toSet() }.getOrDefault(emptySet())
+		ReaderPreparationOrientation.entries.associateWith { orientation ->
+			entries.groupBy { entry -> entry.key.quality }.filterValues { sameQuality ->
+				sameQuality.any { entry ->
+					val path = root.resolve(entry.rasterFileName)
+					"$publication|${orientation.persistedValue}|${entry.key.paginationHash}" in marked &&
+						entry.key.schemaVersion == ReaderPageRasterSchemaVersion &&
+						entry.byteSize > 0 && path.isFile && path.length() == entry.byteSize &&
+						!Files.isSymbolicLink(path.toPath())
+				}
+			}.keys
+		}
+	} else {
+		emptyMap()
+	}
 	return ReaderPageCacheCoverage(
 		cachedPages = if (totalPages > 0) cachedPages.coerceAtMost(totalPages) else cachedPages,
-		totalPages = totalPages
+		totalPages = totalPages,
+		preparedQualities = preparedQualities
 	)
 }

@@ -3,7 +3,9 @@ package paige.navic.ui.screens.reader
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import paige.navic.reader.ReaderPageBitmapQuality
+import paige.navic.reader.ReaderPreparationOrientation
 
 class ReaderPageCacheCoverageTest {
 	@Test
@@ -46,6 +48,30 @@ class ReaderPageCacheCoverageTest {
 				listOf(0, 2, 4).map { ordinal -> entry(book, layout, ordinal = ordinal, pageCount = 10, lastAccess = 5L) }
 			)
 			assertEquals(ReaderPageCacheCoverage(cachedPages = 3, totalPages = 5), readerPageCacheCoverage(root, setOf(book)))
+		} finally {
+			root.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun preparedEditionBadgeRequiresItsOwnMarkedRasterStillOnDisk() {
+		val root = Files.createTempDirectory("edition-coverage").toFile()
+		try {
+			val prepared = "edition-a".readerPageRasterHash()
+			val missing = "edition-b".readerPageRasterHash()
+			val pagination = "layout".readerPageRasterHash()
+			val landscape = ReaderPreparationOrientation.Landscape
+			val quality = ReaderPageBitmapQuality.entries.first()
+			val first = entry(prepared, pagination, ordinal = 0, pageCount = 1, lastAccess = 1L)
+			val other = entry(missing, pagination, ordinal = 0, pageCount = 1, lastAccess = 1L)
+			assertTrue(ReaderPageRasterManifest(root).write(listOf(first, other)))
+			root.resolve(ReaderPageRasterPreparedBooksFileName).writeText(
+				"$prepared|${landscape.persistedValue}|$pagination\n$missing|${landscape.persistedValue}|$pagination\n"
+			)
+			root.resolve(first.rasterFileName).writeBytes(ByteArray(first.byteSize.toInt()))
+
+			assertEquals(setOf(quality), readerPageCacheCoverage(root, setOf(prepared)).preparedQualities[landscape])
+			assertEquals(emptySet(), readerPageCacheCoverage(root, setOf(missing)).preparedQualities[landscape])
 		} finally {
 			root.deleteRecursively()
 		}

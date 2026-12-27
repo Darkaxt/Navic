@@ -213,6 +213,13 @@ class ReaderPageQaFaultRegistry(
 	}
 
 	@Synchronized
+	internal fun ownsRequest(requestId: String): Boolean =
+		queued.any { it.requestId == requestId } ||
+			pausedPublicationFault?.ticket?.requestId == requestId ||
+			pausedRelocationFault?.ticket?.requestId == requestId ||
+			delayedVisualState?.applied?.ticket?.requestId == requestId
+
+	@Synchronized
 	internal fun takeQueued(
 		requestIds: Set<String>
 	): List<ReaderPageQaFaultTicket> {
@@ -693,26 +700,25 @@ object ReaderPageQaFaultControl {
 	@Synchronized
 	fun enqueue(requestId: String, fault: ReaderPageQaFault): Boolean {
 		val ticket = ReaderPageQaFaultTicket(requestId, fault)
-		if (requestId in trackedRequests ||
-			trackedRequests.size >= TRACKED_REQUEST_LIMIT
-		) {
-			return false
-		}
+		if (requestId in trackedRequests) return false
 		val registration = active
-		if (registration != null) {
+		// Retain live queue/callback owners, plus a bounded replay window for completed requests.
+		// Only age out a retired ID when accepting a replacement, not on rejected submissions.
+		val retired = if (trackedRequests.size >= TRACKED_REQUEST_LIMIT) {
+			trackedRequests.values.firstOrNull { tracked ->
+				tracked.completed || (registration != null && tracked.registrationId == registration.id &&
+					!registration.registry.ownsRequest(tracked.ticket.requestId))
+			} ?: return false
+		} else null
+		val tracked = if (registration != null) {
 			if (!registration.registry.enqueue(requestId, fault)) return false
-			trackedRequests[requestId] = TrackedRequest(
-				ticket = ticket,
-				registrationId = registration.id,
-				enqueuedEventEmitted = true
-			)
-			return true
+			TrackedRequest(ticket, registration.id, enqueuedEventEmitted = true)
+		} else {
+			if (pending.size >= PENDING_FAULT_LIMIT) return false
+			TrackedRequest(ticket).also(pending::addLast)
 		}
-		if (pending.size >= PENDING_FAULT_LIMIT) return false
-		TrackedRequest(ticket).also { tracked ->
-			trackedRequests[requestId] = tracked
-			pending.addLast(tracked)
-		}
+		retired?.let { trackedRequests.remove(it.ticket.requestId) }
+		trackedRequests[requestId] = tracked
 		return true
 	}
 
