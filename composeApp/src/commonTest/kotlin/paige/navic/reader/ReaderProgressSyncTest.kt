@@ -7,6 +7,23 @@ import paige.navic.domain.repositories.BinderyReadingProgressKind
 
 class ReaderProgressSyncTest {
 	@Test
+	fun localPositionSurvivesMoreRecentEntriesThanTheContinueShelfCanShow() {
+		val href = "/opds/books/older/resources/epub"
+		val legacy = """[{"bookId":"older","resourceHref":"$href","progressFraction":0.72}]"""
+		var state = ReaderReadingProgressState(decodeReaderReadingProgress(legacy))
+		repeat(201) { index ->
+			state = state.upsert(BinderyReadingProgress(
+				bookId = "book-$index", resourceHref = "/opds/books/book-$index/resources/epub", progressFraction = 0.4
+			))
+		}
+		val saved = encodeReaderReadingProgress(state.progresses)
+		val reopened = ReaderReadingProgressState(decodeReaderReadingProgress(saved))
+		assertEquals(0.72, reopened.startLocatorFor("older", href, ReaderPublicationKind.Ebook)?.progress)
+		val shelf = decodeReaderContinueShelfProgress(saved)
+		assertEquals(200, shelf.size)
+		assertEquals("book-200", shelf.first().bookId)
+	}
+	@Test
 	fun progressSaveGateIgnoresStartupRelocationsUntilPublicationReady() {
 		val startupLocator = ReaderLocator(href = "cover.xhtml", progress = 0.0)
 		val resumedLocator = ReaderLocator(href = "chapter-04.xhtml", progress = 0.62)

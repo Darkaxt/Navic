@@ -20,7 +20,7 @@ import paige.navic.domain.repositories.BinderyCatalog
 import paige.navic.domain.repositories.BinderyManifest
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.domain.repositories.BinderyResourceCatalog
-import paige.navic.reader.decodeReaderReadingProgress
+import paige.navic.reader.decodeReaderContinueShelfProgress
 import paige.navic.ui.core.UiState
 
 data class BinderyHubState(
@@ -390,7 +390,7 @@ class BinderyHubViewModel(
 		refreshMetadata: Boolean,
 		languageFilter: String?
 	): List<BinderyContinueReadingItem> {
-		val progresses = decodeReaderReadingProgress(preferenceManager.readerReadingProgressJson)
+		val progresses = decodeReaderContinueShelfProgress(preferenceManager.readerReadingProgressJson)
 		if (progresses.isEmpty()) return emptyList()
 		val bookIds = progresses.map { it.bookId }
 			.mapNotNull(String::safeProgressToken)
