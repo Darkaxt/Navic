@@ -123,6 +123,24 @@ interface AlbumDao {
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun insertAlbum(album: AlbumEntity)
 
+	@Query("UPDATE AlbumEntity SET starredAt = :starredAt WHERE albumId = :albumId")
+	suspend fun updateStarredAt(albumId: String, starredAt: Long?): Int
+
+	@Query("UPDATE AlbumEntity SET userRating = :rating WHERE albumId = :albumId")
+	suspend fun updateRating(albumId: String, rating: Int): Int
+
+	@Transaction
+	suspend fun setStarredAt(album: AlbumEntity, starredAt: Instant?) {
+		if (updateStarredAt(album.albumId, starredAt?.toEpochMilliseconds()) == 0) {
+			insertAlbum(album.copy(starredAt = starredAt))
+		}
+	}
+
+	@Transaction
+	suspend fun setRating(album: AlbumEntity, rating: Int) {
+		if (updateRating(album.albumId, rating) == 0) insertAlbum(album.copy(userRating = rating))
+	}
+
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun insertAlbums(albums: List<AlbumEntity>)
 

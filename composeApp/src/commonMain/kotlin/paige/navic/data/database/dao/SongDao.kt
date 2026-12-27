@@ -9,6 +9,7 @@ import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 import paige.navic.data.database.entities.SongEntity
 import paige.navic.util.core.Logger
+import kotlin.time.Instant
 
 data class SongArtistArtwork(
 	val artistId: String?,
@@ -27,6 +28,24 @@ interface SongDao {
 
 	@Upsert
 	suspend fun insertSong(song: SongEntity)
+
+	@Query("UPDATE SongEntity SET starredAt = :starredAt WHERE songId = :songId")
+	suspend fun updateStarredAt(songId: String, starredAt: Long?): Int
+
+	@Query("UPDATE SongEntity SET userRating = :rating WHERE songId = :songId")
+	suspend fun updateRating(songId: String, rating: Int): Int
+
+	@Transaction
+	suspend fun setStarredAt(song: SongEntity, starredAt: Instant?) {
+		if (updateStarredAt(song.songId, starredAt?.toEpochMilliseconds()) == 0) {
+			insertSong(song.copy(starredAt = starredAt))
+		}
+	}
+
+	@Transaction
+	suspend fun setRating(song: SongEntity, rating: Int) {
+		if (updateRating(song.songId, rating) == 0) insertSong(song.copy(userRating = rating))
+	}
 
 	@Upsert
 	suspend fun insertSongs(songs: List<SongEntity>)
