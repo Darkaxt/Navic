@@ -600,7 +600,7 @@ internal class ReaderAlternateLayoutPreparation(
 		onEnded: (persisted: Int, finished: Boolean, descriptor: ReaderPageRasterDescriptor?) -> Unit
 	) {
 		var created: ReaderAlternateLayoutRasterPrefetcher? = null
-		val runtime = ReaderPassiveRasterWebViewHost(
+		val runtime = ReaderPassiveRasterWebViewHost.openOrNull(
 			activity = activity,
 			passiveSessionId = UUID.randomUUID().toString(),
 			viewportGeometry = ReaderPassiveRasterGeometry(
@@ -636,7 +636,10 @@ internal class ReaderAlternateLayoutPreparation(
 					onEnded(0, false, null)
 				}
 			}
-		)
+		) ?: run {
+			onEnded(0, false, null)
+			return
+		}
 		val session = ReaderPassiveRasterPrototypeSession(
 			runtime = runtime,
 			releaseRaster = { bitmap: Bitmap -> bitmap.takeUnless { it.isRecycled }?.recycle() }

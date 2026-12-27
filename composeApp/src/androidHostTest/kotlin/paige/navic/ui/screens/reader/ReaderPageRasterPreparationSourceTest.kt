@@ -1406,7 +1406,7 @@ class ReaderPageRasterPreparationSourceTest {
 		assertFalse(admission.contains("restoreLiveComposition("))
 
 		val host = readerSource("KomikkuReaderNativeFrameHost.android.kt")
-		assertContains(host, "ReaderPassiveRasterWebViewHost(")
+		assertContains(host, "ReaderPassiveRasterWebViewHost.openOrNull(")
 		assertContains(host, "ReaderPassiveRasterPrototypeSession(")
 		assertContains(host, "ReaderPassiveRasterPreparationAdapter(")
 		assertContains(host, "passiveRasterPreparationAdapter?.pause()")

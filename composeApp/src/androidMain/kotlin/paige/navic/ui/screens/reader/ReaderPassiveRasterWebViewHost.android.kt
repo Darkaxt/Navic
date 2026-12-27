@@ -9,6 +9,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.os.Build
 import android.os.Handler
@@ -181,47 +182,52 @@ private class ReaderPassiveRasterOffscreenWindow(
 		PixelFormat.RGBA_8888,
 		2
 	)
-	private val virtualDisplay = checkNotNull(
-		activity.getSystemService(DisplayManager::class.java).createVirtualDisplay(
-			"Navic passive raster",
-			geometry.viewportWidth,
-			geometry.viewportHeight,
-			activity.resources.displayMetrics.densityDpi,
-			imageReader.surface,
-			DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
-				DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
-		)
-	)
-	private val presentation = Presentation(activity, virtualDisplay.display)
+	private val virtualDisplay: VirtualDisplay
+	private val presentation: Presentation
 	val container: FrameLayout
 	val captureWindow: Window
 	private var closed = false
 
 	init {
-		imageReader.setOnImageAvailableListener({ reader ->
-			runCatching { reader.acquireLatestImage()?.close() }
-		}, mainHandler)
-		presentation.requestWindowFeature(Window.FEATURE_NO_TITLE)
-		presentation.setCancelable(false)
-		container = FrameLayout(presentation.context).apply {
-			setBackgroundColor(Color.BLACK)
-			importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+		var openedDisplay: VirtualDisplay? = null
+		var openedPresentation: Presentation? = null
+		try {
+			virtualDisplay = checkNotNull(activity.getSystemService(DisplayManager::class.java)?.createVirtualDisplay(
+				"Navic passive raster",
+				geometry.viewportWidth,
+				geometry.viewportHeight,
+				activity.resources.displayMetrics.densityDpi,
+				imageReader.surface,
+				DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
+					DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
+			)) { "Passive raster virtual display unavailable" }
+			openedDisplay = virtualDisplay
+			presentation = Presentation(activity, virtualDisplay.display)
+			openedPresentation = presentation
+			imageReader.setOnImageAvailableListener({ reader ->
+				runCatching { reader.acquireLatestImage()?.close() }
+			}, mainHandler)
+			presentation.requestWindowFeature(Window.FEATURE_NO_TITLE)
+			presentation.setCancelable(false)
+			container = FrameLayout(presentation.context).apply {
+				setBackgroundColor(Color.BLACK)
+				importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+			}
+			presentation.setContentView(container, ViewGroup.LayoutParams(geometry.viewportWidth, geometry.viewportHeight))
+			captureWindow = checkNotNull(presentation.window).apply {
+				setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+				clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+				addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+				attributes = attributes.apply { windowAnimations = 0 }
+			}
+			presentation.show()
+			captureWindow.setLayout(geometry.viewportWidth, geometry.viewportHeight)
+		} catch (error: Throwable) {
+			runCatching { openedPresentation?.dismiss() }
+			runCatching { openedDisplay?.release() }
+			runCatching { imageReader.close() }
+			throw error
 		}
-		presentation.setContentView(
-			container,
-			ViewGroup.LayoutParams(geometry.viewportWidth, geometry.viewportHeight)
-		)
-		captureWindow = checkNotNull(presentation.window).apply {
-			setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-			clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-			addFlags(
-				WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-					WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-			)
-			attributes = attributes.apply { windowAnimations = 0 }
-		}
-		presentation.show()
-		captureWindow.setLayout(geometry.viewportWidth, geometry.viewportHeight)
 		Logger.i(
 			"ReaderPassiveRaster",
 			"Passive offscreen window created live=${passiveOffscreenWindowsLive.incrementAndGet()} " +
@@ -246,14 +252,40 @@ private class ReaderPassiveRasterOffscreenWindow(
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-internal class ReaderPassiveRasterWebViewHost(
+internal class ReaderPassiveRasterWebViewHost private constructor(
 	private val activity: Activity,
 	override val passiveSessionId: String,
 	private val viewportGeometry: ReaderPassiveRasterGeometry,
-	private val mainHandler: Handler = Handler(Looper.getMainLooper()),
-	private val onRendererGone: () -> Unit = { },
-	private val onReady: () -> Unit = { }
+	private val mainHandler: Handler,
+	private val offscreenWindow: ReaderPassiveRasterOffscreenWindow,
+	private val onRendererGone: () -> Unit,
+	private val onReady: () -> Unit
 ) : ReaderPassiveRasterRuntimePort<Bitmap> {
+	companion object {
+		/** Platform allocation can fail while the foreground reader is still usable. */
+		fun openOrNull(
+			activity: Activity,
+			passiveSessionId: String,
+			viewportGeometry: ReaderPassiveRasterGeometry,
+			onRendererGone: () -> Unit = {},
+			onReady: () -> Unit = {}
+		): ReaderPassiveRasterWebViewHost? {
+			require(passiveSessionId.isNotBlank())
+			check(Looper.myLooper() == Looper.getMainLooper()) { "Passive raster WebView creation requires the main thread" }
+			val handler = Handler(Looper.getMainLooper())
+			var window: ReaderPassiveRasterOffscreenWindow? = null
+			try {
+				val opened = ReaderPassiveRasterOffscreenWindow(activity, viewportGeometry, handler)
+				window = opened
+				return ReaderPassiveRasterWebViewHost(activity, passiveSessionId, viewportGeometry, handler, opened, onRendererGone, onReady)
+			} catch (error: Throwable) {
+				runCatching { window?.close() }
+				if (error !is RuntimeException && error !is OutOfMemoryError) throw error
+				Logger.w("ReaderPassiveRaster", "Passive offscreen host is unavailable", error)
+				return null
+			}
+		}
+	}
 	private class ActiveCommit(
 		val generation: Long,
 		val onCommitted: (ReaderPassiveRasterCaptureReceipt?) -> Unit,
@@ -263,11 +295,6 @@ internal class ReaderPassiveRasterWebViewHost(
 	)
 
 	private val callbackSequence = AtomicLong()
-	private val offscreenWindow = ReaderPassiveRasterOffscreenWindow(
-		activity,
-		viewportGeometry,
-		mainHandler
-	)
 	private val container = offscreenWindow.container
 	private val assetLoader = WebViewAssetLoader.Builder()
 		.setDomain(ReaderPassiveRasterAssetDomain)
@@ -311,11 +338,20 @@ internal class ReaderPassiveRasterWebViewHost(
 		get() = destroyed
 
 	init {
-		require(passiveSessionId.isNotBlank())
-		check(Looper.myLooper() == Looper.getMainLooper()) {
-			"Passive raster WebView creation requires the main thread"
+		webView = WebView(container.context)
+		try {
+			configureWebView()
+			container.addView(webView, ViewGroup.LayoutParams(viewportGeometry.viewportWidth, viewportGeometry.viewportHeight))
+			webView.loadUrl(ReaderPassiveRasterAssetUrl)
+		} catch (error: Throwable) {
+			runCatching { container.removeView(webView) }
+			runCatching { webView.destroy() }
+			throw error
 		}
-		webView = WebView(container.context).apply {
+	}
+
+	private fun configureWebView() {
+		webView.apply {
 			isFocusable = false
 			isFocusableInTouchMode = false
 			isClickable = false
@@ -350,14 +386,6 @@ internal class ReaderPassiveRasterWebViewHost(
 				}
 			}
 		}
-		container.addView(
-			webView,
-			ViewGroup.LayoutParams(
-				viewportGeometry.viewportWidth,
-				viewportGeometry.viewportHeight
-			)
-		)
-		webView.loadUrl(ReaderPassiveRasterAssetUrl)
 	}
 
 	override fun commit(

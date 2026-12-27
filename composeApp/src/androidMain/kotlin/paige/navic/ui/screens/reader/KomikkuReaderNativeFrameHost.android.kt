@@ -2674,8 +2674,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		)
 	}
 
-	private fun replacePassiveRasterPreparationAdapter(webView: WebView) {
-		if (webView.width <= 0 || webView.height <= 0) return
+	private fun replacePassiveRasterPreparationAdapter(webView: WebView): Boolean {
+		if (webView.width <= 0 || webView.height <= 0) return true
 		val geometry = ReaderPassiveRasterGeometry(
 			viewportWidth = webView.width,
 			viewportHeight = webView.height,
@@ -2687,16 +2687,16 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		if (
 			passiveRasterPreparationGeometry == geometry &&
 			passiveRasterPreparationAdapter?.isRetired == false
-		) return
+		) return true
 		closePassiveRasterPreparationAdapter()
-		val activity = context as? Activity ?: return
+		val activity = context as? Activity ?: return false
 		passiveRasterCaptureEpoch = if (passiveRasterCaptureEpoch == Long.MAX_VALUE) {
 			0L
 		} else {
 			passiveRasterCaptureEpoch + 1L
 		}
 		val runtimeIdentity = Any()
-		val runtime = ReaderPassiveRasterWebViewHost(
+		val runtime = ReaderPassiveRasterWebViewHost.openOrNull(
 			activity = activity,
 			passiveSessionId = UUID.randomUUID().toString(),
 			viewportGeometry = geometry,
@@ -2709,7 +2709,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 					requestPageTurnPrewarmWhenReady()
 				}
 			}
-		)
+		) ?: return false
 		val session = ReaderPassiveRasterPrototypeSession(
 			runtime = runtime,
 			releaseRaster = { bitmap: Bitmap ->
@@ -2731,6 +2731,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		} else if (passiveRasterPreparationAdapter?.isAvailable == true) {
 			onPassiveRasterPreparationAvailable()
 		}
+		return true
 	}
 
 	private fun closePassiveRasterPreparationAdapter() {
@@ -2746,6 +2747,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		if (settingsMutationInFlight) return
 		// The reader is still checking a new layout on the live page: nothing is prepared yet.
 		if (layoutReviewHold) return
+		if (pageRasterPreparationController.hasFailedPreparation()) return
 		if (
 			task4ResourceTeardownStarted ||
 			!pageTurnCanvasEnabled ||
@@ -2755,7 +2757,11 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			coldOwnershipAdmission.requestColdBaseline()
 			return
 		}
-		startPassiveRasterRuntimeEarly()
+		if (!startPassiveRasterRuntimeEarly()) {
+			removePageTurnPrewarmLayoutListener()
+			pageRasterPreparationController.onPassiveRasterStartupFailed()
+			return
+		}
 		if (
 			pageTurnVisualPageIndex == null ||
 			pageTurnPrewarmLayoutListener != null
@@ -2801,7 +2807,11 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			if (pageTurnPrewarmStableFrameCount == PageTurnPrewarmRequiredStableFrames) {
 				playLikeCurlController.onHostContentReady()
 			}
-			replacePassiveRasterPreparationAdapter(webView)
+			if (!replacePassiveRasterPreparationAdapter(webView)) {
+				removePageTurnPrewarmLayoutListener()
+				pageRasterPreparationController.onPassiveRasterStartupFailed()
+				return@OnPreDrawListener true
+			}
 			if (passiveRasterPreparationAdapter?.isAvailable != true) {
 				postInvalidateOnAnimation()
 				return@OnPreDrawListener true
@@ -2827,12 +2837,12 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 
 	// The prewarm listener below still (re)creates the runtime when geometry differs; this only lets
 	// the offscreen runtime boot in parallel with the publication load on cold open.
-	private fun startPassiveRasterRuntimeEarly() {
-		if (passiveRasterPreparationAdapter?.isRetired == false) return
-		if (observedHostLifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) return
-		val webView = viewerContentContainer.findDescendantWebView() ?: return
-		if (!webView.isAttachedToWindow || webView.isLayoutRequested) return
-		replacePassiveRasterPreparationAdapter(webView)
+	private fun startPassiveRasterRuntimeEarly(): Boolean {
+		if (passiveRasterPreparationAdapter?.isRetired == false) return true
+		if (observedHostLifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) return true
+		val webView = viewerContentContainer.findDescendantWebView() ?: return true
+		if (!webView.isAttachedToWindow || webView.isLayoutRequested) return true
+		return replacePassiveRasterPreparationAdapter(webView)
 	}
 
 	private fun pageTurnPrewarmLayoutSignature(

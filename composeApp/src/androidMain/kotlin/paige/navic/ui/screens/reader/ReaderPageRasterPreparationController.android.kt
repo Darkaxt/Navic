@@ -832,6 +832,14 @@ internal class ReaderPageRasterPreparationController(
 		failCurrentPreparationGeneration("Page rendering failed.")
 	}
 
+	fun hasFailedPreparation(): Boolean = failedPreparationGeneration == preparationGeneration
+
+	fun onPassiveRasterStartupFailed() {
+		// A failed optional prewarm must not revoke a chapter already proved ready.
+		if (readyPreparationGeneration == preparationGeneration) return
+		failCurrentPreparationGeneration("Offscreen page preparation is unavailable.")
+	}
+
 	fun onProfileBootstrapFailed() {
 		if (destroyed) return
 		failCurrentPreparationGeneration(
