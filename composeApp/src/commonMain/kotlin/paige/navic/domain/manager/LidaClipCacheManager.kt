@@ -12,9 +12,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okio.FileSystem
 import okio.IOException
-import okio.Path.Companion.toPath
 import paige.navic.domain.models.DomainLidaClip
 import paige.navic.domain.models.lidaClipCacheFileExtension
 import paige.navic.domain.models.lidaClipCachePrunePlan
@@ -174,7 +172,7 @@ class LidaClipCacheManager(
 		val size = storageManager.getFileSize(cachePath)
 		if (size <= 0L) return@withContext false
 		try {
-			FileSystem.SYSTEM.copy(cachePath.toPath(), tempPath.toPath())
+			storageManager.copyFile(cachePath, tempPath)
 			storageManager.getFileSize(tempPath) == size
 		} catch (error: IOException) {
 			// The temporary copy might have been evicted between checking and opening it.
