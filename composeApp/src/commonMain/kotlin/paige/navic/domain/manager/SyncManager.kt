@@ -146,17 +146,16 @@ class SyncManager(
 		syncState.value = SyncState(isSyncing = false)
 	}
 
-	/** Writes outlive the session and keep their order, so sign-out or a slow write cannot lose or swap one. */
-	fun enqueueAction(
-		actionType: SyncActionType,
-		itemId: String,
-		ownerId: String? = sessionManager.ownerId.value
-	) {
+	/**
+	 * Binds the change to the signed-in account at the call, so call it before any slow local write.
+	 * Writes outlive the session and keep their order: sign-out cannot lose or swap one.
+	 */
+	fun enqueueAction(actionType: SyncActionType, itemId: String) {
 		val action = SyncActionEntity(
 			actionType = actionType,
 			itemId = itemId,
 			createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
-			ownerId = ownerId ?: return
+			ownerId = sessionManager.ownerId.value ?: return
 		)
 		scope.launch(start = CoroutineStart.UNDISPATCHED) {
 			enqueueMutex.withLock { syncDao.enqueue(action) }

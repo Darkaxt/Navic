@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import paige.navic.data.database.entities.DownloadStatus
 import paige.navic.data.database.mappers.toDomainModel
@@ -117,6 +119,7 @@ class CollectionDetailViewModel(
 
 	private val _selectedSong = MutableStateFlow<DomainSong?>(null)
 	val selectedSong: StateFlow<DomainSong?> = _selectedSong.asStateFlow()
+	private val removalMutex = Mutex()
 	private val _selectedPlaylistEntry = MutableStateFlow<PlaylistEntry?>(null)
 	val selectedPlaylistEntry: StateFlow<PlaylistEntry?> = _selectedPlaylistEntry.asStateFlow()
 
@@ -483,15 +486,18 @@ class CollectionDetailViewModel(
 		val entry = _selectedPlaylistEntry.value ?: return
 		viewModelScope.launch(Dispatchers.IO) {
 			try {
-				val removal = sessionManager.withApi { api ->
-					val target = resolvePlaylistRemoval(
-						entry = entry,
-						serverSongIds = api.getPlaylist(collectionId).songs.map { it.id }
-					)
-					if (target is PlaylistRemoval.At) {
-						api.updatePlaylist(id = collectionId, songIndicesToRemove = listOf(target.index))
+				// One at a time: a removal shifts the positions the next one has to look up.
+				val removal = removalMutex.withLock {
+					sessionManager.withApi { api ->
+						val target = resolvePlaylistRemoval(
+							entry = entry,
+							serverSongIds = api.getPlaylist(collectionId).songs.map { it.id }
+						)
+						if (target is PlaylistRemoval.At) {
+							api.updatePlaylist(id = collectionId, songIndicesToRemove = listOf(target.index))
+						}
+						target
 					}
-					target
 				}
 				if (removal == PlaylistRemoval.Ambiguous) {
 					showRemovalError(

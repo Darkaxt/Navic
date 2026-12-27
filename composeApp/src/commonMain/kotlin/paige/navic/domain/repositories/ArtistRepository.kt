@@ -93,15 +93,15 @@ class ArtistRepository(
 		val starredEntity = artist.toEntity().copy(
 			starredAt = Clock.System.now()
 		)
-		artistDao.insertArtist(starredEntity)
 		syncManager.enqueueAction(SyncActionType.STAR, artist.id)
+		artistDao.insertArtist(starredEntity)
 	}
 
 	suspend fun unstarArtist(artist: DomainArtist) {
 		val unstarredEntity = artist.toEntity().copy(
 			starredAt = null
 		)
-		artistDao.insertArtist(unstarredEntity)
 		syncManager.enqueueAction(SyncActionType.UNSTAR, artist.id)
+		artistDao.insertArtist(unstarredEntity)
 	}
 }

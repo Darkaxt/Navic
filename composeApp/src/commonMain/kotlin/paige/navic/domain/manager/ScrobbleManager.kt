@@ -99,21 +99,8 @@ class ScrobbleManager(
 				songId = songId
 			)
 		) return
-		val scrobbleSongId = songId ?: return
-		// Playback can outlast the account: the listen belongs to the one that was signed in.
-		val ownerId = sessionManager.ownerId.value ?: return
-
-		scope.launch(Dispatchers.IO) {
-			if (connectivityManager.isOnline.value && sessionManager.ownerId.value == ownerId) {
-				try {
-					sessionManager.withApi { it.scrobble(scrobbleSongId, submission = true) }
-				} catch (_: Exception) {
-					syncManager.enqueueAction(SyncActionType.SCROBBLE, scrobbleSongId, ownerId)
-				}
-			} else {
-				syncManager.enqueueAction(SyncActionType.SCROBBLE, scrobbleSongId, ownerId)
-			}
-		}
+		// The queue keeps the listen with this account, also when it is sent after an account switch.
+		syncManager.enqueueAction(SyncActionType.SCROBBLE, songId ?: return)
 	}
 
 	private fun scrobbleNowPlaying(songId: String?) {

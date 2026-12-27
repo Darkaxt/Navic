@@ -188,8 +188,8 @@ class SongRepository(
 		val starredEntity = song.toEntity().copy(
 			starredAt = Clock.System.now()
 		)
-		songDao.insertSong(starredEntity)
 		syncManager.enqueueAction(SyncActionType.STAR, song.id)
+		songDao.insertSong(starredEntity)
 		if (shouldAutoDownloadStarredSong(
 				autoDownloadStarredSongs = preferenceManager.autoDownloadStarredSongs,
 				isStarring = true,
@@ -205,15 +205,14 @@ class SongRepository(
 		val unstarredEntity = song.toEntity().copy(
 			starredAt = null
 		)
-		songDao.insertSong(unstarredEntity)
 		syncManager.enqueueAction(SyncActionType.UNSTAR, song.id)
+		songDao.insertSong(unstarredEntity)
 	}
 
 	suspend fun rateSong(song: DomainSong, rating: Int) {
 		val ratedEntity = song.toEntity().copy(
 			userRating = rating
 		)
-		songDao.insertSong(ratedEntity)
 		when (rating) {
 			0 -> syncManager.enqueueAction(SyncActionType.STAR_0, song.id)
 			1 -> syncManager.enqueueAction(SyncActionType.STAR_1, song.id)
@@ -222,6 +221,7 @@ class SongRepository(
 			4 -> syncManager.enqueueAction(SyncActionType.STAR_4, song.id)
 			5 -> syncManager.enqueueAction(SyncActionType.STAR_5, song.id)
 		}
+		songDao.insertSong(ratedEntity)
 	}
 }
 

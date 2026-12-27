@@ -12,7 +12,9 @@ class SessionBoundManagersSourceTest {
 		val login = sourceFile("../../ui/screens/login/viewmodels/LoginViewModel.kt").readText()
 
 		assertContains(sync, "sessionLifetime.repeatInSession")
-		assertContains(sync, "sessionLifetime.currentScope()?.launch")
+		assertContains(sync, "if (sessionLifetime.currentScope() != null) requestSync()")
+		// A change made just before sign-out must still be written.
+		assertContains(sync, "scope.launch(start = CoroutineStart.UNDISPATCHED)")
 		assertContains(downloads, "sessionLifetime.repeatInSession")
 		assertContains(downloads, "withContext(NonCancellable)")
 		assertContains(downloads, "cleanupSessionWork")
