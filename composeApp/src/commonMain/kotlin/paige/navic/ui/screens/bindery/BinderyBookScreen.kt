@@ -744,7 +744,7 @@ private fun BinderyBookVersionListItem(
 				val orientation = ReaderPreparationOrientation.forAspectRatio(readerLaunchTargetAspectRatio)
 					?: ReaderPreparationOrientation.Landscape
 				val recorded = preferenceManager.isReaderBookPrepared(
-					prepareDestination.preparedEditionKey(), settings, orientation
+					prepareDestination.preparedEditionKey(), settings, orientation, legacyBookId = bookId
 				)
 				val currentScreen = LocalNavStack.current.lastOrNull()
 				val coverage = key(currentScreen, prepareDestination) {

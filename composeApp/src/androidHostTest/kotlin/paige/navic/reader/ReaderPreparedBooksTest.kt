@@ -64,6 +64,19 @@ class ReaderPreparedBooksTest {
 		assertEquals(emptySet(), preferences.readerPreparedOrientations("book-1", settings))
 	}
 
+	@Test
+	fun theEditionPickerCanRecognizeALegacyBookRecordForTheSameSettings() {
+		val preferences = PreferenceManager(MapSettings())
+		val settings = ReaderSettings(pageCacheLayouts = "current", fontSizePercent = 100)
+		preferences.markReaderBookPrepared("book-1", settings, landscape)
+		assertFalse(preferences.isReaderBookPrepared("edition:a", settings, landscape))
+		assertTrue(preferences.isReaderBookPrepared("edition:a", settings, landscape, legacyBookId = "book-1"))
+		assertFalse(preferences.isReaderBookPrepared("edition:a", settings, landscape, legacyBookId = "book-2"))
+		assertFalse(preferences.isReaderBookPrepared(
+			"edition:a", settings.copy(fontSizePercent = 120), landscape, legacyBookId = "book-1"
+		))
+	}
+
 	/** #70: the reader prepares the layout this returns in place, then finishes when it is null. */
 	@Test
 	fun recordingOneLayoutOfBothReportsTheOtherUntilBothArePrepared() {

@@ -71,14 +71,18 @@ fun PreferenceManager.readerPreparedOrientations(
 		.mapTo(mutableSetOf()) { entry -> entry.orientation }
 }
 
-/** Whether every orientation [settings] needs is prepared, as seen from [current]. */
+/** Whether a single matching record covers every required orientation. The picker also checks disk. */
 fun PreferenceManager.isReaderBookPrepared(
 	bookId: String,
 	settings: ReaderSettings,
-	current: ReaderPreparationOrientation
-): Boolean =
-	bookId.isNotBlank() &&
-		readerPreparedOrientations(bookId, settings).containsAll(readerPreparationOrientations(settings, current))
+	current: ReaderPreparationOrientation,
+	legacyBookId: String? = null
+): Boolean {
+	val required = readerPreparationOrientations(settings, current)
+	return listOfNotNull(bookId, legacyBookId).any { key ->
+		key.isNotBlank() && readerPreparedOrientations(key, settings).containsAll(required)
+	}
+}
 
 /** Records [orientation] as prepared for [settings]; entries for other settings are dropped. */
 fun PreferenceManager.markReaderBookPrepared(
