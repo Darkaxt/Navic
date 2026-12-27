@@ -70,6 +70,18 @@ class ReaderRuntimeNavigationFlowTest {
 	}
 
 	@Test
+	fun embeddedReadaloudEditionPassesBothSavedPositionsToReaderOpen() {
+		val host = readerAndroidFile("ReaderReadaloudRuntimeHost.android.kt").readText()
+		val route = readerCommonUiFile("ReaderScreen.kt").readText()
+			.substringAfter("ReaderReadaloudRuntimeHost(").substringBefore("onEngineCommand =")
+		assertContains(host, "repository.savedReaderProgressFor(reader)")
+		assertContains(host, "val savedProgress = savedProgressLookup.await()")
+		assertContains(host, "currentOnPublicationReady(loadedRuntime.publicationUrl, savedProgress)")
+		assertContains(route, "savedProgress = savedProgress")
+		assertContains(route, "localProgress = localProgressForOpen()")
+	}
+
+	@Test
 	fun androidReaderDevLoopbackPublicationsUseResolverCacheInsteadOfDirectWebViewFetch() {
 		val runtimeHostText = readerAndroidFile("ReaderPublicationRuntimeHost.android.kt").readText()
 		val resourceText = readerAndroidPackageFile("ReaderPublicationResource.android.kt").readText()

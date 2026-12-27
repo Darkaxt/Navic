@@ -133,7 +133,7 @@ actual fun ReaderPublicationRuntimeHost(
 	}
 }
 
-private suspend fun BinderyRepository.savedReaderProgressFor(reader: Screen.Reader): BinderyReadingProgress? {
+internal suspend fun BinderyRepository.savedReaderProgressFor(reader: Screen.Reader): BinderyReadingProgress? {
 	if (reader.bookId.isBlank() || reader.resourceHref.isBlank()) return null
 	return getReadingProgress(bookId = reader.bookId)
 		.onFailure { error ->

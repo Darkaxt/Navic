@@ -15,6 +15,19 @@ import kotlin.test.assertTrue
 
 class WhispersyncTimelineParserTest {
 	@Test
+	fun cachedSidecarRetainsTheExactManifestRoutes() {
+		val audio = "/opds/audiobooks/44/manifest?edition=2"
+		val ebook = "/opds/books/3809/manifest"
+		val wire = decodeWhispersyncSidecar(
+			"""{"resources":{"audiobookManifestHref":"$audio","ebookManifestHref":"$ebook"},"cues":[]}"""
+		)
+		val cached = decodeCachedWhispersyncSidecar(encodeWhispersyncSidecar(wire))
+		assertEquals(audio, cached.audiobookManifestHref)
+		assertEquals(ebook, cached.ebookManifestHref)
+		val legacy = decodeCachedWhispersyncSidecar(encodeWhispersyncSidecar(wire.copy(audiobookManifestHref = null)))
+		assertNull(legacy.audiobookManifestHref)
+	}
+	@Test
 	fun productionBinderySidecarCuesParseIntoTimelineSegments() {
 		val sidecar = decodeWhispersyncSidecar(
 			"""

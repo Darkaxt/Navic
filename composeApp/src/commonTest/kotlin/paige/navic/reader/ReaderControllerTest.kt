@@ -1811,6 +1811,19 @@ class ReaderControllerTest {
 	}
 
 	@Test
+	fun lateSearchResultsDoNotReplaceNewInputOrASecondSearch() {
+		val old = ReaderController().search("first").controller
+		val draft = old.updateSearchInput("second").controller
+		val late = ReaderEngineEvent.SearchResults(query = "first", results = emptyList(), complete = true)
+		val afterLate = draft.onEngineEvent(late).controller
+		assertEquals(ReaderSearchState(query = "second"), afterLate.state.search)
+		val submitted = afterLate.search("second").controller
+		assertEquals(submitted.state.search, submitted.onEngineEvent(late).controller.state.search)
+		val cleared = submitted.clearSearch().controller
+		assertEquals(ReaderSearchState(), cleared.onEngineEvent(late).controller.state.search)
+	}
+
+	@Test
 	fun searchResultNavigationIsControllerOwned() {
 		val result = ReaderSearchResult(
 			id = "result-1",
@@ -1987,6 +2000,23 @@ class ReaderControllerTest {
 			),
 			next.engineCommands
 		)
+	}
+
+	@Test
+	fun chapterArrowsUseTheActiveTocAnchorWithinASharedDocument() {
+		val href = "EPUB/Text/combined.xhtml"
+		val chapters = (1..3).map { ReaderTocItem("chapter-$it", "Chapter", "$href#part-$it") }
+		val relocated = ReaderController().open(hobbitOpenRequest()).controller
+			.onEngineEvent(ReaderEngineEvent.Toc(chapters)).controller
+			.onEngineEvent(ReaderEngineEvent.Relocated(locator = ReaderLocator(href = href), foliateSessionId = "session-a")).controller
+		val middle = relocated.onEngineEvent(
+			ReaderEngineEvent.TocItemChanged(href = "$href#part-2", title = "Chapter")
+		).controller
+
+		assertEquals(ReaderLocator(href = "$href#part-3"),
+			assertIs<ReaderEngineCommand.NavigateTo>(middle.navigateToNextChapter().engineCommands.single()).locator)
+		assertEquals(ReaderLocator(href = "$href#part-1"),
+			assertIs<ReaderEngineCommand.NavigateTo>(middle.navigateToPreviousChapter().engineCommands.single()).locator)
 	}
 
 	@Test
@@ -4782,7 +4812,7 @@ class ReaderControllerTest {
 			label = "Chapter 1, paragraph 1"
 		)
 
-		val searched = controller.onEngineEvent(
+		val searched = controller.search("unexpected").controller.onEngineEvent(
 			ReaderEngineEvent.SearchResults(query = "unexpected", results = searchResults)
 		).controller
 		val withToc = searched.onEngineEvent(ReaderEngineEvent.Toc(toc)).controller

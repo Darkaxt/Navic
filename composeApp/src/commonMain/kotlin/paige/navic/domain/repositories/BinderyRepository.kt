@@ -23,6 +23,7 @@ import kotlin.time.Clock
 
 private const val TAG = "BinderyRepository"
 private val BinderyWordSyncCacheMutationMutex = Mutex()
+private val BinderyIllustrationIndexMutationMutex = Mutex()
 internal const val BINDERY_OPDS_URL_REQUIRED_MESSAGE = "Enter the Bindery OPDS URL first."
 internal const val BINDERY_OPDS_URL_INVALID_SCHEME_MESSAGE =
 	"Bindery OPDS URL must start with http:// or https://."
@@ -515,6 +516,21 @@ class BinderyRepository(
 			path = illustrationIndexCachePath(bookId, fileId),
 			decode = { json -> decodeReaderIllustrationIndex(json, bookId, fileId) }
 		)
+	}
+
+	/** Keep index publication and a reference-checked retirement in one mutation order. */
+	internal suspend fun withCachedIllustrationIndexes(block: suspend (List<String>?) -> Unit) {
+		BinderyIllustrationIndexMutationMutex.withLock {
+			val indexes = try {
+				metadataCache.getPayloadsOfType(BinderyMetadataPayloadType.IllustrationsIndex)
+			} catch (error: kotlin.coroutines.cancellation.CancellationException) {
+				throw error
+			} catch (error: Exception) {
+				Logger.w(TAG, "Could not enumerate cached illustration indexes", error)
+				null
+			}
+			block(indexes)
+		}
 	}
 
 	/** Immutable image bytes; the caller verifies the sha256 before storing them. */
@@ -1068,16 +1084,19 @@ class BinderyRepository(
 			runCatching {
 				val json = fetch(baseUrl, headers)
 				val live = decode(json)
-				metadataCache.put(
-					BinderyMetadataCacheRecord(
-						cacheKey = cacheKey,
-						baseUrl = baseUrl,
-						payloadType = payloadType,
-						path = path,
-						payloadJson = json,
-						updatedAtMillis = currentTimeMillis()
-					)
+				val record = BinderyMetadataCacheRecord(
+					cacheKey = cacheKey,
+					baseUrl = baseUrl,
+					payloadType = payloadType,
+					path = path,
+					payloadJson = json,
+					updatedAtMillis = currentTimeMillis()
 				)
+				if (payloadType == BinderyMetadataPayloadType.IllustrationsIndex) {
+					BinderyIllustrationIndexMutationMutex.withLock { metadataCache.put(record) }
+				} else {
+					metadataCache.put(record)
+				}
 				live
 			}.fold(
 				onSuccess = { live -> Result.success(live) },

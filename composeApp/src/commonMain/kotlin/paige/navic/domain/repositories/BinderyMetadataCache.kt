@@ -27,6 +27,8 @@ internal object BinderyMetadataPayloadType {
 
 interface BinderyMetadataCache {
 	suspend fun get(cacheKey: String): BinderyMetadataCacheRecord?
+	/** Null when this cache cannot enumerate durable payloads. */
+	suspend fun getPayloadsOfType(payloadType: String): List<String>? = null
 	suspend fun put(record: BinderyMetadataCacheRecord)
 	suspend fun clearPayload(
 		baseUrl: String,
@@ -63,6 +65,8 @@ class RoomBinderyMetadataCache(
 ) : BinderyMetadataCache {
 	override suspend fun get(cacheKey: String): BinderyMetadataCacheRecord? =
 		dao.get(cacheKey)?.toRecord()
+
+	override suspend fun getPayloadsOfType(payloadType: String): List<String> = dao.getPayloadsOfType(payloadType)
 
 	override suspend fun put(record: BinderyMetadataCacheRecord) {
 		dao.upsert(record.toEntity())

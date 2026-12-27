@@ -385,6 +385,9 @@ internal class RecordingBinderyMetadataCache : BinderyMetadataCache {
 	override suspend fun get(cacheKey: String): BinderyMetadataCacheRecord? =
 		records[cacheKey]
 
+	override suspend fun getPayloadsOfType(payloadType: String): List<String> =
+		records.values.filter { it.payloadType == payloadType }.map { it.payloadJson }
+
 	override suspend fun put(record: BinderyMetadataCacheRecord) {
 		records[record.cacheKey] = record
 	}

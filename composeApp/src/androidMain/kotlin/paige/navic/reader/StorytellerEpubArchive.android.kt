@@ -18,11 +18,13 @@ internal data class StorytellerArchiveReadMetrics(
 
 internal class StorytellerEpubArchive private constructor(
 	private val zipFile: ZipFile,
-	private val metrics: StorytellerArchiveReadMetrics
+	private val metrics: StorytellerArchiveReadMetrics,
+	private val checkActive: () -> Unit
 ) : Closeable {
 	private val entriesByPath: Map<String, ZipEntry> = buildMap {
 		val entries = zipFile.entries()
 		while (entries.hasMoreElements()) {
+			checkActive()
 			val entry = entries.nextElement()
 			if (entry.isDirectory) continue
 			val path = normalizedMediaOverlayResource(entry.name)
@@ -87,6 +89,7 @@ internal class StorytellerEpubArchive private constructor(
 			zipFile.getInputStream(entry).use { input ->
 				FileOutputStream(target).buffered().use { output ->
 					while (true) {
+						checkActive()
 						val count = input.read(buffer)
 						if (count < 0) break
 						output.write(buffer, 0, count)
@@ -102,6 +105,8 @@ internal class StorytellerEpubArchive private constructor(
 		return true
 	}
 
+	fun ensureActive() = checkActive()
+
 	override fun close() {
 		zipFile.close()
 	}
@@ -113,12 +118,14 @@ internal class StorytellerEpubArchive private constructor(
 
 		fun open(
 			file: File,
-			metrics: StorytellerArchiveReadMetrics = StorytellerArchiveReadMetrics()
+			metrics: StorytellerArchiveReadMetrics = StorytellerArchiveReadMetrics(),
+			checkActive: () -> Unit = {}
 		): StorytellerEpubArchive {
+			checkActive()
 			require(file.isFile) { "Storyteller EPUB file is missing: ${file.path}" }
 			val zipFile = ZipFile(file)
 			return try {
-				StorytellerEpubArchive(zipFile, metrics).also {
+				StorytellerEpubArchive(zipFile, metrics, checkActive).also {
 					metrics.archiveOpenCount += 1
 				}
 			} catch (error: Throwable) {

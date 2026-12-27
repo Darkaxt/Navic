@@ -53,18 +53,17 @@ internal object ReaderSearchReducer {
 			)
 		}
 
-	fun onResults(controller: ReaderController, event: ReaderEngineEvent.SearchResults): ReaderControllerStep =
-		ReaderControllerStep(
+	fun onResults(controller: ReaderController, event: ReaderEngineEvent.SearchResults): ReaderControllerStep {
+		val search = controller.state.search
+		// Editing or clearing the input ends the submitted search in native state, even if the
+		// renderer is still streaming that request's results. Results never own the text field.
+		if (!search.active || event.query != search.query) return ReaderControllerStep(controller)
+		return ReaderControllerStep(
 			controller.copy(
 				state = controller.state.copy(
-					search = ReaderSearchState(
-						query = event.query,
-						results = event.results,
-						active = event.query.isNotBlank(),
-						progress = event.progress,
-						complete = event.complete
-					)
+					search = search.copy(results = event.results, progress = event.progress, complete = event.complete)
 				)
 			)
 		)
+	}
 }

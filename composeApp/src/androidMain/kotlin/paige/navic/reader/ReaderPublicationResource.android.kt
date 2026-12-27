@@ -3,11 +3,15 @@ package paige.navic.reader
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.content.Context
+import android.os.Build
 import java.io.File
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.net.URL
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
@@ -118,35 +122,40 @@ class BinderyReaderPublicationResolver(
 					"server=${validator?.etag} localBytes=${publicationFile.length()} serverBytes=${validator?.contentLength}"
 			)
 		}
-		val resolved = if (current) {
+		val reused = if (current) {
 			validator?.etag?.takeIf { it.isNotBlank() && it != storedEtag }?.let(etagFile::writeStoredEtag)
-			request.resolvedPublicationResource(
-				publicationFile = publicationFile,
-				resourceHref = resourceHref,
-				cacheKey = cacheKey,
-				fromCache = true,
-				publicationExtension = publicationExtension
-			)
+			true
 		} else {
-			val bytes = if (devSource) {
-				request.fetchReaderDevSourceBytes()
-			} else {
-				fetchResourceBytes(resourceHref)
+			try {
+				val bytes = if (devSource) request.fetchReaderDevSourceBytes() else fetchResourceBytes(resourceHref)
+				publicationFile.writeBytesAtomically(bytes) { staged ->
+					val valid = try {
+						staged.isReaderPublication(publicationExtension)
+					} catch (error: CancellationException) {
+						throw error
+					} catch (error: Exception) {
+						if (cached) throw error
+						false
+					}
+					if (!valid) {
+						check(!cached) { "Downloaded reader publication is not a valid $publicationExtension file" }
+						Logger.w(ReaderPublicationFetchLogTag, "Opening first $publicationExtension download despite an unrecognized format")
+					}
+				}
+				// The shell cover is extracted from the book: a rewritten book may carry another one.
+				if (cached) publicationFile.parentFile?.deleteExtractedShellCovers()
+				val etag = validator?.etag?.takeIf { it.isNotBlank() }
+				if (etag != null) etagFile.writeStoredEtag(etag) else etagFile.delete()
+				false
+			} catch (error: CancellationException) {
+				throw error
+			} catch (error: Exception) {
+				if (!cached) throw error
+				Logger.w(ReaderPublicationFetchLogTag, "Keeping the cached publication after replacement failed", error)
+				true
 			}
-			publicationFile.writeBytesAtomically(bytes)
-			// The shell cover is extracted from the book: a rewritten book may carry another one.
-			if (cached) publicationFile.parentFile?.deleteExtractedShellCovers()
-			val etag = validator?.etag?.takeIf { it.isNotBlank() }
-			if (etag != null) etagFile.writeStoredEtag(etag) else etagFile.delete()
-			request.resolvedPublicationResource(
-				publicationFile = publicationFile,
-				resourceHref = resourceHref,
-				cacheKey = cacheKey,
-				fromCache = false,
-				publicationExtension = publicationExtension
-			)
 		}
-		return resolved
+		return request.resolvedPublicationResource(publicationFile, resourceHref, cacheKey, reused, publicationExtension)
 			.withExternalShellCover(request.externalShellCoverHref, fetchResourceBytes)
 			.withShellCoverTint()
 	}
@@ -272,18 +281,73 @@ private suspend fun ReaderPublicationResourceRequest.fetchReaderDevSourceBytes()
 	}
 
 /** Publications persist across runs; a torn write must never become the cached book. */
-private fun File.writeBytesAtomically(bytes: ByteArray) {
+private fun File.writeBytesAtomically(bytes: ByteArray, validate: (File) -> Unit = {}) {
 	parentFile?.mkdirs()
 	val staging = File(parentFile, "$name.tmp")
-	staging.outputStream().use { output ->
-		output.write(bytes)
-		output.fd.sync()
-	}
-	if (!staging.renameTo(this)) {
-		delete()
-		check(staging.renameTo(this)) { "Reader publication could not be stored" }
+	try {
+		staging.outputStream().use { output ->
+			output.write(bytes)
+			output.fd.sync()
+		}
+		validate(staging)
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			Files.move(staging.toPath(), toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+		} else {
+			// Android 7 uses POSIX rename here. Never unlink the old book to retry.
+			check(staging.renameTo(this)) { "Reader publication could not be stored" }
+		}
+	} finally {
+		staging.delete()
 	}
 }
+
+/** Format sanity checks before replacing a usable download, not a second reader/parser. */
+private fun File.isReaderPublication(extension: String): Boolean = when (extension) {
+	"epub" -> ZipFile(this).use { zip ->
+		val opfPath = ReaderRootfileRegex.find(zip.readPublicationMetadata("META-INF/container.xml").orEmpty())
+			?.groupValues?.get(1)?.readerUrlDecodedPath()?.readerSafeZipPath()
+		val opf = opfPath?.let(zip::readPublicationMetadata).orEmpty()
+		ReaderPackageEnd.containsMatchIn(opf) && ReaderSpineItem.containsMatchIn(opf)
+	}
+	"cbz" -> ZipFile(this).use { zip ->
+		zip.entries().asSequence().any {
+			!it.isDirectory && it.size > 0 && it.name.substringAfterLast('.').lowercase() in ReaderComicImageExtensions
+		}
+	}
+	"pdf" -> RandomAccessFile(this, "r").use { file ->
+		val header = file.readPublicationWindow(0L, 1024)
+		val tail = file.readPublicationWindow((file.length() - 4096).coerceAtLeast(0L), 4096)
+		header.contains("%PDF-") && tail.contains("%%EOF")
+	}
+	"mobi", "azw3" -> RandomAccessFile(this, "r").use { file ->
+		if (file.length() < 102 || file.readPublicationWindow(60, 8) != "BOOKMOBI") return@use false
+		file.seek(76)
+		val recordCount = file.readUnsignedShort()
+		val firstRecord = file.readInt().toLong() and 0xffffffffL
+		recordCount > 0 && firstRecord >= 78L + 8L * recordCount && firstRecord + 20 <= file.length() &&
+			file.readPublicationWindow(firstRecord + 16, 4) == "MOBI"
+	}
+	"fb2" -> RandomAccessFile(this, "r").use { file ->
+		val head = file.readPublicationWindow(0, 4096).replace("\u0000", "")
+		ReaderFictionBookStart.containsMatchIn(head)
+	}
+	else -> false
+}
+
+private fun ZipFile.readPublicationMetadata(path: String): String? = getEntry(path)
+	?.takeIf { !it.isDirectory && it.size in 1L..8L * 1024 * 1024 }
+	?.let { getInputStream(it).readerText() }
+
+private fun RandomAccessFile.readPublicationWindow(offset: Long, limit: Int): String {
+	seek(offset)
+	return ByteArray(minOf(limit.toLong(), length() - offset).toInt()).also { readFully(it) }
+		.toString(StandardCharsets.ISO_8859_1)
+}
+
+private val ReaderComicImageExtensions = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "svg", "jxl", "avif")
+private val ReaderPackageEnd = Regex("""</(?:[\w.-]+:)?package\s*>""")
+private val ReaderSpineItem = Regex("""<(?:[\w.-]+:)?itemref\s+[^>]*\bidref\s*=""")
+private val ReaderFictionBookStart = Regex("""<(?:[\w.-]+:)?FictionBook[\s>]""")
 
 internal fun readerPublicationCacheRoot(context: Context): File =
 	readerManagedStorageRoot(context)

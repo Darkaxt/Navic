@@ -122,6 +122,23 @@ class ReaderWebCommandDispatchTest {
 	}
 
 	@Test
+	fun rejectedSettingsHandoffUnblocksNavigationWithoutAcceptingAStaleRejection() {
+		val commands = listOf(ReaderBridgeCommand.ApplySettings(ReaderSettings()), ReaderBridgeCommand.NextPage)
+		fun pump(state: ReaderWebCommandDispatchState) = state.commandsForReadyReaderRuntime(
+			runtimeGeneration = 2, publicationKey = "book-1", openCommand = firstOpen,
+			commands = commands, commandKey = 2L
+		)
+		val open = pump(ReaderWebCommandDispatchState())
+		val settings = pump(open.state.acknowledge(open.commands.single().id))
+		val settingsId = settings.commands.single().id
+		assertEquals(commands.first(), settings.commands.single().command)
+		assertTrue(pump(settings.state.rejectSettingsHandoff(settingsId, 1)).commands.isEmpty())
+		val next = pump(settings.state.rejectSettingsHandoff(settingsId, 2))
+		assertEquals(ReaderBridgeCommand.NextPage, next.commands.single().command)
+		assertEquals(1, next.state.pendingCommands.size)
+	}
+
+	@Test
 	fun duplicateReadyInSameGenerationDoesNotExecutePendingCommandsTwice() {
 		val command = ReaderBridgeCommand.NextPage
 		val first = ReaderWebCommandDispatchState().commandsForReadyReaderRuntime(

@@ -1,6 +1,7 @@
 package paige.navic.ui.screens.reader
 
 import androidx.compose.runtime.Composable
+import paige.navic.domain.repositories.BinderyReadingProgress
 import paige.navic.reader.ReaderEngineCommand
 import paige.navic.reader.ReaderReadaloudPlaybackCommand
 import paige.navic.reader.ReaderReadaloudPlaybackUiState
@@ -13,7 +14,7 @@ actual fun ReaderReadaloudRuntimeHost(
 	readaloudSyncEnabled: Boolean,
 	readerInteraction: ReaderReadaloudReaderInteraction?,
 	readerInteractionKey: Long,
-	onPublicationReady: (String) -> Unit,
+	onPublicationReady: (String, BinderyReadingProgress?) -> Unit,
 	onEngineCommand: (ReaderEngineCommand, Long) -> Unit,
 	playbackCommand: ReaderReadaloudPlaybackCommand?,
 	playbackCommandKey: Long,

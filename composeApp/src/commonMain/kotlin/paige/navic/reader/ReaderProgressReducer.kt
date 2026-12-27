@@ -215,9 +215,20 @@ internal fun ReaderControllerState.adjacentTocChapter(direction: Int): ReaderToc
 		?: readerTocHrefKey(chrome.currentLocator?.href)
 		?: return null
 	val navigableItems = toc.filter { readerTocHrefKey(it.href) != null }
-	val currentIndex = navigableItems.indexOfFirst { item -> readerTocHrefKey(item.href) == currentHref }
-	if (currentIndex < 0) return null
+	val inDocument = navigableItems.indices.filter { readerTocHrefKey(navigableItems[it].href) == currentHref }
+	val tocTarget = readerTocDestinationKey(chrome.currentTocHref)
+	val locatorTarget = readerTocDestinationKey(chrome.currentLocator?.href)?.takeIf { '#' in it }
+	fun match(target: String?): Int? = target?.let { destination ->
+		inDocument.firstOrNull { index -> readerTocDestinationKey(navigableItems[index].href) == destination }
+	}
+	val currentIndex = match(tocTarget) ?: match(locatorTarget) ?: inDocument.singleOrNull() ?: return null
 	return navigableItems.getOrNull(currentIndex + direction)
+}
+
+private fun readerTocDestinationKey(href: String?): String? {
+	val document = readerTocHrefKey(href) ?: return null
+	val fragment = href?.substringAfter('#', "")?.trim().orEmpty()
+	return if (fragment.isEmpty()) document else "$document#$fragment"
 }
 
 internal fun readerTocHrefKey(href: String?): String? {

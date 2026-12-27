@@ -8,7 +8,7 @@ import paige.navic.domain.repositories.BinderyReadingProgressKind
 import kotlin.math.abs
 import kotlin.time.Instant
 
-private const val ReaderReadingProgressMaxEntries = 200
+private const val ReaderContinueShelfMaxEntries = 200
 private const val ReaderProgressStartThreshold = 0.005
 private const val ReaderProgressNamedStartThreshold = 0.03
 private const val ReaderProgressAdvanceThreshold = 0.01
@@ -104,10 +104,8 @@ data class ReaderReadingProgressState(
 
 	fun upsert(progress: BinderyReadingProgress): ReaderReadingProgressState {
 		val key = progress.readingProgressKey ?: return this
-		return copy(
-			progresses = (listOf(progress) + progresses.filterNot { it.readingProgressKey == key })
-				.take(ReaderReadingProgressMaxEntries)
-		)
+		// A successful server save is not guaranteed. Keep the durable position for every edition.
+		return copy(progresses = listOf(progress) + progresses.filterNot { it.readingProgressKey == key })
 	}
 }
 
@@ -334,6 +332,9 @@ fun decodeReaderReadingProgress(json: String): List<BinderyReadingProgress> =
 		ReaderReadingProgressJson.decodeFromString<List<BinderyReadingProgress>>(json)
 			.filter { it.readingProgressKey != null }
 	}.getOrDefault(emptyList())
+
+internal fun decodeReaderContinueShelfProgress(json: String): List<BinderyReadingProgress> =
+	decodeReaderReadingProgress(json).take(ReaderContinueShelfMaxEntries)
 
 private data class ReaderHrefParts(
 	val textHref: String? = null,
