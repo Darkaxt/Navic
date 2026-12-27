@@ -95,6 +95,46 @@ class ReaderImportedFontCacheTest {
 	}
 
 	@Test
+	fun malformedCatalogIdIsRejectedWithoutReplacingAnInstalledFont() {
+		val cacheRoot = createTempDirectory("navic-reader-font-id").toFile()
+		try {
+			val cache = ReaderImportedFontCache(cacheRoot)
+			val entry = parseReaderRemoteFontManifest(
+				"""[{"id":"publisher-serif","name":"Serif","files":["Serif.ttf"]}]"""
+			).single()
+			val installed = cache.downloadRemoteFont(entry) { "original font".encodeToByteArray() }
+			assertFailsWith<IllegalArgumentException> {
+				cache.downloadRemoteFont(entry.copy(id = "publisher/serif")) { error("Must reject before downloading") }
+			}
+			assertEquals(listOf(installed), cache.listRemoteFonts())
+			assertEquals("original font", cacheRoot.resolve("fonts/remote/publisher-serif/0-Serif.ttf").readText())
+		} finally {
+			cacheRoot.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun deletesAnInstalledLegacyFontByItsMetadataId() {
+		val root = createTempDirectory("navic-reader-legacy-font-id").toFile()
+		try {
+			val cache = ReaderImportedFontCache(root)
+			val legacy = root.resolve("fonts/remote/old-serif").apply { mkdirs() }
+			legacy.resolve("0-Serif.ttf").writeText("legacy")
+			legacy.resolve("remote-font.json").writeText(
+				"""{"id":"Old Serif","name":"Old Serif","family":"Old Serif","fonts":[{"family":"Old Serif","url":"/reader-cache/fonts/remote/old-serif/0-Serif.ttf"}]}"""
+			)
+			val unrelated = root.resolve("fonts/imported.ttf").apply { writeText("unrelated") }
+			assertEquals(0, cache.deleteRemoteFont("old-serif"))
+			assertTrue(legacy.isDirectory)
+			assertEquals(1, cache.deleteRemoteFont("Old Serif"))
+			assertTrue(!legacy.exists())
+			assertEquals("unrelated", unrelated.readText())
+		} finally {
+			root.deleteRecursively()
+		}
+	}
+
+	@Test
 	fun remoteFontManifestDownloadsCachesListsAndDeletesWebViewFonts() {
 		val cacheRoot = createTempDirectory("navic-reader-remote-fonts").toFile()
 		val cache = ReaderImportedFontCache(cacheRoot)

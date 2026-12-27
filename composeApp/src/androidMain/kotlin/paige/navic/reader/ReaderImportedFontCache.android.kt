@@ -14,11 +14,14 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.UUID
 
 private const val ReaderImportedFontDirectoryName = "fonts"
 private const val ReaderRemoteFontDirectoryName = "remote"
 private const val ReaderRemoteFontMetadataFileName = "remote-font.json"
 private const val ReaderImportedFontMaxBytes = 64L * 1024L * 1024L
+private val ReaderRemoteFontMutationLock = Any()
+private val ReaderRemoteFontId = Regex("[a-z0-9][a-z0-9._-]*")
 
 class ReaderImportedFontCache(
 	private val cacheRoot: File,
@@ -107,16 +110,16 @@ class ReaderImportedFontCache(
 		baseUrl: String = ReaderRemoteFontBaseUrl,
 		fetchBytes: (String) -> ByteArray
 	): ReaderCachedRemoteFont {
-		val remoteId = safeRemoteFontId(entry.id)
-		val rootDirectory = remoteFontRootDirectory()
+		val remoteId = checkedRemoteFontId(entry.id)
+		val rootDirectory = remoteFontRootDirectory().canonicalFile
 		val remoteDirectory = remoteFontDirectory(remoteId)
-		val tempDirectory = File(rootDirectory, "$remoteId.part")
+		require(entry.files.isNotEmpty()) { "Remote font package is empty." }
+		rootDirectory.mkdirs()
+		val tempDirectory = File(rootDirectory, ".install-${UUID.randomUUID()}")
+		check(tempDirectory.mkdir()) { "Could not stage the remote font package." }
 		val normalizedBaseUrl = baseUrl.trimEnd('/') + "/"
 		val downloadedFonts = mutableListOf<ReaderImportedFont>()
 		var byteSize = 0L
-
-		tempDirectory.deleteRecursively()
-		tempDirectory.mkdirs()
 
 		try {
 			entry.files.forEachIndexed { index, filePath ->
@@ -140,12 +143,6 @@ class ReaderImportedFontCache(
 				)
 			}
 
-			remoteDirectory.deleteRecursively()
-			if (!tempDirectory.renameTo(remoteDirectory)) {
-				tempDirectory.copyRecursively(remoteDirectory, overwrite = true)
-				tempDirectory.deleteRecursively()
-			}
-
 			val cached = ReaderCachedRemoteFont(
 				id = entry.id,
 				name = entry.name,
@@ -153,26 +150,61 @@ class ReaderImportedFontCache(
 				fonts = downloadedFonts,
 				byteSize = byteSize
 			)
-			writeRemoteFontMetadata(remoteDirectory, cached)
+			writeRemoteFontMetadata(tempDirectory, cached)
+			synchronized(ReaderRemoteFontMutationLock) {
+				val target = remoteFontDirectory(remoteId)
+				check(target == remoteDirectory) { "Remote font directory changed during download." }
+				val previous = recoverPreviousRemoteFont(target)
+				check(!previous.exists()) { "Could not clear the previous remote font backup." }
+				val replacing = target.exists()
+				if (replacing) {
+					check(readRemoteFontMetadata(target)?.id == entry.id) { "Remote font ID does not own this directory." }
+					check(target.renameTo(previous)) { "Could not keep the previous remote font." }
+				}
+				if (!tempDirectory.renameTo(target)) {
+					if (replacing) check(previous.renameTo(target)) { "Previous remote font is retained in backup." }
+					error("Could not install the downloaded remote font.")
+				}
+				if (replacing) previous.deleteRecursively()
+			}
 			return cached
-		} catch (error: Throwable) {
+		} finally {
 			tempDirectory.deleteRecursively()
-			throw error
 		}
 	}
 
-	fun listRemoteFonts(): List<ReaderCachedRemoteFont> =
-		remoteFontRootDirectory()
-			.listFiles()
-			.orEmpty()
-			.filter { directory -> directory.isDirectory && !directory.name.endsWith(".part") }
-			.mapNotNull { directory -> readRemoteFontMetadata(directory) }
-			.sortedBy { remoteFont -> remoteFont.name.lowercase() }
-
-	fun deleteRemoteFont(id: String): Int {
-		val directory = remoteFontDirectory(safeRemoteFontId(id))
-		return if (directory.exists() && directory.deleteRecursively()) 1 else 0
+	fun listRemoteFonts(): List<ReaderCachedRemoteFont> = synchronized(ReaderRemoteFontMutationLock) {
+		val root = remoteFontRootDirectory().canonicalFile
+		recoverPreviousRemoteFonts(root)
+		installedRemoteFontDirectories(root).mapNotNull(::readRemoteFontMetadata).sortedBy { it.name.lowercase() }
 	}
+
+	fun deleteRemoteFont(id: String): Int = synchronized(ReaderRemoteFontMutationLock) {
+		val root = remoteFontRootDirectory().canonicalFile
+		recoverPreviousRemoteFonts(root, id)
+		val directory = installedRemoteFontDirectories(root).singleOrNull { readRemoteFontMetadata(it)?.id == id }
+		if (directory?.deleteRecursively() == true) 1 else 0
+	}
+
+	private fun installedRemoteFontDirectories(root: File): List<File> = root.listFiles().orEmpty()
+		.filterNot { it.name.startsWith(".install-") || it.isRemoteFontBackup() || it.name.endsWith(".part") }
+		.mapNotNull { child -> runCatching { directRemoteFontChild(root, child.name) }.getOrNull() }
+		.filter(File::isDirectory)
+
+	private fun recoverPreviousRemoteFonts(root: File, id: String? = null) {
+		root.listFiles().orEmpty().filter { it.isRemoteFontBackup() }.forEach { child ->
+			runCatching {
+				val backup = directRemoteFontChild(root, child.name)
+				val original = readRemoteFontMetadata(backup) ?: return@runCatching
+				if (id == null || original.id == id) {
+					val directory = child.name.removePrefix(".").removeSuffix(".previous")
+					if (checkedRemoteFontId(original.id) == directory) recoverPreviousRemoteFont(remoteFontDirectory(directory))
+				}
+			}
+		}
+	}
+
+	private fun File.isRemoteFontBackup(): Boolean = name.startsWith('.') && name.endsWith(".previous")
 
 	private fun fontDirectory(): File =
 		File(cacheRoot, ReaderImportedFontDirectoryName)
@@ -181,7 +213,24 @@ class ReaderImportedFontCache(
 		File(fontDirectory(), ReaderRemoteFontDirectoryName)
 
 	private fun remoteFontDirectory(id: String): File =
-		File(remoteFontRootDirectory(), id)
+		directRemoteFontChild(remoteFontRootDirectory().canonicalFile, id)
+
+	private fun directRemoteFontChild(root: File, name: String): File {
+		val child = File(root, name)
+		require(child.parentFile == root && child.canonicalFile == child) {
+			"Remote font directory must be a direct child of the cache."
+		}
+		return child
+	}
+
+	private fun recoverPreviousRemoteFont(target: File): File {
+		val previous = directRemoteFontChild(target.parentFile!!, ".${target.name}.previous")
+		if (previous.isDirectory) {
+			if (target.exists()) previous.deleteRecursively()
+			else check(previous.renameTo(target)) { "Previous remote font is retained in backup." }
+		}
+		return previous
+	}
 
 	private fun writeRemoteFontMetadata(directory: File, cached: ReaderCachedRemoteFont) {
 		directory.mkdirs()
@@ -238,12 +287,13 @@ class ReaderImportedFontCache(
 private fun remoteFontUrl(remoteId: String, fileName: String): String =
 	readerPublicationAssetUrl("$ReaderImportedFontDirectoryName/$ReaderRemoteFontDirectoryName/$remoteId/$fileName")
 
-private fun safeRemoteFontId(id: String): String =
-	id.trim()
-		.lowercase()
-		.replace(Regex("[^a-z0-9._-]+"), "-")
-		.trim('-')
-		.ifBlank { "remote-font" }
+private fun checkedRemoteFontId(id: String): String {
+	val folded = id.lowercase()
+	require(id.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it in "._-" } &&
+		ReaderRemoteFontId.matches(folded) && !folded.endsWith(".part") && !folded.endsWith('.')
+	) { "Invalid remote font catalogue ID." }
+	return folded
+}
 
 private fun safeRemoteFontFileName(fileName: String): String =
 	fileName.substringBeforeLast('.', missingDelimiterValue = fileName)
