@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import paige.navic.domain.models.DomainArtist
 import paige.navic.domain.models.aurralAcquisitionProgress
 
 class AurralMissingAlbumActionPolicyTest {
@@ -95,13 +96,13 @@ class AurralMissingAlbumActionPolicyTest {
 	}
 
 	@Test
-	fun artistDetailAlbumRequestShowsFeedbackAndOptimisticallyMarksRequested() {
+	fun artistDetailAlbumRequestOnlyMarksRequestedAfterAcceptance() {
 		val screenSource = commonMain("paige/navic/ui/screens/artist/ArtistDetailScreen.kt")
 		val viewModelSource = commonMain("paige/navic/ui/screens/artist/viewmodels/ArtistDetailViewModel.kt")
 		val requestStart = viewModelSource.indexOf("fun requestAurralAlbum(row: AurralMissingAlbumRow)")
 		val requestEnd = viewModelSource.indexOf("private fun updateAurralAlbumRequestStatus", requestStart)
 		val requestAurralAlbum = viewModelSource.substring(requestStart, requestEnd)
-		val optimisticUpdate = requestAurralAlbum.indexOf(
+		val acceptedUpdate = requestAurralAlbum.indexOf(
 			"updateAurralAlbumRequestStatus(row, \"requested\", AurralArtistActionFeedback.AlbumRequested)"
 		)
 		val repositoryCall = requestAurralAlbum.indexOf("aurralRepository.requestAlbum(artist, row.releaseGroup)")
@@ -111,14 +112,9 @@ class AurralMissingAlbumActionPolicyTest {
 				"stringResource(Res.string.notice_aurral_album_requested)" in screenSource,
 			"Artist detail album requests must use the same visible Album requested feedback as the missing-album page."
 		)
-		assertTrue(
-			optimisticUpdate >= 0 && optimisticUpdate < repositoryCall,
-			"Artist detail album requests must mark the row requested before waiting for Aurral."
-		)
-		assertFalse(
-			"status = \"failed\"" in requestAurralAlbum,
-			"After the request is accepted locally, background Aurral/Lidarr failures must not flip the visible row back to failed."
-		)
+		assertTrue(repositoryCall >= 0 && acceptedUpdate > repositoryCall)
+		assertTrue("result.onSuccess" in requestAurralAlbum)
+		assertTrue("updateAurralAlbumRequestStatus(row, \"failed\", AurralArtistActionFeedback.AlbumRequestFailed)" in requestAurralAlbum)
 	}
 
 	@Test
@@ -151,20 +147,19 @@ class AurralMissingAlbumActionPolicyTest {
 	}
 
 	@Test
-	fun missingAlbumDetailKeepsAcceptedRequestVisibleWhenBackgroundRequestFails() {
-		val source = commonMain("paige/navic/ui/screens/aurral/AurralMissingAlbumScreen.kt")
-		val requestCall = source.indexOf("aurralRepository.requestAlbum(requestArtist, releaseGroup)")
-		val failureStart = source.indexOf(".onFailure { error ->", requestCall)
-		val failureBody = source.substring(failureStart, source.indexOf("\n\t\t\t\t\t\t}", failureStart))
+	fun rejectedRequestLeavesAcquireAvailableAndRetryCanSucceed() {
+		val submitting = AurralMissingAlbumUiState(
+			artist = DomainArtist(id = "artist", name = "Artist"), coverUrl = null, requesting = true
+		)
+		val rejected = submitting.withRequestResult(Result.failure(IllegalStateException("rejected")))
+		val retry = aurralMissingAlbumActionState(rejected.progress, rejected.requesting)
+		assertEquals(AurralMissingAlbumActionIcon.Acquire, retry.icon)
+		assertTrue(retry.enabled)
 
-		assertFalse(
-			"progress = route.requestStatus?.let(::aurralAcquisitionProgress)" in failureBody,
-			"After the request is accepted locally, background Aurral/Lidarr failures must not restore the old request status."
-		)
-		assertFalse(
-			"error = error" in failureBody,
-			"Background request failures should be logged; they should not replace the immediate Album requested popup."
-		)
+		val accepted = rejected.copy(requesting = true).withRequestResult(Result.success(Unit))
+		val action = aurralMissingAlbumActionState(accepted.progress, accepted.requesting)
+		assertEquals(AurralMissingAlbumActionIcon.Requested, action.icon)
+		assertFalse(action.enabled)
 	}
 
 	private fun commonMain(path: String): String =
