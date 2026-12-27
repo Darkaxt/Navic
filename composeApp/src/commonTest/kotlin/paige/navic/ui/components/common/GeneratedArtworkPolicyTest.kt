@@ -13,7 +13,8 @@ class GeneratedArtworkPolicyTest {
 		val spec = playlist(
 			id = "genre",
 			name = "Electronic_Pop_Rock_Medium_Danceable_Party_1_automatic",
-			coverArtId = "server-generated-collage"
+			coverArtId = "server-generated-collage",
+			comment = "Auto-imported from 'Electronic_Pop_Rock_Medium_Danceable_Party_1_automatic.nsp'"
 		).playlistArtworkRenderSpec()
 
 		assertNull(spec.coverArtId)
@@ -62,7 +63,8 @@ class GeneratedArtworkPolicyTest {
 		val playlist = playlist(
 			id = "mood",
 			name = "Chill Mix",
-			coverArtId = "server-generated-collage"
+			coverArtId = "server-generated-collage",
+			comment = "Last curated: 2026-11-18 03:15:02 UTC; unique mood assignment"
 		)
 		val spec = playlist.collectionArtworkRenderSpec(
 			displayTitle = null,
@@ -80,12 +82,13 @@ class GeneratedArtworkPolicyTest {
 	private fun playlist(
 		id: String,
 		name: String,
-		coverArtId: String? = null
+		coverArtId: String? = null,
+		comment: String? = null
 	) = DomainPlaylist(
 		id = id,
 		name = name,
 		owner = "owner",
-		comment = null,
+		comment = comment,
 		coverArtId = coverArtId,
 		songCount = 0,
 		duration = 0.seconds,
