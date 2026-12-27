@@ -3,6 +3,8 @@ package paige.navic.data.remote.aurral
 import paige.navic.domain.repositories.*
 
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.accept
 import io.ktor.client.request.delete
@@ -243,6 +245,28 @@ internal class KtorAurralApiClient(
 	private val client = networkClientFactory.create(json = AURRAL_JSON)
 	private val apiVersionsMutex = Mutex()
 	private val apiVersionsByBaseUrl = mutableMapOf<String, Int>()
+	internal var onBearerRejected: (suspend (url: String, authorization: String, retry: Boolean) -> String?)? = null
+
+	init {
+		client.plugin(HttpSend).intercept { request ->
+			val original = execute(request)
+			val authorization = request.headers[HttpHeaders.Authorization]
+			val recover = onBearerRejected
+			val url = request.url.build()
+			if (original.response.status != HttpStatusCode.Unauthorized || recover == null ||
+				authorization?.startsWith("Bearer ", ignoreCase = true) != true || original.request.url != url
+			) return@intercept original
+
+			val renewed = recover(url.toString(), authorization, true) ?: return@intercept original
+			currentCoroutineContext().ensureActive()
+			request.headers[HttpHeaders.Authorization] = renewed
+			execute(request).also { retried ->
+				if (retried.response.status == HttpStatusCode.Unauthorized && retried.request.url == url) {
+					recover(url.toString(), renewed, false)
+				}
+			}
+		}
+	}
 
 	override suspend fun fetchApiVersion(
 		baseUrl: String,
