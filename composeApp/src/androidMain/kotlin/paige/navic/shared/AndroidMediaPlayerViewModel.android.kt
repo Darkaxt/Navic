@@ -782,18 +782,7 @@ class AndroidMediaPlayerViewModel(
 		_uiState.update { state -> state.withPlaybackTracks(tracks) }
 	}
 
-	override fun addToQueueSingle(song: DomainSong, notify: Boolean) {
-		val account = playbackAccountBoundary?.capture()
-		viewModelScope.launch {
-			val player = controller
-			val item = withContext(Dispatchers.Default) { song.toMediaItem() }
-			if (account?.ownerId == null || playbackAccountBoundary?.isCurrent(account) != true) return@launch
-			player?.addMediaItem(item)
-			_uiState.update { state -> queueStateReducer.append(state, listOf(song)) }
-			player?.let(::playPendingQueueSelectionIfAvailable)
-			if (notify) snackBarManager.notifyAddedToQueue()
-		}
-	}
+	override fun addToQueueSingle(song: DomainSong, notify: Boolean) = addToQueue(listOf(song), notify)
 
 	override fun addToQueue(collection: DomainSongCollection, notify: Boolean) {
 		val songs = if (collection is DomainAlbum) {
@@ -804,16 +793,26 @@ class AndroidMediaPlayerViewModel(
 		addToQueue(songs, notify)
 	}
 
-	override fun addToQueue(songs: List<DomainSong>, notify: Boolean) {
+	override fun addToQueue(songs: List<DomainSong>, notify: Boolean) =
+		enqueue(songs, next = false) { if (notify) snackBarManager.notifyAddedToQueue() }
+
+	private fun enqueue(songs: List<DomainSong>, next: Boolean, notify: () -> Unit) {
 		val account = playbackAccountBoundary?.capture()
 		viewModelScope.launch {
 			val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } }
+			// At startup the saved queue may still be on its way to the player; adding first would replace it.
+			awaitInitialStateRestore()
+			playbackStateSynchronizer.awaitRestore()
 			if (account?.ownerId == null || playbackAccountBoundary?.isCurrent(account) != true) return@launch
 			val player = controller
-			player?.addMediaItems(items)
-			_uiState.update { state -> queueStateReducer.append(state, songs) }
-			player?.let(::playPendingQueueSelectionIfAvailable)
-			if (notify) snackBarManager.notifyAddedToQueue()
+			val queueMissingInPlayer = player?.mediaItemCount == 0 && _uiState.value.queue.isNotEmpty()
+			if (!queueMissingInPlayer) {
+				if (next) player?.addMediaItems(_uiState.value.currentIndex + 1, items) else player?.addMediaItems(items)
+			}
+			_uiState.update { if (next) queueStateReducer.insertNext(it, songs) else queueStateReducer.append(it, songs) }
+			if (queueMissingInPlayer) syncPlayerWithState(_uiState.value)
+			if (!next) player?.let(::playPendingQueueSelectionIfAvailable)
+			notify()
 		}
 	}
 
@@ -930,36 +929,17 @@ class AndroidMediaPlayerViewModel(
 		bulkPlaybackCoordinator.playCollection(collection, startSong)
 	}
 
-	override fun playNextSingle(song: DomainSong) {
-		val account = playbackAccountBoundary?.capture()
-		viewModelScope.launch {
-			val item = withContext(Dispatchers.Default) { song.toMediaItem() }
-			if (account?.ownerId == null || playbackAccountBoundary?.isCurrent(account) != true) return@launch
-			controller?.addMediaItem(
-				_uiState.value.currentIndex + 1,
-				item
-			)
-			_uiState.update { state -> queueStateReducer.insertNext(state, listOf(song)) }
-			snackBarManager.notifyPlayNext()
-		}
-	}
+	override fun playNextSingle(song: DomainSong) = enqueue(listOf(song), next = true, snackBarManager::notifyPlayNext)
 
-	override fun playNext(collection: DomainSongCollection) {
-		val account = playbackAccountBoundary?.capture()
-		viewModelScope.launch {
-			val (items, newCollection) = withContext(Dispatchers.Default) {
-				val newCollection = if (collection is DomainAlbum) collection.songs.sortedWith(compareBy(
-					{ it.discNumber },
-					{ it.trackNumber }
-				)) else collection.songs
-				newCollection.map { it.toMediaItem() } to newCollection
-			}
-			if (account?.ownerId == null || playbackAccountBoundary?.isCurrent(account) != true) return@launch
-			controller?.addMediaItems(_uiState.value.currentIndex + 1, items)
-			_uiState.update { state -> queueStateReducer.insertNext(state, newCollection) }
-			snackBarManager.notifyPlayNext()
-		}
-	}
+	override fun playNext(collection: DomainSongCollection) = enqueue(
+		if (collection is DomainAlbum) {
+			collection.songs.sortedWith(compareBy({ it.discNumber }, { it.trackNumber }))
+		} else {
+			collection.songs
+		},
+		next = true,
+		snackBarManager::notifyPlayNext
+	)
 
 	override fun startSongRadio(song: DomainSong) {
 		bulkPlaybackCoordinator.startSongRadio(song)

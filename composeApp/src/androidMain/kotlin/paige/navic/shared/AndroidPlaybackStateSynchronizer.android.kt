@@ -16,6 +16,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,6 +32,8 @@ internal interface AndroidPlaybackStateSynchronizer {
 	fun onControllerReady()
 	fun cancelPendingRestore()
 	suspend fun restoreForCommand(state: PlayerUiState): Boolean
+	/** Returns once no saved queue is on its way to the player. */
+	suspend fun awaitRestore()
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -43,6 +47,12 @@ internal class DefaultAndroidPlaybackStateSynchronizer(
 	private var pendingState: PlayerUiState? = null
 	private var restoreJob: Job? = null
 	private var restoreGeneration = 0L
+	private val restoring = Mutex()
+
+	override suspend fun awaitRestore() {
+		restoreJob?.join()
+		restoring.withLock { }
+	}
 
 	override fun cancelPendingRestore() {
 		restoreGeneration++
@@ -82,7 +92,10 @@ internal class DefaultAndroidPlaybackStateSynchronizer(
 		return restore(player, state.copy(isPaused = true), restoreGeneration)
 	}
 
-	private suspend fun restore(player: Player, state: PlayerUiState, generation: Long): Boolean {
+	private suspend fun restore(player: Player, state: PlayerUiState, generation: Long): Boolean =
+		restoring.withLock { restoreLocked(player, state, generation) }
+
+	private suspend fun restoreLocked(player: Player, state: PlayerUiState, generation: Long): Boolean {
 		if (player.mediaItemCount > 0) return true
 		if (state.queue.isEmpty()) return false
 		Logger.i("PlaybackRestore", "Reconciling empty engine queueSize=${state.queue.size} index=${state.currentIndex}")

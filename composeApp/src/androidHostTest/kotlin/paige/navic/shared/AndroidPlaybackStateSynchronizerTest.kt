@@ -5,6 +5,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -12,7 +13,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import paige.navic.domain.interactors.DefaultPlaybackQueueStateReducer
 import paige.navic.domain.models.DomainSong
 import paige.navic.domain.models.DomainExplicitStatus
 import paige.navic.ui.core.PlayerUiState
@@ -127,7 +127,7 @@ class AndroidPlaybackStateSynchronizerTest {
 	}
 
 	@Test
-	fun observeQueueAppendWhileInitialSavedQueueIsStillBeingMapped() = runTest {
+	fun queueAppendWaitsUntilTheSavedQueueHasReachedThePlayer() = runTest {
 		val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
 		try {
 			val mapper = PausedMappingDispatcher()
@@ -137,16 +137,18 @@ class AndroidPlaybackStateSynchronizerTest {
 			runCurrent()
 			assertEquals(0, player.mediaItemCount)
 
-			val appended = song("appended")
-			// The two operations used by addToQueue; do not model timeline callbacks or controller IPC here.
-			player.addMediaItems(listOf(item(appended)))
-			val logical = DefaultPlaybackQueueStateReducer.append(saved, listOf(appended)).queue.map { it.id }
+			val append = launch {
+				synchronizer.awaitRestore()
+				player.addMediaItems(listOf(item(song("appended"))))
+			}
+			runCurrent()
+			assertEquals(0, player.mediaItemCount)
 			mapper.runCurrent()
 			runCurrent()
+			append.join()
 			val engine = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
-			assertEquals(listOf("song-0", "song-1", "appended"), logical)
-			assertTrue("appended" in engine)
-			println("Startup queue probe: logical=$logical engine=$engine positionMs=${player.currentPosition}")
+			assertEquals(listOf("song-0", "song-1", "appended"), engine)
+			assertEquals(1, player.currentMediaItemIndex)
 		} finally { player.release() }
 	}
 
