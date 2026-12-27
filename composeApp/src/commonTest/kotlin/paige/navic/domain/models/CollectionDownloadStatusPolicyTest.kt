@@ -46,17 +46,23 @@ class CollectionDownloadStatusPolicyTest {
 	}
 
 	@Test
-	fun collectionSongIdsToQueueSkipsSongsAlreadyDownloadedDownloadingOrQueued() {
+	fun enqueueRepairsMissingAndTruncatedFilesButKeepsUsableAndActiveDownloads() {
+		val sizes = mapOf("intact" to 32_768L, "damaged" to 200L)
 		assertEquals(
-			listOf("missing", "failed"),
+			listOf("lost", "damaged", "missing", "failed"),
 			collectionSongIdsToQueue(
-				songIds = listOf("downloaded", "downloading", "queued", "missing", "failed"),
+				songIds = listOf("intact", "lost", "damaged", "downloading", "queued", "missing", "failed"),
 				downloads = listOf(
-					DownloadEntity("downloaded", DownloadStatus.DOWNLOADED),
+					DownloadEntity("intact", DownloadStatus.DOWNLOADED, filePath = "intact", ownerId = "owner"),
+					DownloadEntity("lost", DownloadStatus.DOWNLOADED, filePath = "lost", ownerId = "owner"),
+					DownloadEntity("damaged", DownloadStatus.DOWNLOADED, filePath = "damaged", ownerId = "owner"),
 					DownloadEntity("downloading", DownloadStatus.DOWNLOADING),
 					DownloadEntity("queued", DownloadStatus.QUEUED),
 					DownloadEntity("failed", DownloadStatus.FAILED)
-				)
+				),
+				isDownloadedAudioAvailable = { row ->
+					downloadedAudioPath(row, "owner") { path -> sizes[path]?.let(::shouldUseDownloadedAudioFile) == true } != null
+				}
 			)
 		)
 	}

@@ -429,15 +429,21 @@ class DownloadManager(
 		val distinctSongs = songs.distinctBy { it.id }
 		if (distinctSongs.isEmpty()) return
 
+		val downloads = downloadDao.getAllDownloadsList()
 		val songIdsToQueue = collectionSongIdsToQueue(
 			songIds = distinctSongs.map { it.id },
-			downloads = downloadDao.getAllDownloadsList()
+			downloads = downloads,
+			isDownloadedAudioAvailable = { getDownloadedFilePath(it) != null }
 		).toSet()
 		if (songIdsToQueue.isEmpty()) return
 
+		val downloadsById = downloads.associateBy { it.songId }
 		val queuedAt = Clock.System.now().toEpochMilliseconds()
 		distinctSongs.filter { it.id in songIdsToQueue }.forEachIndexed { index, song ->
-			downloadDao.enqueueFreshIntent(song.id, queuedAt + index)
+			if (downloadDao.enqueueFreshIntent(song.id, queuedAt + index) > 0) {
+				downloadsById[song.id]?.takeIf { it.status == DownloadStatus.DOWNLOADED }
+					?.filePath?.let { storageManager.deleteFile(it) }
+			}
 		}
 		downloadWakeups.trySend(Unit)
 	}
