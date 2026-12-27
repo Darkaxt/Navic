@@ -229,6 +229,28 @@ class ReaderWhispersyncSyncCoordinatorTest {
 	}
 
 	@Test
+	fun negativeLeadDelaysTheHighlightWithoutMovingPlaybackOrChangingTheCue() {
+		val timeline = whispersyncTimeline()
+		fun at(positionMs: Long) = ReaderWhispersyncSyncState().onAudiobookPlaybackPositionStep(
+			timeline = timeline,
+			audioResource = "Audio/chapter01.m4b",
+			positionMs = positionMs,
+			highlightLeadMs = -500
+		)
+		val delayed = at(2_000)
+		val delayedCue = assertIs<ReaderEngineCommand.ApplyMediaOverlay>(delayed.state.engineCommand).fragment
+		assertEquals("seg-1", delayedCue.fragmentId)
+		assertEquals(14, delayedCue.textProgressEnd)
+		assertEquals(2_000L, delayed.status?.positionMs)
+
+		val beginning = at(5_100)
+		val nextCue = assertIs<ReaderEngineCommand.ApplyMediaOverlay>(beginning.state.engineCommand).fragment
+		assertEquals("seg-2", nextCue.fragmentId)
+		assertEquals(80, nextCue.textProgressEnd)
+		assertEquals(5_100L, beginning.status?.positionMs)
+	}
+
+	@Test
 	fun playbackPositionIncludesNextCueHintForWebHighlightClamping() {
 		val timeline = WhispersyncTimeline(
 			segments = listOf(
