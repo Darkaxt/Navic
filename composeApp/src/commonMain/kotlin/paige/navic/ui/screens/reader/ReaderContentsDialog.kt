@@ -89,10 +89,8 @@ internal fun KomikkuReaderContentsDialog(
 						ReaderContentsTab.Contents -> if (toc.isEmpty()) {
 							item { KomikkuSettingsDialogLine("No table of contents available") }
 						} else {
-							items(
-								items = toc,
-								key = { item -> "${item.level}:${item.href.orEmpty()}:${item.title}" }
-							) { item ->
+							// Use the lazy list's positional keys: an EPUB may repeat identical ToC rows.
+							items(items = toc) { item ->
 								ReaderTocRow(
 									item = item,
 									onNavigateTo = onNavigateTo

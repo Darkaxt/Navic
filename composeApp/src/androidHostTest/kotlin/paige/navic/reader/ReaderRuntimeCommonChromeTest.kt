@@ -1416,8 +1416,10 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(contentsDialogBody, "rememberLazyListState(")
 		assertContains(contentsDialogBody, "LazyColumn(")
 		assertContains(contentsDialogBody, "Modifier.heightIn(min = 200.dp, max = 500.dp)")
-		assertContains(contentsDialogBody, "items(")
-		assertContains(contentsDialogBody, "key = { item ->")
+		val tocRows = contentsDialogBody.substringAfter("ReaderContentsTab.Contents ->")
+			.substringBefore("ReaderContentsTab.Bookmarks ->")
+		assertContains(tocRows, "items(items = toc)", "Identical ToC entries need the lazy list's unique positional keys.")
+		assertFalse(tocRows.contains("key ="))
 		assertFalse(
 			contentsDialogBody.contains(".verticalScroll(rememberScrollState())"),
 			"Komikku chapter/contents navigation must use a bounded lazy list instead of eagerly composing every entry in a scrolling Column."
