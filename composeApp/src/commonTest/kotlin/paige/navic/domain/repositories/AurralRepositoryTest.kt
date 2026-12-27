@@ -930,6 +930,31 @@ class AurralRepositoryTest {
 	}
 
 	@Test
+	fun singleArtistLookupDoesNotCreateOrRefreshTheDiscoverLibrarySnapshot(): Unit = runBlocking {
+		var now = 1_000L
+		val preferences = PreferenceManager(MapSettings()).apply {
+			aurralEnabled = true
+			aurralBaseUrl = "https://aurral.example.com"
+		}
+		val api = FakeAurralApiClient(
+			libraryArtistMonitoring = true,
+			libraryArtists = listOf(
+				AurralDiscoverArtist(id = "one", name = "One", monitored = true),
+				AurralDiscoverArtist(id = "two", name = "Two", monitored = true)
+			)
+		)
+		val repository = AurralRepository(preferences, api, nowMillis = { now })
+		val artist = DomainArtist(id = "local-one", name = "One", musicBrainzId = "one")
+		assertEquals(true, repository.getArtistMonitoring(artist).getOrThrow())
+		assertEquals(listOf("one", "two"), repository.getLibraryDiscovery().getOrThrow().libraryArtists.map { it.id })
+
+		now += AURRAL_LIBRARY_ARTISTS_CACHE_TTL.inWholeMilliseconds + 1
+		assertEquals(true, repository.getArtistMonitoring(artist).getOrThrow())
+		assertEquals(listOf("one", "two"), repository.getLibraryDiscovery().getOrThrow().libraryArtists.map { it.id })
+		assertEquals(2, api.libraryArtistsBaseUrls.size)
+	}
+
+	@Test
 	fun repositoryDiscoveryConfirmsArtistsTheLibraryListReportsAsUnmonitored(): Unit = runBlocking {
 		val cellos = "c8e94c78-0e17-4d9a-b1f6-96e1b22ebe97"
 		val preferenceManager = PreferenceManager(MapSettings()).apply {

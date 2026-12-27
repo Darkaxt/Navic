@@ -4,6 +4,7 @@ import paige.navic.data.remote.aurral.withLibraryArtistMonitoring
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import paige.navic.domain.models.AurralAlbumRequest
 import paige.navic.domain.models.AurralArtistEnrichment
 
@@ -14,6 +15,7 @@ internal class AurralRepositoryLocalState(
 	private val optimisticArtistMonitoringByMbid = mutableMapOf<String, Boolean>()
 	private val releaseGroupCoverUrlsByMbid = mutableMapOf<String, String>()
 	private var libraryArtistsCache: AurralLibraryArtistsCacheEntry? = null
+	private val individualMonitoring = MutableStateFlow<Map<Pair<String, String>, Pair<Long, Boolean>>>(emptyMap())
 	private val _albumRequests = MutableStateFlow<List<AurralAlbumRequest>>(emptyList())
 	val albumRequests = _albumRequests.asStateFlow()
 	private val _libraryArtistMonitorStates = MutableStateFlow<Map<String, Boolean?>>(emptyMap())
@@ -144,13 +146,18 @@ internal class AurralRepositoryLocalState(
 		artistMbid: String,
 		artistName: String,
 		currentTime: Long = nowMillis()
-	): Boolean? =
-		artistMbid.normalizedAurralCacheKey()?.let(optimisticArtistMonitoringByMbid::get)
-			?: libraryArtistsCache
-			?.takeIf { it.key == cacheKey && it.isFresh(currentTime) }
-			?.artists
-			?.findAurralLibraryArtist(artistMbid, artistName)
-			?.monitored
+	): Boolean? {
+		val artistKey = artistMbid.normalizedAurralCacheKey() ?: return null
+		val full = libraryArtistsCache?.takeIf { it.key == cacheKey && it.isFresh(currentTime) }
+		return optimisticArtistMonitoringByMbid[artistKey]
+			?: individualMonitoring.value[cacheKey to artistKey]
+				?.takeIf { (loadedAt, _) ->
+					currentTime - loadedAt in 0L until AURRAL_LIBRARY_ARTISTS_CACHE_TTL.inWholeMilliseconds &&
+						(full == null || loadedAt >= full.loadedAtMillis)
+				}
+				?.second
+			?: full?.artists?.findAurralLibraryArtist(artistMbid, artistName)?.monitored
+	}
 
 	fun rememberLibraryArtistMonitoring(
 		cacheKey: String,
@@ -159,18 +166,18 @@ internal class AurralRepositoryLocalState(
 		monitored: Boolean,
 		loadedAtMillis: Long = nowMillis()
 	) {
-		val current = libraryArtistsCache?.takeIf { it.key == cacheKey }
-		libraryArtistsCache = (current ?: AurralLibraryArtistsCacheEntry(
-			key = cacheKey,
-			artists = emptyList(),
-			loadedAtMillis = loadedAtMillis
-		)).withMonitoring(
-			artistMbid = artistMbid,
-			artistName = artistName,
-			monitored = monitored,
-			loadedAtMillis = loadedAtMillis
-		)
-		publishLibraryArtistMonitorStates(libraryArtistsCache?.artists.orEmpty())
+		val key = artistMbid.normalizedAurralCacheKey() ?: return
+		individualMonitoring.update { previous ->
+			previous.filter { (entryKey, value) ->
+				entryKey.first == cacheKey && loadedAtMillis - value.first < AURRAL_LIBRARY_ARTISTS_CACHE_TTL.inWholeMilliseconds
+			} + ((cacheKey to key) to (loadedAtMillis to monitored))
+		}
+		// Update the state of a known member, never membership or the full snapshot's age.
+		libraryArtistsCache = libraryArtistsCache?.let { full ->
+			if (full.key != cacheKey) full else full.copy(artists = full.artists.map { artist ->
+				if (artist.id.normalizedAurralCacheKey() == key) artist.copy(monitored = monitored) else artist
+			})
+		}
 		upsertLibraryArtistMonitorState(artistMbid, artistName, monitored)
 	}
 

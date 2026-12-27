@@ -16,15 +16,14 @@ internal data class AurralLibraryArtistsCacheEntry(
 	fun withMonitoring(
 		artistMbid: String,
 		artistName: String,
-		monitored: Boolean,
-		loadedAtMillis: Long = this.loadedAtMillis
+		monitored: Boolean
 	): AurralLibraryArtistsCacheEntry {
 		val updated = artists.updateAurralLibraryArtistMonitoring(
 			artistMbid = artistMbid,
 			artistName = artistName,
 			monitored = monitored
 		)
-		return copy(artists = updated, loadedAtMillis = loadedAtMillis)
+		return copy(artists = updated)
 	}
 }
 
