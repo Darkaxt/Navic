@@ -889,7 +889,7 @@ class ReaderCoordinatorTest {
 			label = "Chapter 1"
 		)
 
-		val searched = opened.onFoliateHostEvent(
+		val searched = opened.search("hobbit").coordinator.onFoliateHostEvent(
 			ReaderBridgeEvent.SearchResults(query = "hobbit", results = searchResults, progress = 0.5)
 		).coordinator
 		val overlay = searched.onFoliateHostEvent(ReaderBridgeEvent.OverlayFragmentActive(fragment)).coordinator

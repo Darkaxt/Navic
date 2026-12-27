@@ -1811,6 +1811,19 @@ class ReaderControllerTest {
 	}
 
 	@Test
+	fun lateSearchResultsDoNotReplaceNewInputOrASecondSearch() {
+		val old = ReaderController().search("first").controller
+		val draft = old.updateSearchInput("second").controller
+		val late = ReaderEngineEvent.SearchResults(query = "first", results = emptyList(), complete = true)
+		val afterLate = draft.onEngineEvent(late).controller
+		assertEquals(ReaderSearchState(query = "second"), afterLate.state.search)
+		val submitted = afterLate.search("second").controller
+		assertEquals(submitted.state.search, submitted.onEngineEvent(late).controller.state.search)
+		val cleared = submitted.clearSearch().controller
+		assertEquals(ReaderSearchState(), cleared.onEngineEvent(late).controller.state.search)
+	}
+
+	@Test
 	fun searchResultNavigationIsControllerOwned() {
 		val result = ReaderSearchResult(
 			id = "result-1",
@@ -4776,7 +4789,7 @@ class ReaderControllerTest {
 			label = "Chapter 1, paragraph 1"
 		)
 
-		val searched = controller.onEngineEvent(
+		val searched = controller.search("unexpected").controller.onEngineEvent(
 			ReaderEngineEvent.SearchResults(query = "unexpected", results = searchResults)
 		).controller
 		val withToc = searched.onEngineEvent(ReaderEngineEvent.Toc(toc)).controller
