@@ -583,7 +583,7 @@ data class ReaderWordSyncPlaybackCoordinator(
 		controller: ReaderController,
 		retryable: Boolean = false
 	): ReaderWordSyncDecision {
-		if (generation != this.generation || !indexLoadPending) {
+		if (generation != this.generation || (retryable && !indexLoadPending)) {
 			return ReaderWordSyncDecision(this, ReaderControllerStep(controller))
 		}
 		val waitForPlay = retryable && !indexRetryUsed
