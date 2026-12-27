@@ -56,44 +56,47 @@ class LidaClipDownloadManager(
 		persistOffline: Boolean,
 		canStartRequest: () -> Boolean = { true }
 	): Result<DomainLidaClip?> {
-		if (!canStartDownload(songId)) {
-			return Result.success(null)
+		while (canStartDownload(songId)) {
+			cachedDownloadOrNull(songId, clip, persistOffline)?.let { cachedClip ->
+				return Result.success(cachedClip)
+			}
+
+			val active = startOrJoinDownload(songId, clip, persistOffline, canStartRequest)
+				?: return Result.success(null)
+			if (!persistOffline || (active.persistOffline && active.clipId == clip.id)) return active.result.await()
+			// A streaming cache job cannot satisfy an offline request. Wait for its bytes, then
+			// promote them through the ordinary offline path without launching a competing writer.
+			active.job.join()
 		}
+		return Result.success(null)
+	}
 
-		cachedDownloadOrNull(songId, clip, persistOffline)?.let { cachedClip ->
-			return Result.success(cachedClip)
-		}
+	private suspend fun startOrJoinDownload(
+		songId: String,
+		clip: DomainLidaClip,
+		persistOffline: Boolean,
+		canStartRequest: () -> Boolean
+	): ActiveLidaClipDownload? = activeDownloadsMutex.withLock {
+		activeDownloads[songId]?.let { return@withLock it }
+		// Recheck admission after cache/database and mutex suspension points.
+		if (!canStartRequest()) return@withLock null
 
-		val activeDownload = activeDownloadsMutex.withLock {
-			activeDownloads[songId]?.let { return@withLock it }
-			// Recheck admission after cache/database and mutex suspension points.
-			if (!canStartRequest()) return@withLock null
-
-			val result = CompletableDeferred<Result<DomainLidaClip?>>()
-			val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-				try {
-					result.complete(
-						executeDownload(
-							songId = songId,
-							clip = clip,
-							persistOffline = persistOffline
-						)
-					)
-				} catch (error: CancellationException) {
-					result.complete(Result.failure(error))
-				} finally {
-					activeDownloadsMutex.withLock {
-						activeDownloads.remove(songId)
-					}
+		val result = CompletableDeferred<Result<DomainLidaClip?>>()
+		val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+			try {
+				result.complete(executeDownload(songId, clip, persistOffline))
+			} catch (error: CancellationException) {
+				result.complete(Result.failure(error))
+			} finally {
+				activeDownloadsMutex.withLock {
+					activeDownloads.remove(songId)
 				}
 			}
-			ActiveLidaClipDownload(job, result).also { active ->
-				activeDownloads[songId] = active
-				job.start()
-			}
 		}
-
-		return activeDownload?.result?.await() ?: Result.success(null)
+		ActiveLidaClipDownload(job, result, clip.id, persistOffline).also { active ->
+			activeDownloads[songId] = active
+			job.start()
+		}
 	}
 
 	fun cancelDownload(songId: String) {
@@ -216,14 +219,15 @@ class LidaClipDownloadManager(
 				).getOrThrow()
 					?: error("LidaClips video cache is disabled")
 
-				val filePath = cachedFilePathFor(songId, clip)
+				val file = cachedFileFor(songId, clip, persistOffline)
 					?: error("LidaClips video was not cached for playback")
-				val playableClip = cachedClip.copy(streamUrl = storageManager.fileUri(filePath))
+				val playableClip = cachedClip.copy(streamUrl = storageManager.fileUri(file.path))
 				lidaClipDownloadDao.insertDownload(
 					queued.copy(
 						status = DownloadStatus.DOWNLOADED,
 						progress = 1f,
-						filePath = filePath,
+						filePath = file.path,
+						persistOffline = file.persistOffline,
 						updatedAtMillis = nowMillis()
 					)
 				)
@@ -266,23 +270,24 @@ class LidaClipDownloadManager(
 		clip: DomainLidaClip,
 		persistOffline: Boolean
 	): DomainLidaClip? {
-		val filePath = cachedFilePathFor(songId, clip) ?: return null
+		val file = cachedFileFor(songId, clip, persistOffline) ?: return null
 		lidaClipDownloadDao.insertDownload(
 			clip.toDownloadEntity(
 				songId = songId,
 				status = DownloadStatus.DOWNLOADED,
 				progress = 1f,
-				filePath = filePath,
-				persistOffline = persistOffline
+				filePath = file.path,
+				persistOffline = file.persistOffline
 			)
 		)
-		return clip.copy(streamUrl = storageManager.fileUri(filePath))
+		return clip.copy(streamUrl = storageManager.fileUri(file.path))
 	}
 
-	private fun cachedFilePathFor(
+	private fun cachedFileFor(
 		songId: String,
-		clip: DomainLidaClip
-	): String? {
+		clip: DomainLidaClip,
+		persistOffline: Boolean
+	): CachedClipFile? {
 		val extension = lidaClipCacheFileExtension(
 			mimeType = clip.mimeType,
 			fileName = clip.fileName,
@@ -291,13 +296,14 @@ class LidaClipDownloadManager(
 		val offlinePath = storageManager.getLidaClipOfflinePath(songId, clip.id, extension)
 		if (storageManager.fileExists(offlinePath) && storageManager.getFileSize(offlinePath) > 0L) {
 			storageManager.touchFile(offlinePath)
-			return offlinePath
+			return CachedClipFile(offlinePath, persistOffline = true)
 		}
+		if (persistOffline) return null
 
 		val cachePath = storageManager.getLidaClipVideoCachePath(clip.id, extension)
 		if (storageManager.fileExists(cachePath) && storageManager.getFileSize(cachePath) > 0L) {
 			storageManager.touchFile(cachePath)
-			return cachePath
+			return CachedClipFile(cachePath, persistOffline = false)
 		}
 
 		return null
@@ -355,9 +361,13 @@ class LidaClipDownloadManager(
 			songId = songId
 		)
 
+	private data class CachedClipFile(val path: String, val persistOffline: Boolean)
+
 	private data class ActiveLidaClipDownload(
 		val job: Job,
-		val result: CompletableDeferred<Result<DomainLidaClip?>>
+		val result: CompletableDeferred<Result<DomainLidaClip?>>,
+		val clipId: Int,
+		val persistOffline: Boolean
 	)
 
 	private companion object {

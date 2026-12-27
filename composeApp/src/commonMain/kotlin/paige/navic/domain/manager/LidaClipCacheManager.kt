@@ -7,8 +7,14 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpMethod
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.FileSystem
+import okio.IOException
+import okio.Path.Companion.toPath
 import paige.navic.domain.models.DomainLidaClip
 import paige.navic.domain.models.lidaClipCacheFileExtension
 import paige.navic.domain.models.lidaClipCachePrunePlan
@@ -139,7 +145,10 @@ class LidaClipCacheManager(
 				val tempPath = storageManager.getLidaClipOfflineTempPath(songId, clip.id, extension)
 				try {
 					storageManager.deleteFile(tempPath)
-					downloadClip(clip, requestHeaders, tempPath, onProgress)
+					val cachePath = storageManager.getLidaClipVideoCachePath(clip.id, extension)
+					if (!copyCachedClip(cachePath, tempPath)) {
+						downloadClip(clip, requestHeaders, tempPath, onProgress)
+					}
 					if (storageManager.getFileSize(tempPath) <= 0L) {
 						error("Offline LidaClips video was empty")
 					}
@@ -158,6 +167,19 @@ class LidaClipCacheManager(
 		} catch (error: Throwable) {
 			Logger.w(TAG, "Failed to save offline LidaClips video for clip ${clip.id}", error)
 			Result.failure(error)
+		}
+	}
+
+	private suspend fun copyCachedClip(cachePath: String, tempPath: String): Boolean = withContext(Dispatchers.IO) {
+		val size = storageManager.getFileSize(cachePath)
+		if (size <= 0L) return@withContext false
+		try {
+			FileSystem.SYSTEM.copy(cachePath.toPath(), tempPath.toPath())
+			storageManager.getFileSize(tempPath) == size
+		} catch (error: IOException) {
+			// The temporary copy might have been evicted between checking and opening it.
+			if (storageManager.fileExists(cachePath)) throw error
+			false
 		}
 	}
 
