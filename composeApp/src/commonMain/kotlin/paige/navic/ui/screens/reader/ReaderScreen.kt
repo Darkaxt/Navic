@@ -34,6 +34,7 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.LocalNavStack
 import paige.navic.domain.manager.PreferenceManager
+import paige.navic.domain.manager.preparedEditionKey
 import paige.navic.domain.manager.recordReaderBookPrepared
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
@@ -1270,7 +1271,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 			applyCoordinatorStep(coordinator.dispatch { closeDialog() })
 		},
 		onBookPrepared = { orientation ->
-			orientation?.let { preferenceManager.recordReaderBookPrepared(reader.bookId, it) }
+			orientation?.let { preferenceManager.recordReaderBookPrepared(reader.bookId, it, reader.preparedEditionKey()) }
 		},
 		onCancelBookPreparation = {
 			processStateViewModel.clear()

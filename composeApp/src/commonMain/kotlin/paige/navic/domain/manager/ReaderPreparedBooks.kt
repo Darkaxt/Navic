@@ -1,5 +1,8 @@
 package paige.navic.domain.manager
 
+import okio.ByteString.Companion.encodeUtf8
+import paige.navic.reader.canonicalReaderResourceHref
+import paige.navic.ui.navigation.Screen
 import paige.navic.reader.ReaderOrientationLandscape
 import paige.navic.reader.ReaderOrientationLockedLandscape
 import paige.navic.reader.ReaderOrientationLockedPortrait
@@ -13,11 +16,17 @@ import paige.navic.reader.normalizeReaderPageCacheLayouts
 import paige.navic.reader.readerSettingsForBook
 
 /**
- * "Prepare pages" (#66, #68): which layouts of a Bindery book were prepared. One
- * "bookId|signature|orientation" entry per prepared orientation; [readerPreparationSignature]
- * changes with every setting that changes pagination, so the record goes stale with them.
+ * "Prepare pages" (#66, #68): which layouts of a Bindery edition were prepared. One
+ * "editionKey|signature|orientation" entry per prepared orientation; [readerPreparationSignature]
+ * changes with pagination settings, so the record goes stale with them.
  */
 private const val ReaderPreparedSeparator = '|'
+
+internal fun Screen.Reader.preparedEditionKey(): String {
+	val resource = canonicalReaderResourceHref(resourceHref) ?: resourceHref.trim()
+	return "edition:${listOf(bookId, kind.name, publicationFormat.name, resource)
+		.joinToString("\n") { part -> "${part.length}:$part" }.encodeUtf8().sha256().hex()}"
+}
 
 /** The pagination-affecting reader settings; orientation and viewport are recorded separately. */
 fun readerPreparationSignature(settings: ReaderSettings): String =
@@ -95,11 +104,12 @@ fun PreferenceManager.markReaderBookPrepared(
  */
 fun PreferenceManager.recordReaderBookPrepared(
 	bookId: String,
-	orientation: ReaderPreparationOrientation
+	orientation: ReaderPreparationOrientation,
+	editionKey: String = bookId
 ): ReaderPreparationOrientation? {
 	val settings = readerSettingsForBook(bookId)
-	markReaderBookPrepared(bookId, settings, orientation)
-	return (readerPreparationOrientations(settings, orientation) - readerPreparedOrientations(bookId, settings))
+	markReaderBookPrepared(editionKey, settings, orientation)
+	return (readerPreparationOrientations(settings, orientation) - readerPreparedOrientations(editionKey, settings))
 		.firstOrNull()
 }
 
