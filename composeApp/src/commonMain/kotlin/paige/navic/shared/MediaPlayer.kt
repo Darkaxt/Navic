@@ -193,7 +193,7 @@ abstract class MediaPlayerViewModel(
 		if (initialStateRestoreInvalidated) return
 		val account = playbackAccountBoundary?.capture()
 		if (account != null && account.ownerId == null) return
-		val savedJson = stateRepository.loadState()
+		val savedJson = stateRepository.loadStateForUi()
 		if (initialStateRestoreInvalidated) return
 		if (!savedJson.isNullOrBlank()) {
 			try {

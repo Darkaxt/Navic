@@ -17,9 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
 import paige.navic.domain.manager.PlaybackAccountBoundary
@@ -38,12 +40,20 @@ internal class AndroidPlaybackResumption(
 	private val persistentQueue: () -> Boolean,
 	private val loadState: suspend () -> String?,
 	private val mediaItemForSong: (DomainSong) -> MediaItem,
+	private val saveResumedState: suspend (String, String, () -> Boolean) -> Boolean,
 	private val mappingDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : AutoCloseable {
+	private data class RetainedQueue(
+		val account: PlaybackAccountBoundary.Lease,
+		val state: PlayerUiState,
+		val savedJson: String
+	)
+
 	private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
 	private var pendingJob: Job? = null
 	private var pendingFuture: SettableFuture<MediaSession.MediaItemsWithStartPosition>? = null
-	private var pendingSettings: Pair<PlaybackAccountBoundary.Lease, PlayerUiState>? = null
+	private var pendingSettings: RetainedQueue? = null
+	private var checkpointJob: Job? = null
 	private var generation = 0L
 	private var savedQueueEligible = true
 	private var rejectingCompletion = false
@@ -52,6 +62,7 @@ internal class AndroidPlaybackResumption(
 	private val overriddenSettings = mutableSetOf<Int>()
 	private val unregisterAccount = accountBoundary.register {
 		invalidate()
+		checkpointJob?.cancel()
 		overriddenSettings.clear()
 		savedQueueEligible = true
 	}
@@ -69,6 +80,7 @@ internal class AndroidPlaybackResumption(
 		invalidate()
 		if (command == Player.COMMAND_CHANGE_MEDIA_ITEMS || command == Player.COMMAND_SET_MEDIA_ITEM) {
 			// A clear/replacement beats disk state, including a save that has not completed yet.
+			checkpointJob?.cancel()
 			savedQueueEligible = false
 		}
 	}
@@ -95,12 +107,13 @@ internal class AndroidPlaybackResumption(
 			try {
 				check(!closed && savedQueueEligible && persistentQueue()) { "No eligible saved queue" }
 				check(account.ownerId != null) { "No active playback account" }
-				val state = withContext(mappingDispatcher) {
+				val (savedJson, state) = withContext(mappingDispatcher) {
 					val json = loadState()?.takeIf { it.isNotBlank() } ?: error("No saved playback state")
 					val decoded = Json.decodeFromString<PlayerUiState>(json)
-					decoded.forPlaybackOwner(account.ownerId, accountBoundary.legacyOwnerId)
+					val restored = decoded.forPlaybackOwner(account.ownerId, accountBoundary.legacyOwnerId)
 						?.let { restoredPlayerStateForPreferences(it, true, false) }
 						?: error("Saved playback state does not belong to the current account")
+					json to restored
 				}
 				check(state.queue.isNotEmpty()) { "Saved queue is empty" }
 				check(state.repeatMode in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL) { "Invalid saved repeat mode" }
@@ -114,7 +127,7 @@ internal class AndroidPlaybackResumption(
 				}
 				if (isForPlayback) {
 					check(requestGeneration == generation && player.mediaItemCount == 0) { "A newer queue owns the player" }
-					pendingSettings = account to state
+					pendingSettings = RetainedQueue(account, state, savedJson)
 				}
 				val progress = state.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
 				val position = (progress * state.queue[index].duration.inWholeMilliseconds.coerceAtLeast(0L)).toLong()
@@ -145,7 +158,8 @@ internal class AndroidPlaybackResumption(
 	}
 
 	fun onPlaylistInstalled(items: List<MediaItem>) {
-		val (account, state) = pendingSettings ?: return
+		val retained = pendingSettings ?: return
+		val (account, state) = retained
 		pendingSettings = null
 		if (!accountBoundary.isCurrent(account) || items.map { it.mediaId } != state.queue.map { it.id }) return
 		if (Player.COMMAND_SET_REPEAT_MODE !in overriddenSettings) player.repeatMode = state.repeatMode
@@ -161,6 +175,69 @@ internal class AndroidPlaybackResumption(
 			player.shuffleModeEnabled = state.isShuffleEnabled
 		}
 		savedQueueEligible = false
+		startCheckpointing(retained)
+	}
+
+	private fun startCheckpointing(retained: RetainedQueue) {
+		checkpointJob?.cancel()
+		checkpointJob = scope.launch {
+			val updates = Channel<Unit>(Channel.CONFLATED)
+			val listener = object : Player.Listener {
+				override fun onEvents(player: Player, events: Player.Events) {
+					if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+							Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED,
+							Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+							Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
+						updates.trySend(Unit)
+					}
+				}
+			}
+			val job = coroutineContext[Job]
+			val isStillCurrent = { job?.isActive == true && accountBoundary.isCurrent(retained.account) && persistentQueue() }
+			player.addListener(listener)
+			try {
+				var expectedJson = retained.savedJson
+				var previousState = retained.state
+				while (isStillCurrent()) {
+					val latest = checkpointState(previousState) ?: break
+					if (latest != previousState) {
+						val json = withContext(mappingDispatcher) { Json.encodeToString(latest) }
+						if (!saveResumedState(expectedJson, json, isStillCurrent)) break
+						expectedJson = json
+						previousState = latest
+					}
+					if (player.isPlaying) withTimeoutOrNull(5_000L) { updates.receive() } else updates.receive()
+				}
+			} catch (cancelled: CancellationException) {
+				throw cancelled
+			} catch (error: Exception) {
+				Logger.w("PlaybackRestore", "Could not checkpoint the resumed queue", error)
+			} finally {
+				player.removeListener(listener)
+				updates.close()
+			}
+		}
+	}
+
+	private fun checkpointState(previous: PlayerUiState): PlayerUiState? {
+		val queue = previous.queue
+		if (player.mediaItemCount != queue.size || queue.indices.any { player.getMediaItemAt(it).mediaId != queue[it].id }) return null
+		val index = player.currentMediaItemIndex
+		val song = queue.getOrNull(index) ?: return null
+		val duration = song.duration.inWholeMilliseconds
+		val progress = if (duration > 0) (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
+		return previous.copy(
+			currentIndex = index,
+			currentSong = song,
+			progress = progress,
+			isPaused = !player.playWhenReady,
+			upcomingIndexes = player.upcomingMediaItemIndexes(),
+			shuffleOrder = player.persistableShuffleOrder(),
+			isShuffleEnabled = player.shuffleModeEnabled,
+			repeatMode = player.repeatMode,
+			playbackSpeed = player.playbackParameters.speed,
+			playbackPitch = player.playbackParameters.pitch
+		)
 	}
 
 	private inline fun rejectedCompletion(complete: () -> Unit) {

@@ -82,7 +82,7 @@ class AndroidMediaPlayerViewModelSourceTest {
 		assertContains(cancellation, "playbackStateSynchronizer.cancelPendingRestore()")
 		val restore = base.substringAfter("private suspend fun restoreState()")
 			.substringBefore("private fun observeAndSaveState()")
-		val afterLoad = restore.substringAfter("stateRepository.loadState()")
+		val afterLoad = restore.substringAfter("stateRepository.loadStateForUi()")
 		assertTrue(afterLoad.indexOf("if (initialStateRestoreInvalidated) return") in
 			0 until afterLoad.indexOf("_uiState.value = stateToApply"))
 		assertContains(restore, "!initialStateRestoreInvalidated &&")

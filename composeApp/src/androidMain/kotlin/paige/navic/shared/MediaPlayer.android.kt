@@ -405,7 +405,7 @@ class PlaybackService : MediaSessionService(), KoinComponent {
 				downloadManager.allDownloads.first()
 				artworkResolver.updateArtistPhotoCache(artistPhotoCacheDao.observeArtistPhotoCache().first())
 				playerStateRepository.loadState()
-			}, itemFactory::toMediaItem)
+			}, itemFactory::toMediaItem, playerStateRepository::saveResumedState)
 		playbackResumption = resumption
 		mediaSession = MediaSession.Builder(this, stablePlaybackSessionPlayer(player,
 			resumption::allowsFrameworkPlaybackMutation, resumption::onPlaylistInstalled, ::allowsPlaybackStart,

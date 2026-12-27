@@ -1,6 +1,9 @@
 package paige.navic.shared
 
 import android.os.Looper
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -12,6 +15,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -24,6 +30,7 @@ import org.robolectric.annotation.Config
 import paige.navic.domain.manager.PlaybackAccountBoundary
 import paige.navic.domain.models.DomainExplicitStatus
 import paige.navic.domain.models.DomainSong
+import paige.navic.domain.repositories.PlayerStateRepository
 import paige.navic.ui.core.PlayerUiState
 import java.util.UUID
 import kotlin.test.Test
@@ -54,6 +61,35 @@ class AndroidPlaybackResumptionTest {
 			assertEquals(1.25f, fixture.player.playbackParameters.speed)
 			assertEquals(.95f, fixture.player.playbackParameters.pitch)
 			assertEquals("file", fixture.player.currentMediaItem?.localConfiguration?.uri?.scheme)
+		}
+	}
+
+	@Test
+	fun serviceOnlyPlaybackCheckpointsUntilTheUiTakesOver() = runTest {
+		val store = MemoryPreferencesStore()
+		PlayerStateRepository(store).saveState(Json.encodeToString(snapshot(3)))
+		val repository = PlayerStateRepository(store) // New process, same durable state.
+		Fixture(this, StandardTestDispatcher(testScheduler), repository::loadState,
+			save = repository::saveResumedState).use { fixture ->
+			fixture.controller.play()
+			fixture.drainController()
+			runCurrent()
+			fixture.drainController()
+			fixture.player.seekTo(1, 21_000L)
+			fixture.player.pause()
+			fixture.drainController()
+			runCurrent()
+			val resumed = Json.decodeFromString<PlayerUiState>(requireNotNull(repository.loadStateForUi()))
+			assertEquals(1, resumed.currentIndex)
+			assertEquals(.21f, resumed.progress, absoluteTolerance = .00001f)
+			assertTrue(resumed.isPaused)
+
+			val newerJson = Json.encodeToString(snapshot(1).copy(queue = listOf(song("newer"))))
+			repository.saveState(newerJson)
+			fixture.player.seekTo(2, 45_000L)
+			fixture.drainController()
+			runCurrent()
+			assertEquals(newerJson, repository.loadState())
 		}
 	}
 
@@ -251,15 +287,23 @@ class AndroidPlaybackResumptionTest {
 		}
 	}
 
+	private class MemoryPreferencesStore : DataStore<Preferences> {
+		override val data = MutableStateFlow(emptyPreferences())
+		private val updates = Mutex()
+		override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+			updates.withLock { transform(data.value).also { data.value = it } }
+	}
+
 	private class Fixture(
 		scope: CoroutineScope,
 		dispatcher: kotlinx.coroutines.CoroutineDispatcher,
 		load: suspend () -> String?,
-		enabled: () -> Boolean = { true }
+		enabled: () -> Boolean = { true },
+		save: suspend (String, String, () -> Boolean) -> Boolean = { _, _, _ -> false }
 	) : AutoCloseable {
 		val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
 		val boundary = PlaybackAccountBoundary("account", dispatcher = dispatcher)
-		val resumption = AndroidPlaybackResumption(scope, player, boundary, enabled, load, ::item, dispatcher)
+		val resumption = AndroidPlaybackResumption(scope, player, boundary, enabled, load, ::item, save, dispatcher)
 		private val session = MediaSession.Builder(ApplicationProvider.getApplicationContext(),
 			stablePlaybackSessionPlayer(player, resumption::allowsFrameworkPlaybackMutation, resumption::onPlaylistInstalled))
 			.setId(UUID.randomUUID().toString())
