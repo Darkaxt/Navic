@@ -225,7 +225,7 @@ private fun legacyReaderStartLocatorCandidate(
 		remoteCandidate
 	}
 
-private fun String?.readerProgressTimestampMillis(): Long? {
+internal fun String?.readerProgressTimestampMillis(): Long? {
 	val value = this?.trim()?.takeIf { it.isNotEmpty() } ?: return null
 	value.toLongOrNull()?.let { return it }
 	return runCatching { Instant.parse(value).toEpochMilliseconds() }.getOrNull()

@@ -185,7 +185,7 @@ class BinderyRepositoryProgressCacheTest {
 
 		assertEquals(listOf("https://bindery.example.com/opds"), apiClient.progressPutBaseUrls)
 		assertEquals(listOf(mapOf("X-Api-Key" to "secret")), apiClient.progressPutHeaders)
-		assertEquals(listOf(progress), apiClient.progressPutPayloads)
+		assertEquals(listOf(progress.copy(knownUpdatedAt = "")), apiClient.progressPutPayloads)
 		assertEquals(
 			listOf<Triple<String, String, String?>>(
 				Triple(
@@ -204,13 +204,14 @@ class BinderyRepositoryProgressCacheTest {
 		val allowFirstCommit = CompletableDeferred<Unit>()
 		val committed = mutableListOf<String?>()
 		val client = object : BinderyApiClient by FakeBinderyApiClient() {
-			override suspend fun putReadingProgress(baseUrl: String, requestHeaders: Map<String, String>, progress: BinderyReadingProgress) {
+			override suspend fun putReadingProgress(baseUrl: String, requestHeaders: Map<String, String>, progress: BinderyReadingProgress): BinderyProgressReply {
 				if (progress.textHref == "later.xhtml") {
 					firstSent.complete(Unit)
 					allowFirstCommit.await()
 				}
 				// Models Bindery's unconditional upsert on receipt, not a fictional latest-wins server.
 				committed += progress.textHref
+				return BinderyProgressReply()
 			}
 		}
 		val repository = configuredBinderyRepository(client, RecordingBinderyMetadataCache()) { 10_000L }

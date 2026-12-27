@@ -329,10 +329,11 @@ internal class FakeBinderyApiClient(
 		baseUrl: String,
 		requestHeaders: Map<String, String>,
 		progress: BinderyReadingProgress
-	) {
+	): BinderyProgressReply {
 		progressPutBaseUrls += baseUrl
 		progressPutHeaders += requestHeaders
 		progressPutPayloads += progress
+		return BinderyProgressReply()
 	}
 
 	override suspend fun fetchBookFindings(

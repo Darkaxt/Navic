@@ -13,7 +13,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -53,7 +52,7 @@ class BinderyRepository(
 	private val currentTimeMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
 	private val readerProgressScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-	private val readerProgressWriteMutex = Mutex()
+	private val readingProgressSync = BinderyReadingProgressSync(apiClient)
 
 	/** The configured OPDS base URL, as reader routes are built from it. */
 	val configuredOpdsBaseUrl: String get() = preferenceManager.binderyOpdsBaseUrl
@@ -609,7 +608,7 @@ class BinderyRepository(
 		alias: String? = null
 	): Result<BinderyReadingProgress> =
 		withConfiguredClient { baseUrl, headers ->
-			apiClient.fetchReadingProgress(baseUrl, headers, bookId, alias)
+			readingProgressSync.fetch(baseUrl, headers, bookId, alias)
 		}
 
 	/** Register each relocation before dispatching to IO, and outlive the reader that submitted it. */
@@ -621,11 +620,8 @@ class BinderyRepository(
 
 	suspend fun putReadingProgress(progress: BinderyReadingProgress): Result<Unit> =
 		withConfiguredClient { baseUrl, headers ->
-			readerProgressWriteMutex.withLock {
-				withContext(Dispatchers.IO) {
-					apiClient.putReadingProgress(baseUrl, headers, progress)
-					invalidateBinderyProgressMutation(baseUrl, progress.bookId)
-				}
+			readingProgressSync.upload(baseUrl, headers, progress) {
+				invalidateBinderyProgressMutation(baseUrl, progress.bookId)
 			}
 		}
 

@@ -51,7 +51,15 @@ data class BinderyReadingProgress(
 	val durationMs: Long? = null,
 	val progressFraction: Double? = null,
 	val completed: Boolean? = null,
-	val updatedAt: String? = null
+	val updatedAt: String? = null,
+	/** Upload only: the server's `updatedAt` this device last got for the book, "" for none. */
+	val knownUpdatedAt: String? = null
+)
+
+/** Bindery's answer to an uploaded position; [saved] is what it holds now, null when it did not say. */
+data class BinderyProgressReply(
+	val saved: BinderyReadingProgress? = null,
+	val conflict: Boolean = false
 )
 
 @Serializable

@@ -19,6 +19,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.encodeURLQueryComponent
+import kotlinx.serialization.decodeFromString
 import paige.navic.data.remote.NetworkClientFactory
 import paige.navic.domain.models.OptionalIntegrationHttpFailure
 
@@ -167,7 +168,7 @@ interface BinderyApiClient {
 		baseUrl: String,
 		requestHeaders: Map<String, String>,
 		progress: BinderyReadingProgress
-	)
+	): BinderyProgressReply
 
 	suspend fun fetchBookFindings(
 		baseUrl: String,
@@ -584,7 +585,7 @@ internal class KtorBinderyApiClient(
 		baseUrl: String,
 		requestHeaders: Map<String, String>,
 		progress: BinderyReadingProgress
-	) {
+	): BinderyProgressReply {
 		val path = binderyReadingProgressPath(progress.bookId, progress.alias)
 		val response = client.put(binderyEndpoint(baseUrl, path)) {
 			binderyJsonRequest(baseUrl, requestHeaders)
@@ -592,9 +593,16 @@ internal class KtorBinderyApiClient(
 			contentType(ContentType.Application.Json)
 			setBody(progress)
 		}
+		if (response.status == HttpStatusCode.Conflict) {
+			return BinderyProgressReply(saved = response.body<BinderyReadingProgress>(), conflict = true)
+		}
 		if (!response.status.isSuccess()) {
 			throw BinderyApiException(response.status, binderyHttpErrorMessage("Bindery reading progress", response.status))
 		}
+		// The position is saved; an unreadable answer only costs the next upload one more exchange.
+		val answer = response.bodyAsText()
+		val saved = runCatching { BinderyJson.decodeFromString<BinderyReadingProgress>(answer) }.getOrNull()
+		return BinderyProgressReply(saved = saved)
 	}
 
 	override suspend fun fetchBookFindings(
