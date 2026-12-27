@@ -905,23 +905,6 @@ class NavicReaderRuntime {
     }
   }
 
-  // The list is complete: a highlight painted before and missing now was deleted.
-  async applyHighlights(highlights) {
-    const listed = new Set((highlights || []).map(highlight => highlight.cfi))
-    for (const cfi of this.paintedHighlights || []) {
-      if (listed.has(cfi)) continue
-      try {
-        await this.view?.deleteAnnotation?.({ value: cfi })
-      } catch (error) {
-        reportError(error, 'highlight_failed')
-      }
-    }
-    this.paintedHighlights = listed
-    for (const highlight of highlights || []) {
-      await this.applyHighlight(highlight)
-    }
-  }
-
   stopMediaOverlayProgressAnimation() {
     this.mediaOverlayProgressAnimationToken += 1
     this.mediaOverlayProgressAnimationKey = ''
