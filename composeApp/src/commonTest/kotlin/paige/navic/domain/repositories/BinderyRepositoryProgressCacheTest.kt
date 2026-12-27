@@ -4,7 +4,11 @@ import paige.navic.data.remote.bindery.*
 
 import com.russhwolf.settings.MapSettings
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -192,6 +196,35 @@ class BinderyRepositoryProgressCacheTest {
 			),
 			metadataCache.clearedPayloads
 		)
+	}
+
+	@Test
+	fun nextReaderProgressWaitsForTheOutstandingPutEvenWhenRewinding() = runTest {
+		val firstSent = CompletableDeferred<Unit>()
+		val allowFirstCommit = CompletableDeferred<Unit>()
+		val committed = mutableListOf<String?>()
+		val client = object : BinderyApiClient by FakeBinderyApiClient() {
+			override suspend fun putReadingProgress(baseUrl: String, requestHeaders: Map<String, String>, progress: BinderyReadingProgress) {
+				if (progress.textHref == "later.xhtml") {
+					firstSent.complete(Unit)
+					allowFirstCommit.await()
+				}
+				// Models Bindery's unconditional upsert on receipt, not a fictional latest-wins server.
+				committed += progress.textHref
+			}
+		}
+		val repository = configuredBinderyRepository(client, RecordingBinderyMetadataCache()) { 10_000L }
+		val earlierEvent = BinderyReadingProgress(bookId = "1", textHref = "later.xhtml", progressFraction = 0.6)
+		val laterEvent = earlierEvent.copy(textHref = "earlier.xhtml", progressFraction = 0.3)
+		val first = async(start = CoroutineStart.UNDISPATCHED) { repository.putReadingProgress(earlierEvent).getOrThrow() }
+		firstSent.await()
+		val second = async(start = CoroutineStart.UNDISPATCHED) { repository.putReadingProgress(laterEvent).getOrThrow() }
+		val premature = committed.toList()
+		allowFirstCommit.complete(Unit)
+		first.await()
+		second.await()
+		assertEquals(emptyList(), premature)
+		assertEquals(listOf("later.xhtml", "earlier.xhtml"), committed)
 	}
 
 	@Test

@@ -364,11 +364,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 							progress = companionProgress
 						)
 				}
-				coroutineScope.launch(Dispatchers.IO) {
-					binderyRepository.putReadingProgress(progress).onFailure { error ->
-						Logger.w(ReaderScreenTag, "Reader progress save failed", error)
-					}
-				}
+				binderyRepository.enqueueReadingProgress(localProgress)
 			}
 		)
 		step.readaloudReaderInteraction?.let { interaction ->

@@ -1889,12 +1889,8 @@ class ReaderKomikkuBackboneResetTest {
 			"ReaderScreen must obtain BinderyRepository at the app boundary for persisted reading progress."
 		)
 		assertTrue(
-			readerScreenText.contains("rememberCoroutineScope()"),
-			"ReaderScreen should launch progress persistence from a Compose-owned scope."
-		)
-		assertTrue(
-			readerScreenText.contains("putReadingProgress(progress)"),
-			"ReaderScreen must persist ReaderCoordinatorStep.progressToSave through BinderyRepository."
+			readerScreenText.contains("enqueueReadingProgress(localProgress)"),
+			"ReaderScreen must hand timestamped progress to the repository so ordered writes survive a reader close."
 		)
 		assertFalse(
 			readerScreenText.contains("fun applyCoordinatorStep(step: ReaderCoordinatorStep) {\r\n\t\tcoordinator = step.coordinator\r\n\t}") ||
