@@ -35,7 +35,7 @@ class VisualEnrichmentSourceTest {
 		assertContains(viewModel, "lastLidaClipsPrefetchKey = null")
 		assertContains(discovered, "canStartRequest = { canRequestVisualContent(song.id) }")
 		val downloads = source("domain/manager/LidaClipDownloadManager.kt")
-		val admission = downloads.substringAfter("val activeDownload = activeDownloadsMutex.withLock")
+		val admission = downloads.substringAfter("private suspend fun startOrJoinDownload(", "")
 		assertTrue(admission.indexOf("if (!canStartRequest()) return@withLock null") < admission.indexOf("job.start()"))
 		val lyricsLookup = viewModel.substringAfter("private fun loadLyrics(")
 		assertTrue(lyricsLookup.indexOf("if (!canRequestVisualContent(song.id)) return") <
