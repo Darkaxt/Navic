@@ -776,6 +776,32 @@ class ReaderPageQaFaultRegistryTest {
 	}
 
 	@Test
+	fun longQaSessionsKeepAcceptingFaultsWithoutForgettingActiveOrRecentRequests() {
+		val registration = ReaderPageQaFaultControl.attach(registry)
+		val pause = ReaderPageQaFault.DelayNextRelocationAcknowledgement
+		val oneShot = ReaderPageQaFault.FailNextPersistence
+		try {
+			assertTrue(ReaderPageQaFaultControl.enqueue("long-session-held", pause))
+			assertTrue(registry.pauseRelocationAck("held-relocation") {})
+			repeat(160) { index ->
+				val id = "long-session-$index"
+				assertTrue(ReaderPageQaFaultControl.enqueue(id, oneShot), "Could not accept $id")
+				val applied = registry.consumeAndApply(
+					oneShot,
+					ReaderPageQaFaultOperationContext(publicationEpoch = 1L, persistenceAttemptId = index.toLong())
+				)
+				assertEquals(id, applied?.ticket?.requestId)
+			}
+			assertFalse(ReaderPageQaFaultControl.enqueue("long-session-held", pause))
+			assertFalse(ReaderPageQaFaultControl.enqueue("long-session-159", oneShot))
+			assertTrue(ReaderPageQaFaultControl.releaseRelocationAck("long-session-release"))
+		} finally {
+			ReaderPageQaFaultControl.clear("long-session-clear")
+			ReaderPageQaFaultControl.detach(registration)
+		}
+	}
+
+	@Test
 	fun replacementRegistrationSurvivesLateDetachFromOldHost() {
 		val oldRegistry = ReaderPageQaFaultRegistry()
 		val replacementRegistry = ReaderPageQaFaultRegistry()
