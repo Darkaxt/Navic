@@ -22,7 +22,8 @@ class AndroidDatabaseMigrationPolicySourceTest {
 			"CacheDatabaseMigration20To21",
 			"CacheDatabaseMigration21To22",
 			"CacheDatabaseMigration22To23",
-			"CacheDatabaseMigration23To24"
+			"CacheDatabaseMigration23To24",
+			"CacheDatabaseMigration24To25"
 		).forEach { migration ->
 			assertTrue(migration in source, "$migration must remain registered")
 		}

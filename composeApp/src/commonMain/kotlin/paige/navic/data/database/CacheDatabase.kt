@@ -34,7 +34,7 @@ import paige.navic.data.database.entities.SongEntity
 import paige.navic.data.database.entities.SyncActionEntity
 
 @Database(
-	version = 24,
+	version = 25,
 	entities = [
 		AlbumEntity::class,
 		GenreEntity::class,

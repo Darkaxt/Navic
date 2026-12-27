@@ -4,6 +4,7 @@ import dev.zt64.subsonic.api.model.SubsonicException
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -14,6 +15,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -43,6 +46,7 @@ data class SyncState(
 	val deadLetterCount: Int = 0
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SyncManager(
 	private val repository: DbRepository,
 	private val syncDao: SyncActionDao,
@@ -95,7 +99,9 @@ class SyncManager(
 			awaitCancellation()
 		}
 		scope.launch {
-			syncDao.observeDeadLetterCount().collect { count ->
+			sessionManager.ownerId.flatMapLatest { ownerId ->
+				ownerId?.let(syncDao::observeDeadLetterCount) ?: flowOf(0)
+			}.collect { count ->
 				syncState.update { it.copy(deadLetterCount = count) }
 			}
 		}
@@ -139,12 +145,14 @@ class SyncManager(
 	}
 
 	fun enqueueAction(actionType: SyncActionType, itemId: String) {
+		val ownerId = sessionManager.ownerId.value ?: return
 		sessionLifetime.currentScope()?.launch {
 			syncDao.enqueue(
 				SyncActionEntity(
 					actionType = actionType,
 					itemId = itemId,
-					createdAtEpochMs = Clock.System.now().toEpochMilliseconds()
+					createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
+					ownerId = ownerId
 				)
 			)
 			requestSync()
@@ -207,7 +215,8 @@ class SyncManager(
 	private suspend fun scheduleNextRetryWakeup() {
 		retryWakeJob?.cancel()
 		val nowEpochMs = Clock.System.now().toEpochMilliseconds()
-		val nextRetryEpochMs = syncDao.getNextRetryEpochMs(nowEpochMs) ?: return
+		val ownerId = sessionManager.ownerId.value ?: return
+		val nextRetryEpochMs = syncDao.getNextRetryEpochMs(ownerId, nowEpochMs) ?: return
 		retryWakeJob = scope.launch {
 			delay((nextRetryEpochMs - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0L))
 			requestSync()
@@ -215,7 +224,8 @@ class SyncManager(
 	}
 
 	private suspend fun processDueQueueActions() {
-		val actions = syncDao.getDueActions(Clock.System.now().toEpochMilliseconds())
+		val ownerId = sessionManager.ownerId.value ?: return
+		val actions = syncDao.getDueActions(ownerId, Clock.System.now().toEpochMilliseconds())
 		if (actions.isEmpty()) return
 
 		processOrderedSyncActions(

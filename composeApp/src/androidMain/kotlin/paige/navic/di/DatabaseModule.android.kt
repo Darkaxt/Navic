@@ -32,7 +32,8 @@ actual val databaseModule = module {
 				CacheDatabaseMigration20To21,
 				CacheDatabaseMigration21To22,
 				CacheDatabaseMigration22To23,
-				CacheDatabaseMigration23To24
+				CacheDatabaseMigration23To24,
+				CacheDatabaseMigration24To25(get<DownloadAccountIdentity>().startupOwnerId)
 			)
 			.build()
 		runBlocking(Dispatchers.IO) {

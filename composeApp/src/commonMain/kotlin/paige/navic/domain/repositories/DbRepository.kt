@@ -29,7 +29,6 @@ import paige.navic.data.database.dao.LyricDao
 import paige.navic.data.database.dao.PlaylistDao
 import paige.navic.data.database.dao.RadioDao
 import paige.navic.data.database.dao.SongDao
-import paige.navic.data.database.dao.SyncActionDao
 import paige.navic.data.database.entities.AlbumEntity
 import paige.navic.data.database.entities.PlaylistEntity
 import paige.navic.data.database.entities.PlaylistSongCrossRef
@@ -106,7 +105,6 @@ class DbRepository(
 	private val artistDao: ArtistDao,
 	private val radioDao: RadioDao,
 	private val lyricDao: LyricDao,
-	private val syncDao: SyncActionDao,
 	private val sessionManager: SessionManager
 ) {
 	private val concurrentRequestLimit = Semaphore(LIBRARY_SYNC_NETWORK_CONCURRENCY)
@@ -129,7 +127,6 @@ class DbRepository(
 		artistDao.clearAllArtists()
 		radioDao.clearAllRadios()
 		lyricDao.clearAllLyrics()
-		syncDao.clearAllActions()
 		Logger.i("DbRepository", "Database wiped completely.")
 	}
 

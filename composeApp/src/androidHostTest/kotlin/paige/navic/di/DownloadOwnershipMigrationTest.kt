@@ -264,6 +264,25 @@ class DownloadOwnershipMigrationTest {
 		}
 	}
 
+	@Test
+	fun pendingMusicChangesMigrateToTheSignedInAccount() {
+		runBlocking {
+			val file = temporaryDatabaseFile()
+			JdbcSQLiteDriver().open(file.absolutePath).use { connection ->
+				connection.execute("CREATE TABLE SyncActionEntity (id INTEGER PRIMARY KEY, itemId TEXT NOT NULL)")
+				connection.execute("INSERT INTO SyncActionEntity VALUES (1, 'song')")
+
+				CacheDatabaseMigration24To25("alice").migrate(connection)
+
+				connection.prepare("SELECT ownerId FROM SyncActionEntity").use { statement ->
+					assertTrue(statement.step())
+					assertEquals("alice", statement.getText(0))
+				}
+			}
+			file.delete()
+		}
+	}
+
 	private fun temporaryDatabaseFile(): File =
 		File.createTempFile("navic-download-migration-", ".db").apply { delete() }
 }

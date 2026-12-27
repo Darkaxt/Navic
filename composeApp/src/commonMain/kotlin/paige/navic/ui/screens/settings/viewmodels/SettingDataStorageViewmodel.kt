@@ -19,6 +19,7 @@ import paige.navic.data.database.mappers.toDomainModel
 import paige.navic.domain.manager.ConnectivityManager
 import paige.navic.domain.manager.DownloadManager
 import paige.navic.domain.manager.StorageManager
+import paige.navic.domain.manager.SessionManager
 import paige.navic.domain.manager.SyncManager
 import paige.navic.domain.models.downloadQueueDownloads
 import paige.navic.domain.repositories.DbRepository
@@ -28,6 +29,7 @@ class SettingsDataStorageViewModel(
 	private val syncManager: SyncManager,
 	private val dbRepository: DbRepository,
 	private val syncDao: SyncActionDao,
+	private val sessionManager: SessionManager,
 	private val downloadManager: DownloadManager,
 	private val storageManager: StorageManager,
 	private val songRepository: SongRepository,
@@ -99,7 +101,8 @@ class SettingsDataStorageViewModel(
 
 	private fun loadPendingActions() {
 		viewModelScope.launch(Dispatchers.IO) {
-			_pendingActionCount.value = syncDao.getPendingActions().size
+			_pendingActionCount.value = sessionManager.ownerId.value
+				?.let { syncDao.getPendingActions(it).size } ?: 0
 		}
 	}
 
@@ -111,14 +114,13 @@ class SettingsDataStorageViewModel(
 		viewModelScope.launch(Dispatchers.IO) {
 			dbRepository.removeEverything()
 			syncManager.stopPeriodicSync()
-			_pendingActionCount.value = 0
 		}
 		triggerManualSync()
 	}
 
 	fun removeAllActions() {
 		viewModelScope.launch(Dispatchers.IO) {
-			syncDao.clearAllActions()
+			sessionManager.ownerId.value?.let { syncDao.clearActions(it) }
 			_pendingActionCount.value = 0
 		}
 	}

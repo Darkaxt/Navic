@@ -123,7 +123,7 @@ class AccountDownloadRegistryTest {
 		val identity = DownloadAccountIdentity(settings)
 		val originalOwner = identity.ownerId.value!!
 		val lifetime = AuthenticatedSessionLifetime()
-		val session = SessionManager(settings, PreferenceManager(settings), cache.syncActionDao(),
+		val session = SessionManager(settings, PreferenceManager(settings),
 			lifetime, SubsonicClientFactory(), ArtworkColorManager(cache.artworkColorDao()), identity,
 			PlaybackAccountBoundary(identity.startupOwnerId, identity.legacyOwnerId, UnconfinedTestDispatcher()))
 		dao.insertDownload(row(originalOwner))
@@ -171,7 +171,7 @@ class AccountDownloadRegistryTest {
 		}
 		val identity = DownloadAccountIdentity(settings)
 		val lifetime = AuthenticatedSessionLifetime()
-		val session = SessionManager(settings, PreferenceManager(settings), cache.syncActionDao(),
+		val session = SessionManager(settings, PreferenceManager(settings),
 			lifetime, SubsonicClientFactory(), ArtworkColorManager(cache.artworkColorDao()), identity,
 			PlaybackAccountBoundary(identity.startupOwnerId, identity.legacyOwnerId, UnconfinedTestDispatcher()))
 		val outgoing = lifetime.currentScope()!!

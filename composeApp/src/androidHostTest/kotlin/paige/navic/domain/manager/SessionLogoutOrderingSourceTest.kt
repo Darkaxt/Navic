@@ -2,16 +2,17 @@ package paige.navic.domain.manager
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SessionLogoutOrderingSourceTest {
 	@Test
-	fun logoutJoinsSessionBeforeClearingQueueAndCredentials() {
+	fun logoutJoinsSessionBeforeClearingCredentialsAndKeepsPendingChanges() {
 		val source = sourceFile().readText()
 		val logout = source.substringAfter("suspend fun logout()")
-			.substringBefore("private suspend fun clearOutgoingSyncState()")
+			.substringBefore("fun refreshClient()")
 		val endSession = logout.indexOf("sessionLifetime.endSession()")
-		val clearQueue = logout.indexOf("clearOutgoingSyncState()")
+		val clearQueue = logout.indexOf("resetLibrarySyncTimes()")
 		val clearArtwork = logout.indexOf("artworkColorManager.clear()")
 		val clearUsername = logout.indexOf("settings[\"username\"] = null")
 
@@ -19,7 +20,7 @@ class SessionLogoutOrderingSourceTest {
 		assertTrue(clearQueue > endSession)
 		assertTrue(clearArtwork > clearQueue)
 		assertTrue(clearUsername > clearArtwork)
-		assertTrue("syncActionDao.clearAllActions()" in source)
+		assertFalse("syncActionDao" in source, "Sign-out must keep changes that were not sent yet")
 		assertTrue("withContext(NonCancellable)" in logout)
 	}
 

@@ -90,6 +90,17 @@ internal object CacheDatabaseMigration23To24 : Migration(23, 24) {
 	}
 }
 
+internal class CacheDatabaseMigration24To25(private val signedInOwnerId: String?) : Migration(24, 25) {
+	override suspend fun migrate(connection: SQLiteConnection) {
+		connection.execute("ALTER TABLE SyncActionEntity ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+		// Sign-out used to empty this table, so every row belongs to the signed-in account.
+		connection.prepare("UPDATE SyncActionEntity SET ownerId = ?").use { statement ->
+			statement.bindText(1, signedInOwnerId.orEmpty())
+			statement.step()
+		}
+	}
+}
+
 internal suspend fun migrateLegacyDownloadRegistry(
 	cacheDatabasePath: String,
 	downloadDao: DownloadDao,

@@ -35,7 +35,6 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -225,8 +224,10 @@ class PlaybackService : MediaSessionService(), KoinComponent {
 			}
 		}
 
-		val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-			.setDefaultRequestProperties(preferenceManager.serverRequestHeadersMap())
+		val httpDataSourceFactory = ServerScopedHttpDataSourceFactory(
+			serverUrl = sessionManager::serverUrl,
+			serverHeaders = preferenceManager.serverRequestHeadersMap()
+		)
 		val streamDataSourceFactory = NavidromeCachedTranscodeDataSource.Factory(
 			httpDataSourceFactory,
 			NavidromeCachedTranscodeDataSource.Policy(onUncachedFallback = { songId, waitedMs ->

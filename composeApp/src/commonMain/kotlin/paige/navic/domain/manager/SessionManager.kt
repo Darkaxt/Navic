@@ -10,13 +10,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import paige.navic.data.database.dao.SyncActionDao
 import paige.navic.data.remote.SubsonicClientFactory
 
 class SessionManager(
 	private val settings: Settings,
 	private val preferenceManager: PreferenceManager,
-	private val syncActionDao: SyncActionDao,
 	private val sessionLifetime: AuthenticatedSessionLifetime,
 	private val clientFactory: SubsonicClientFactory,
 	private val artworkColorManager: ArtworkColorManager,
@@ -47,6 +45,9 @@ class SessionManager(
 
 	private fun storedInstanceUrl(): String =
 		normalizeSubsonicInstanceUrl(settings.getString("instanceUrl", ""))
+
+	/** Address of the configured music server. */
+	fun serverUrl(): String = storedInstanceUrl()
 
 	private fun createClient(
 		instanceUrl: String,
@@ -86,7 +87,7 @@ class SessionManager(
 				sessionLifetime.endSession()
 				playbackAccountBoundary.transitionTo(musicDownloadOwnerId(normalizedInstanceUrl, username))
 				if (accountChanged) {
-					clearOutgoingSyncState()
+					resetLibrarySyncTimes()
 					artworkColorManager.clear()
 				}
 
@@ -108,7 +109,7 @@ class SessionManager(
 				downloadAccountIdentity.deactivate()
 				sessionLifetime.endSession()
 				playbackAccountBoundary.transitionTo(null)
-				clearOutgoingSyncState()
+				resetLibrarySyncTimes()
 				artworkColorManager.clear()
 				settings["username"] = null
 				settings["password"] = null
@@ -118,8 +119,8 @@ class SessionManager(
 		}
 	}
 
-	private suspend fun clearOutgoingSyncState() {
-		syncActionDao.clearAllActions()
+	/** Pending changes stay in the database: they belong to their account and wait for its return. */
+	private fun resetLibrarySyncTimes() {
 		preferenceManager.lastFullSyncTime = 0L
 		preferenceManager.lastCompleteLibrarySyncTime = 0L
 	}
