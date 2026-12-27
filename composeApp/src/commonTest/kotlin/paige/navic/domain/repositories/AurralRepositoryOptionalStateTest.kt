@@ -77,6 +77,39 @@ class AurralRepositoryOptionalStateTest {
 	}
 
 	@Test
+	fun switchingAccountsAtTheSameUrlNeverReadsThePreviousAccountsDiscovery() = runBlocking {
+		var now = 1_000L
+		val cache = RecordingOptionalAurralMetadataCache()
+		val preferences = preferences().apply { aurralUsername = "first-listener" }
+		val first = AurralRepository(
+			preferenceManager = preferences,
+			apiClient = OptionalStateAurralApiClient(discovery = AurralDiscoverySummary(
+				recommendations = listOf(AurralDiscoverArtist(id = "seed-1", name = "First Listener Artist"))
+			)),
+			nowMillis = { now },
+			metadataCache = cache
+		)
+		assertIs<OptionalIntegrationResult.Available<AurralDiscoverySummary>>(
+			first.getDiscoveryOptional(hydrateMissingImages = false)
+		)
+		preferences.aurralUsername = "second-listener"
+		val second = AurralRepository(
+			preferenceManager = preferences,
+			apiClient = OptionalStateAurralApiClient(failure = IllegalStateException("offline")),
+			nowMillis = { now },
+			metadataCache = cache
+		)
+		assertIs<OptionalIntegrationResult.Unavailable>(second.getDiscoveryOptional(hydrateMissingImages = false))
+		now += AURRAL_METADATA_CACHE_FRESH_MILLIS + 1
+		assertIs<OptionalIntegrationResult.Unavailable>(second.getDiscoveryOptional(hydrateMissingImages = false))
+		preferences.aurralUsername = "first-listener"
+		val restored = assertIs<OptionalIntegrationResult.Stale<AurralDiscoverySummary>>(
+			second.getDiscoveryOptional(hydrateMissingImages = false)
+		)
+		assertEquals("First Listener Artist", restored.data.recommendations.single().name)
+	}
+
+	@Test
 	fun liveDiscoveryFailuresRemainTyped() = runBlocking {
 		val unauthorized = repository(
 			failure = AurralApiException(HttpStatusCode.Unauthorized, "Unauthorized")

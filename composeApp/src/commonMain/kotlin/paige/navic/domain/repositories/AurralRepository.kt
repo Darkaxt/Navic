@@ -181,6 +181,7 @@ class AurralRepository(
 		if (baseUrlError != null) return Result.failure(IllegalStateException(baseUrlError))
 		val baseUrl = configuredAurralBaseUrl(preferenceManager.aurralBaseUrl)
 			?: return Result.failure(IllegalStateException(AURRAL_BASE_URL_REQUIRED_MESSAGE))
+		val account = preferenceManager.aurralUsername.trim()
 		val requestHeaders = aurralApiRequestHeaders(baseUrl)
 
 		return runCatching {
@@ -188,7 +189,8 @@ class AurralRepository(
 				baseUrl = baseUrl,
 				payloadType = AurralMetadataPayloadType.Discovery,
 				path = "summary",
-				operation = "Aurral discovery"
+				operation = "Aurral discovery",
+				discoveryAccount = account
 			) {
 				apiClient.fetchDiscovery(baseUrl, requestHeaders)
 			}
@@ -198,11 +200,13 @@ class AurralRepository(
 						libraryArtists = getCachedLibraryArtists(baseUrl, requestHeaders)
 					)
 				}
-			if (hydrateMissingImages) {
+			val hydrated = if (hydrateMissingImages) {
 				hydrateMissingDiscoveryArtistImages(baseUrl, requestHeaders, discovery)
 			} else {
 				discovery
 			}
+			ensureCurrentDiscoveryAccount(baseUrl, account)
+			hydrated
 		}.onFailure { error ->
 			Logger.w(TAG, "Aurral discovery failed", error)
 		}
@@ -229,6 +233,7 @@ class AurralRepository(
 				kind = OptionalIntegrationFailureKind.Misconfigured,
 				message = AURRAL_BASE_URL_REQUIRED_MESSAGE
 			)
+		val account = preferenceManager.aurralUsername.trim()
 		val requestHeaders = aurralApiRequestHeaders(baseUrl)
 
 		return runCatching {
@@ -236,7 +241,8 @@ class AurralRepository(
 				baseUrl = baseUrl,
 				payloadType = AurralMetadataPayloadType.Discovery,
 				path = if (hydrateMissingImages) "summary" else "summary-base",
-				operation = "Aurral discovery"
+				operation = "Aurral discovery",
+				discoveryAccount = account
 			) {
 				if (hydrateMissingImages) {
 					apiClient.fetchDiscovery(baseUrl, requestHeaders)
@@ -254,6 +260,7 @@ class AurralRepository(
 					summary
 				}
 			}
+			ensureCurrentDiscoveryAccount(baseUrl, account)
 			payload.copy(data = discovery)
 		}.fold(
 			onSuccess = { payload ->
@@ -281,6 +288,7 @@ class AurralRepository(
 		if (baseUrlError != null) return Result.failure(IllegalStateException(baseUrlError))
 		val baseUrl = configuredAurralBaseUrl(preferenceManager.aurralBaseUrl)
 			?: return Result.failure(IllegalStateException(AURRAL_BASE_URL_REQUIRED_MESSAGE))
+		val account = preferenceManager.aurralUsername.trim()
 		val requestHeaders = aurralApiRequestHeaders(baseUrl)
 
 		return runCatching {
@@ -288,7 +296,8 @@ class AurralRepository(
 				baseUrl = baseUrl,
 				payloadType = AurralMetadataPayloadType.Discovery,
 				path = "summary-base",
-				operation = "Aurral base discovery"
+				operation = "Aurral base discovery",
+				discoveryAccount = account
 			) {
 				apiClient.fetchDiscoveryBase(baseUrl, requestHeaders)
 			}
@@ -297,7 +306,7 @@ class AurralRepository(
 						discovery = summary,
 						libraryArtists = getCachedLibraryArtists(baseUrl, requestHeaders)
 					)
-				}
+				}.also { ensureCurrentDiscoveryAccount(baseUrl, account) }
 		}.onFailure { error ->
 			Logger.w(TAG, "Aurral base discovery failed", error)
 		}
@@ -309,6 +318,7 @@ class AurralRepository(
 		if (baseUrlError != null) return Result.failure(IllegalStateException(baseUrlError))
 		val baseUrl = configuredAurralBaseUrl(preferenceManager.aurralBaseUrl)
 			?: return Result.failure(IllegalStateException(AURRAL_BASE_URL_REQUIRED_MESSAGE))
+		val account = preferenceManager.aurralUsername.trim()
 		val requestHeaders = aurralApiRequestHeaders(baseUrl)
 
 		return runCatching {
@@ -316,14 +326,15 @@ class AurralRepository(
 				baseUrl = baseUrl,
 				payloadType = AurralMetadataPayloadType.Discovery,
 				path = "recently-added",
-				operation = "Aurral recently added artists"
+				operation = "Aurral recently added artists",
+				discoveryAccount = account
 			) {
 				apiClient.fetchRecentlyAddedArtists(baseUrl, requestHeaders)
 			}
 			localState.withLibraryArtists(
 				discovery = AurralDiscoverySummary(recentlyAdded = recentlyAdded),
 				libraryArtists = getCachedLibraryArtists(baseUrl, requestHeaders)
-			).recentlyAdded
+			).recentlyAdded.also { ensureCurrentDiscoveryAccount(baseUrl, account) }
 		}.onFailure { error ->
 			Logger.w(TAG, "Aurral recently added discovery failed", error)
 		}
@@ -348,6 +359,7 @@ class AurralRepository(
 				kind = OptionalIntegrationFailureKind.Misconfigured,
 				message = AURRAL_BASE_URL_REQUIRED_MESSAGE
 			)
+		val account = preferenceManager.aurralUsername.trim()
 		val requestHeaders = aurralApiRequestHeaders(baseUrl)
 
 		return runCatching {
@@ -355,7 +367,8 @@ class AurralRepository(
 				baseUrl = baseUrl,
 				payloadType = AurralMetadataPayloadType.Discovery,
 				path = "recently-added",
-				operation = "Aurral recently added artists"
+				operation = "Aurral recently added artists",
+				discoveryAccount = account
 			) {
 				apiClient.fetchRecentlyAddedArtists(baseUrl, requestHeaders)
 			}
@@ -364,7 +377,7 @@ class AurralRepository(
 					discovery = AurralDiscoverySummary(recentlyAdded = payload.data),
 					libraryArtists = getCachedLibraryArtists(baseUrl, requestHeaders)
 				).recentlyAdded
-			)
+			).also { ensureCurrentDiscoveryAccount(baseUrl, account) }
 		}.toOptionalIntegrationResult(List<AurralDiscoverArtist>::isEmpty)
 	}
 
@@ -374,6 +387,7 @@ class AurralRepository(
 		if (baseUrlError != null) return Result.failure(IllegalStateException(baseUrlError))
 		val baseUrl = configuredAurralBaseUrl(preferenceManager.aurralBaseUrl)
 			?: return Result.failure(IllegalStateException(AURRAL_BASE_URL_REQUIRED_MESSAGE))
+		val account = preferenceManager.aurralUsername.trim()
 		val requestHeaders = aurralApiRequestHeaders(baseUrl)
 
 		return runCatching {
@@ -381,7 +395,8 @@ class AurralRepository(
 				baseUrl = baseUrl,
 				payloadType = AurralMetadataPayloadType.Discovery,
 				path = "recent-releases",
-				operation = "Aurral recent releases"
+				operation = "Aurral recent releases",
+				discoveryAccount = account
 			) {
 				apiClient.fetchRecentReleases(baseUrl, requestHeaders)
 			}
@@ -409,6 +424,7 @@ class AurralRepository(
 				kind = OptionalIntegrationFailureKind.Misconfigured,
 				message = AURRAL_BASE_URL_REQUIRED_MESSAGE
 			)
+		val account = preferenceManager.aurralUsername.trim()
 		val requestHeaders = aurralApiRequestHeaders(baseUrl)
 
 		return runCatching {
@@ -416,7 +432,8 @@ class AurralRepository(
 				baseUrl = baseUrl,
 				payloadType = AurralMetadataPayloadType.Discovery,
 				path = "recent-releases",
-				operation = "Aurral recent releases"
+				operation = "Aurral recent releases",
+				discoveryAccount = account
 			) {
 				apiClient.fetchRecentReleases(baseUrl, requestHeaders)
 			}
@@ -1061,12 +1078,18 @@ class AurralRepository(
 			preferenceManager.markIntegrationServiceDown(IntegrationService.Aurral)
 		}
 
+	private fun ensureCurrentDiscoveryAccount(baseUrl: String, account: String) {
+		check(preferenceManager.aurralEnabled && baseUrl == configuredAurralBaseUrl(preferenceManager.aurralBaseUrl) &&
+			account == preferenceManager.aurralUsername.trim()) { "Aurral discovery account changed." }
+	}
+
 	private suspend inline fun <reified T> cachedAurralPayload(
 		baseUrl: String,
 		payloadType: String,
 		path: String,
 		operation: String,
 		useFreshCache: Boolean = true,
+		discoveryAccount: String? = null,
 		crossinline fetch: suspend () -> T
 	): T = cachedAurralPayloadWithSource(
 		baseUrl = baseUrl,
@@ -1074,6 +1097,7 @@ class AurralRepository(
 		path = path,
 		operation = operation,
 		useFreshCache = useFreshCache,
+		discoveryAccount = discoveryAccount,
 		fetch = fetch
 	).data
 
@@ -1083,9 +1107,13 @@ class AurralRepository(
 		path: String,
 		operation: String,
 		useFreshCache: Boolean = true,
+		discoveryAccount: String? = null,
 		crossinline fetch: suspend () -> T
 	): CachedPayload<T> {
-		val cacheKey = aurralMetadataCacheKey(baseUrl, payloadType, path)
+		// Use the login identity, not a rotating bearer or a reusable unscoped legacy row.
+		val scopedPath = discoveryAccount?.let { "$path|account:${it.length}:$it" } ?: path
+		val cacheKey = aurralMetadataCacheKey(baseUrl, payloadType, scopedPath)
+		discoveryAccount?.let { ensureCurrentDiscoveryAccount(baseUrl, it) }
 		val currentTime = nowMillis()
 		val cached = runCatching { metadataCache.get(cacheKey) }
 			.onFailure { error ->
@@ -1095,6 +1123,7 @@ class AurralRepository(
 			}
 			.getOrNull()
 		currentCoroutineContext().ensureActive()
+		discoveryAccount?.let { ensureCurrentDiscoveryAccount(baseUrl, it) }
 		if (useFreshCache) {
 			cached
 				?.takeIf { it.isFreshAurralMetadata(currentTime) }
@@ -1105,6 +1134,7 @@ class AurralRepository(
 		return try {
 			val payload = fetch().also { payload ->
 				currentCoroutineContext().ensureActive()
+				discoveryAccount?.let { ensureCurrentDiscoveryAccount(baseUrl, it) }
 				preferenceManager.markIntegrationServiceAvailable(IntegrationService.Aurral)
 				runCatching {
 					metadataCache.put(
@@ -1124,10 +1154,12 @@ class AurralRepository(
 				}
 			}
 			currentCoroutineContext().ensureActive()
+			discoveryAccount?.let { ensureCurrentDiscoveryAccount(baseUrl, it) }
 			CachedPayload(payload, CachedPayloadSource.Live)
 		} catch (error: Exception) {
 			currentCoroutineContext().ensureActive()
 			if (error is CancellationException) throw error
+			discoveryAccount?.let { ensureCurrentDiscoveryAccount(baseUrl, it) }
 			preferenceManager.markIntegrationServiceDown(IntegrationService.Aurral)
 			cached
 				?.decodeAurralMetadata<T>(operation)
