@@ -61,6 +61,7 @@ import paige.navic.reader.ReaderPageRelocationRequest
 import paige.navic.reader.ReaderPageRendererReadinessState
 import paige.navic.reader.ReaderPageTurnSettlementAck
 import paige.navic.reader.ReaderTextureDeckState
+import paige.navic.reader.ReaderWebRuntime
 import paige.navic.reader.ReaderWhispersyncAnchorReceipt
 import paige.navic.reader.ReaderWhispersyncHighlightPaint
 import paige.navic.reader.ReaderWhispersyncPageLocalRect
@@ -958,6 +959,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 	// rather than call the deck current: superseding the claimed load would drop the only retry.
 	private var livePresentationRecoveryLoadRequest: Long? = null
 	private var foliateSessionRelocationPending = false
+	private var explicitJumpRelocationPending = false
 	private var hostResumed = false
 	private var preparationPhase = ReaderPagePreparationPhase.Idle
 	private var deckBuildFailureKey: Pair<ReaderPlayLikeCurlRasterProfile, Int>? = null
@@ -2647,6 +2649,13 @@ internal class ReaderPlayLikeCurlFoliateController(
 		)
 	}
 
+	fun supersedeCatchUpForExplicitJump() {
+		if (destroyed || relocationQueue.queuedCount() == 0) return
+		explicitJumpRelocationPending = true
+		relocationVisualHandoffCoordinator.cancelForQueueInvalidation()
+		drainRelocationOwnership("explicit-reader-jump", ReaderPageRelocationDiagnosticRejectionReason.Superseded)
+	}
+
 	fun setFoliateSessionId(sessionId: String) {
 		require(sessionId.isNotBlank())
 		val previous = currentFoliateSessionId
@@ -2774,9 +2783,11 @@ internal class ReaderPlayLikeCurlFoliateController(
 
 			ReaderPageVisualLocationOrigin.External -> {
 				val sessionRelocation = foliateSessionRelocationPending
+				val explicitJumpRelocation = explicitJumpRelocationPending
 				foliateSessionRelocationPending = false
+				explicitJumpRelocationPending = false
 				if (
-					sessionRelocation ||
+					sessionRelocation || explicitJumpRelocation ||
 					currentOrdinal != normalized ||
 					relocationQueue.occupiedCount() != 0
 				) {
@@ -6745,9 +6756,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 			"PlayLikeCurl exact page dispatched pageIndex=${request.destinationOrdinal}"
 		)
 		try {
-			webView.evaluateJavascript(
-				"window.NavicReaderBridge?.dispatch?.($command)"
-			) { }
+			webView.evaluateJavascript(ReaderWebRuntime.exactCatchUpScript(command.toString())) { }
 		} catch (failure: Throwable) {
 			Logger.e(
 				ReaderPlayLikeCurlFoliateControllerTag,

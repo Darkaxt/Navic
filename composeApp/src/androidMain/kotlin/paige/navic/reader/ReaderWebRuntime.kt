@@ -62,6 +62,45 @@ object ReaderWebRuntime {
 
 	fun commandScript(command: ReaderBridgeDispatchCommand): String =
 		command.toJavaScript()
+
+	/** Expose the settlement lifetime without delaying successive ordinary raster turns. */
+	internal fun exactCatchUpScript(commandJson: String): String = """
+		(() => {
+			const bridge = window.NavicReaderBridge;
+			if (!bridge) return;
+			const previous = bridge.pendingNativeCatchUp;
+			const current = Promise.resolve(bridge.dispatch($commandJson)).then(() => {}, () => {});
+			const pending = Promise.all([previous, current]);
+			bridge.pendingNativeCatchUp = pending;
+			pending.then(() => {
+				if (bridge.pendingNativeCatchUp === pending) delete bridge.pendingNativeCatchUp;
+			});
+		})()
+	""".trimIndent()
+
+	/** An explicit jump must not navigate while an older exact turn holds the paginator lock. */
+	internal fun explicitJumpScript(command: ReaderBridgeDispatchCommand): String {
+		val failure = org.json.JSONObject.quote("""{"type":"commandFailed","commandId":${org.json.JSONObject.quote(command.id)}}""")
+		return """
+			(() => {
+				const bridge = window.NavicReaderBridge;
+				if (!bridge) return;
+				const jump = () => bridge.dispatch(${command.toJsonObject()});
+				const pending = bridge.pendingNativeCatchUp;
+				if (!pending) return jump();
+				bridge.armNativePageTurnSettle(null);
+				let expired = false;
+				const deadline = setTimeout(() => {
+					expired = true;
+					window.$AndroidBridgeName?.postMessage($failure);
+				}, 5000);
+				return pending.then(() => {
+					clearTimeout(deadline);
+					if (!expired) return jump();
+				});
+			})()
+		""".trimIndent()
+	}
 }
 
 class ReaderJavascriptBridge(

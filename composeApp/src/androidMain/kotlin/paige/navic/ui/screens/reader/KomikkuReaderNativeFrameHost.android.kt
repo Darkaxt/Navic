@@ -2049,6 +2049,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	}
 
 	override fun onReaderJumpDispatched() {
+		playLikeCurlController.supersedeCatchUpForExplicitJump()
 		livingPlatesAwaitJumpLocation = true
 		stopLivingPlates()
 		closeDocumentFigures()

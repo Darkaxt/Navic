@@ -415,11 +415,11 @@ actual fun ReaderEngineWebViewHost(
 					ReaderEngineWebViewHostTag,
 					ReaderEngineLogProjector.command(dispatch)
 				)
-				if (dispatch.command.isReaderJump()) findReaderJumpObserver()?.onReaderJumpDispatched()
-				evaluateJavascript(
-					ReaderWebRuntime.commandScript(dispatch),
-					null
-				)
+				val script = if (dispatch.command.isReaderJump()) {
+					findReaderJumpObserver()?.onReaderJumpDispatched()
+					ReaderWebRuntime.explicitJumpScript(dispatch)
+				} else ReaderWebRuntime.commandScript(dispatch)
+				evaluateJavascript(script, null)
 			}
 		}
 	}
