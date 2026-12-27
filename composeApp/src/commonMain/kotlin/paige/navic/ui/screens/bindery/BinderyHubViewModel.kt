@@ -11,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import paige.navic.domain.manager.AudiobookProgressRecorder
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.models.OptionalIntegrationResult
 import paige.navic.domain.models.failureOrNull
@@ -136,7 +137,8 @@ private fun BinderyHubRowKind.showOnlyAvailableContent(): Boolean =
 
 class BinderyHubViewModel(
 	private val repository: BinderyRepository,
-	private val preferenceManager: PreferenceManager
+	private val preferenceManager: PreferenceManager,
+	private val progressRecorder: AudiobookProgressRecorder
 ) : ViewModel() {
 	private val _hubState = MutableStateFlow<UiState<BinderyHubState>>(UiState.Loading())
 	val hubState = _hubState.asStateFlow()
@@ -251,8 +253,7 @@ class BinderyHubViewModel(
 	fun removeFromHistory(bookId: String) {
 		preferenceManager.readerReadingProgressJson =
 			binderyReadingProgressJsonWithoutBook(preferenceManager.readerReadingProgressJson, bookId)
-		preferenceManager.binderyAudiobookProgressJson =
-			binderyAudiobookProgressJsonWithoutBook(preferenceManager.binderyAudiobookProgressJson, bookId)
+		progressRecorder.removeFromHistory(bookId)
 		preferenceManager.binderyWhispersyncCompanionProgressJson =
 			binderyWhispersyncCompanionProgressJsonWithoutBook(preferenceManager.binderyWhispersyncCompanionProgressJson, bookId)
 		val shown = _hubState.value

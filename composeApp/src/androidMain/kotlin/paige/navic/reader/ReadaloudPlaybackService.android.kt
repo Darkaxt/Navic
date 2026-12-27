@@ -25,6 +25,7 @@ import org.koin.core.component.inject
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
 import paige.navic.data.remote.bindery.binderyRequestHeadersForUrl
+import paige.navic.shared.AudiobookPlaybackManager
 import paige.navic.ui.components.common.CoilBitmapLoader
 import paige.navic.util.core.Logger
 import paige.navic.util.core.ResourceProvider
@@ -33,6 +34,7 @@ class ReadaloudPlaybackService : MediaSessionService(), KoinComponent {
 	private var mediaSession: MediaSession? = null
 	private var exoPlayer: ExoPlayer? = null
 	private val preferenceManager: PreferenceManager by inject()
+	private val audiobookPlaybackManager: AudiobookPlaybackManager by inject()
 	private val resourceProvider: ResourceProvider by inject()
 
 	@OptIn(UnstableApi::class)
@@ -107,6 +109,7 @@ class ReadaloudPlaybackService : MediaSessionService(), KoinComponent {
 		mediaSession
 
 	override fun onTaskRemoved(rootIntent: Intent?) {
+		audiobookPlaybackManager.checkpoint()
 		if (exoPlayer?.isPlaying != true) {
 			stopSelf()
 		}

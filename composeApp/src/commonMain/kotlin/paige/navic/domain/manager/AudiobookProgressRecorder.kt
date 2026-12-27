@@ -5,6 +5,7 @@ import paige.navic.reader.ReadaloudPlaybackPosition
 import paige.navic.ui.screens.bindery.BinderyAudiobookPlaybackProgress
 import paige.navic.ui.screens.bindery.binderyAudiobookProgressForPosition
 import paige.navic.ui.screens.bindery.binderyAudiobookProgressJsonWithUpdate
+import paige.navic.ui.screens.bindery.binderyAudiobookProgressJsonWithoutBook
 import paige.navic.ui.screens.bindery.shouldAutosaveBinderyAudiobookProgress
 import kotlin.time.Clock
 
@@ -18,6 +19,22 @@ class AudiobookProgressRecorder(
 ) {
 	private var lastSaved: BinderyAudiobookPlaybackProgress? = null
 	private var listened = false
+	private var activeBookId: String? = null
+	private var historyRemoved = false
+
+	fun beginSession(bookId: String) {
+		reset()
+		activeBookId = bookId.trim()
+		historyRemoved = false
+	}
+
+	/** Forget this book and ignore any later checkpoint from the same listening session. */
+	fun removeFromHistory(bookId: String) {
+		if (activeBookId == bookId.trim()) historyRemoved = true
+		preferenceManager.binderyAudiobookProgressJson = binderyAudiobookProgressJsonWithoutBook(
+			preferenceManager.binderyAudiobookProgressJson, bookId
+		)
+	}
 
 	/** Loading, stopping or resetting moves the player without the user having listened. */
 	fun reset() {
@@ -31,10 +48,11 @@ class AudiobookProgressRecorder(
 		plan: ReadaloudPlaybackPlan?,
 		position: ReadaloudPlaybackPosition
 	) {
-		if (position.isAdvancing) listened = true
-		if (!listened || bookId == null || versionRowId == null) return
-		// The player is shared: another book's audio must not be saved as this one's position.
+		if (historyRemoved || bookId == null || versionRowId == null) return
+		// Validate the installed media before accepting an advancement as listening.
 		if (plan == null || plan.mediaItems.none { it.mediaId == position.mediaId }) return
+		if (position.isAdvancing && (position.positionMs > 0L || position.trackIndex > 0)) listened = true
+		if (!listened) return
 		val next = binderyAudiobookProgressForPosition(
 			bookId = bookId,
 			versionRowId = versionRowId,

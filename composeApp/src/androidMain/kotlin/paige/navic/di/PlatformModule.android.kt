@@ -7,7 +7,6 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import paige.navic.domain.manager.ConnectivityManager
 import paige.navic.domain.manager.AndroidKeystoreCredentialStore
-import paige.navic.domain.manager.AudiobookProgressRecorder
 import paige.navic.domain.manager.CredentialStore
 import paige.navic.domain.manager.LogManager
 import paige.navic.domain.manager.PlaybackLedgerExport
@@ -50,7 +49,7 @@ actual val platformModule = module {
 		AndroidAudiobookPlaybackManager(
 			application = androidApplication(),
 			audioPlaybackOwnershipCoordinator = get(),
-			progressRecorder = AudiobookProgressRecorder(get())
+			progressRecorder = get()
 		)
 	}
 
