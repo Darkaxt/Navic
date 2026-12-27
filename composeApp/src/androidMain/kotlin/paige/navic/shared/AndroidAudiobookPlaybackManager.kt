@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import paige.navic.domain.manager.AudioPlaybackOwnershipClaim
 import paige.navic.domain.manager.AudioPlaybackOwnershipCoordinator
+import paige.navic.domain.manager.AudiobookProgressRecorder
 import paige.navic.domain.models.AudioPlaybackOwner
 import paige.navic.domain.models.shouldPauseForAudioPlaybackClaim
 import paige.navic.reader.ReadaloudAudioController
@@ -22,7 +23,8 @@ import paige.navic.ui.core.AudiobookMiniPlayerUiState
 
 class AndroidAudiobookPlaybackManager(
 	application: Application,
-	private val audioPlaybackOwnershipCoordinator: AudioPlaybackOwnershipCoordinator
+	private val audioPlaybackOwnershipCoordinator: AudioPlaybackOwnershipCoordinator,
+	private val progressRecorder: AudiobookProgressRecorder
 ) : AudiobookPlaybackManager {
 	private val scope = MainScope()
 	private val _uiState = MutableStateFlow(AudiobookMiniPlayerUiState())
@@ -88,7 +90,7 @@ class AndroidAudiobookPlaybackManager(
 			playbackSessionGeneration += 1L
 			invalidateTimeline()
 			releasePlaybackClaim()
-			controller.stopAndReset()
+			stopAndReset()
 			_uiState.value = AudiobookMiniPlayerUiState()
 			activePlan = null
 			activeBookId = null
@@ -121,6 +123,8 @@ class AndroidAudiobookPlaybackManager(
 
 		playbackSessionGeneration += 1L
 		invalidateTimeline()
+		checkpoint()
+		progressRecorder.reset()
 		activePlan = playbackPlan
 		activeBookId = bookId
 		activeBookTitle = bookTitle
@@ -150,7 +154,7 @@ class AndroidAudiobookPlaybackManager(
 				releasePlaybackClaim()
 			}
 			ReaderReadaloudPlaybackCommand.StopAndReset -> {
-				controller.stopAndReset()
+				stopAndReset()
 				releasePlaybackClaim()
 			}
 			is ReaderReadaloudPlaybackCommand.SeekTo -> controller.seekTo(command.positionMs)
@@ -161,10 +165,25 @@ class AndroidAudiobookPlaybackManager(
 			}
 			is ReaderReadaloudPlaybackCommand.SetSyncEnabled -> {
 				if (!command.enabled) {
-					controller.stopAndReset()
+					stopAndReset()
 					releasePlaybackClaim()
 				}
 			}
+		}
+	}
+
+	/** The reset moves the player to its start position, which must not replace the saved one. */
+	private fun stopAndReset() {
+		checkpoint()
+		progressRecorder.reset()
+		controller.stopAndReset()
+	}
+
+	private fun checkpoint() {
+		controller.currentPosition()?.let { position ->
+			progressRecorder.onPosition(
+				activeBookId, activeVersionRowId, activePlan, position.copy(isPlaying = false)
+			)
 		}
 	}
 
@@ -183,6 +202,7 @@ class AndroidAudiobookPlaybackManager(
 
 	private fun publishPosition(position: ReadaloudPlaybackPosition) {
 		val plan = activePlan
+		progressRecorder.onPosition(activeBookId, activeVersionRowId, plan, position)
 		val metadata = plan?.metadataLabelsForPlaybackPosition(position)
 		val item = plan?.mediaItems?.getOrNull(position.trackIndex)
 			?: position.mediaId?.let { mediaId -> plan?.mediaItems?.firstOrNull { it.mediaId == mediaId } }
