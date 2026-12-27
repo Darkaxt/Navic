@@ -32,6 +32,7 @@ data class ReaderController(
 					activeEngine = normalizedRequest.publication.format,
 					chrome = state.chrome.copy(
 						currentLocator = normalizedRequest.startLocator,
+						currentTocHref = null,
 						settings = normalizedRequest.settings
 					),
 					chapterProgress = normalizedRequest.startLocator
@@ -118,7 +119,7 @@ data class ReaderController(
 			is ReaderEngineEvent.TocItemChanged -> ReaderControllerStep(
 				copy(
 					state = state.copy(
-						chrome = state.chrome.onTocItemChanged(event.title)
+						chrome = state.chrome.onTocItemChanged(event.title, event.href)
 					)
 				)
 			)

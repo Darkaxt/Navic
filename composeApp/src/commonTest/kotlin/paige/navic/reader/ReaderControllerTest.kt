@@ -2003,6 +2003,23 @@ class ReaderControllerTest {
 	}
 
 	@Test
+	fun chapterArrowsUseTheActiveTocAnchorWithinASharedDocument() {
+		val href = "EPUB/Text/combined.xhtml"
+		val chapters = (1..3).map { ReaderTocItem("chapter-$it", "Chapter", "$href#part-$it") }
+		val relocated = ReaderController().open(hobbitOpenRequest()).controller
+			.onEngineEvent(ReaderEngineEvent.Toc(chapters)).controller
+			.onEngineEvent(ReaderEngineEvent.Relocated(locator = ReaderLocator(href = href), foliateSessionId = "session-a")).controller
+		val middle = relocated.onEngineEvent(
+			ReaderEngineEvent.TocItemChanged(href = "$href#part-2", title = "Chapter")
+		).controller
+
+		assertEquals(ReaderLocator(href = "$href#part-3"),
+			assertIs<ReaderEngineCommand.NavigateTo>(middle.navigateToNextChapter().engineCommands.single()).locator)
+		assertEquals(ReaderLocator(href = "$href#part-1"),
+			assertIs<ReaderEngineCommand.NavigateTo>(middle.navigateToPreviousChapter().engineCommands.single()).locator)
+	}
+
+	@Test
 	fun loadedDocumentBecomesChapterNavigationAnchorBeforeRelocationCatchesUp() {
 		val controller = ReaderController().open(hobbitOpenRequest()).controller
 			.onEngineEvent(

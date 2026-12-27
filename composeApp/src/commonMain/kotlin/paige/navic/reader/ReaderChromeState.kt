@@ -1030,7 +1030,8 @@ data class ReaderChromeState(
 	val currentLocator: ReaderLocator? = null,
 	val currentSectionTitle: String? = null,
 	val settings: ReaderSettings = defaultReaderSettings(),
-	val readaloudPlayback: ReaderReadaloudPlaybackUiState = ReaderReadaloudPlaybackUiState()
+	val readaloudPlayback: ReaderReadaloudPlaybackUiState = ReaderReadaloudPlaybackUiState(),
+	val currentTocHref: String? = null
 ) {
 	val progressFraction: Float?
 		get() = currentLocator?.progress
@@ -1049,12 +1050,14 @@ data class ReaderChromeState(
 	): ReaderChromeState =
 		copy(
 			currentLocator = locator,
-			currentSectionTitle = tocTitle?.trim()?.takeIf { it.isNotEmpty() } ?: currentSectionTitle
+			currentSectionTitle = tocTitle?.trim()?.takeIf { it.isNotEmpty() } ?: currentSectionTitle,
+			currentTocHref = currentTocHref.takeIf { readerTocHrefKey(it) == readerTocHrefKey(locator.href) }
 		)
 
-	fun onTocItemChanged(title: String?): ReaderChromeState =
+	fun onTocItemChanged(title: String?, href: String?): ReaderChromeState =
 		copy(
-			currentSectionTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: currentSectionTitle
+			currentSectionTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: currentSectionTitle,
+			currentTocHref = href?.trim()?.takeIf { it.isNotEmpty() }
 		)
 
 	fun onReadaloudPlaybackState(state: ReaderReadaloudPlaybackUiState): ReaderChromeState =
