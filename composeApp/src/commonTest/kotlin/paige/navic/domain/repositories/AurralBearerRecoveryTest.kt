@@ -44,7 +44,7 @@ class AurralBearerRecoveryTest {
 				val client = KtorAurralApiClient(NetworkClientFactory { engine })
 				val auth = AurralRepositoryAuth(preferences, client)
 				client.testConnection(base, auth.apiRequestHeaders(base))
-				assertEquals(listOf("Bearer fixture-1", "Bearer fixture-2"), usedTokens)
+				assertEquals(listOf<String?>("Bearer fixture-1", "Bearer fixture-2"), usedTokens)
 				assertEquals(2, loginCount)
 				if (newTokenAccepted) {
 					assertEquals("Bearer fixture-2", auth.apiRequestHeaders(base)[HttpHeaders.Authorization])
