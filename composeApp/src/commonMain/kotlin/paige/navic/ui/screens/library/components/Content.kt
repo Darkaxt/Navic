@@ -238,6 +238,9 @@ fun LibraryScreenContent(
 				modifier = Modifier.animateItem().width(150.dp),
 				shortcut = shortcut,
 				imageRequestHeaders = aurralImageRequestHeaders(shortcut.coverArtId),
+				playlist = if (shortcut.type == PlaybackOriginType.Playlist) {
+					playlistsState.data?.firstOrNull { it.id == shortcut.id }
+				} else null,
 				onOpen = {
 					if (shortcut.type == PlaybackOriginType.Artist) {
 						scope.launch {

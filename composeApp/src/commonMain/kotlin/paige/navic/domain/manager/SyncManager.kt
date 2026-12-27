@@ -35,6 +35,7 @@ import paige.navic.domain.models.afterSyncFailure
 import paige.navic.domain.models.classifySyncFailure
 import paige.navic.domain.models.processOrderedSyncActions
 import paige.navic.util.core.Logger
+import paige.navic.util.core.redactLoggedNetworkUrls
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -271,7 +272,7 @@ class SyncManager(
 				val failedAction = action.afterSyncFailure(
 					disposition = disposition,
 					nowEpochMs = Clock.System.now().toEpochMilliseconds(),
-					errorSummary = (error.message ?: error::class.simpleName ?: "Unknown error").take(500)
+					errorSummary = (error.message ?: error::class.simpleName ?: "Unknown error").redactLoggedNetworkUrls().take(500)
 				)
 				syncDao.updateAction(failedAction)
 				Logger.e(

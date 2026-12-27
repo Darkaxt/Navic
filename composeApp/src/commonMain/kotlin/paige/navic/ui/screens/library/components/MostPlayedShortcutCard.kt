@@ -6,9 +6,10 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.dropUnlessResumed
 import paige.navic.LocalPlatformContext
 import paige.navic.domain.models.DomainMostPlayedShortcut
+import paige.navic.domain.models.DomainPlaylist
 import paige.navic.domain.models.PlaybackOriginType
-import paige.navic.domain.models.generatedMixPlaylistArtworkLabel
-import paige.navic.domain.models.isGeneratedMixPlaylistName
+import paige.navic.domain.models.isGeneratedMixPlaylist
+import paige.navic.domain.models.playlistArtworkLabel
 import paige.navic.domain.models.queueTotalDurationLabel
 import paige.navic.ui.components.common.ArtworkRenderSpec
 import paige.navic.ui.components.common.GeneratedArtworkVariant
@@ -25,10 +26,11 @@ fun MostPlayedShortcutCard(
 	modifier: Modifier = Modifier,
 	shortcut: DomainMostPlayedShortcut,
 	imageRequestHeaders: Map<String, String> = emptyMap(),
+	playlist: DomainPlaylist? = null,
 	onOpen: () -> Unit
 ) {
 	val platformContext = LocalPlatformContext.current
-	val presentation = mostPlayedShortcutPresentation(shortcut)
+	val presentation = mostPlayedShortcutPresentation(shortcut, playlist)
 	val artwork = presentation.artwork
 	val diagnosticLabel = if (shortcut.type == PlaybackOriginType.Artist) {
 		"most-played artist id=${mostPlayedDiagnosticText(shortcut.id)} " +
@@ -94,14 +96,18 @@ data class MostPlayedShortcutPresentation(
 	val seed: String
 )
 
-fun mostPlayedShortcutPresentation(shortcut: DomainMostPlayedShortcut): MostPlayedShortcutPresentation {
-	val isGeneratedMix = shortcut.type == PlaybackOriginType.Playlist &&
-		isGeneratedMixPlaylistName(shortcut.title)
-	return if (isGeneratedMix) {
+fun mostPlayedShortcutPresentation(
+	shortcut: DomainMostPlayedShortcut,
+	playlist: DomainPlaylist? = null
+): MostPlayedShortcutPresentation {
+	val generatedMix = playlist?.takeIf {
+		shortcut.type == PlaybackOriginType.Playlist && it.id == shortcut.id && it.isGeneratedMixPlaylist()
+	}
+	return if (generatedMix != null) {
 		MostPlayedShortcutPresentation(
 			artwork = mostPlayedShortcutArtwork(null),
 			kindLabel = "Mix",
-			primaryLabel = generatedMixPlaylistArtworkLabel(shortcut.title),
+			primaryLabel = generatedMix.playlistArtworkLabel(),
 			seed = shortcut.id
 		)
 	} else {

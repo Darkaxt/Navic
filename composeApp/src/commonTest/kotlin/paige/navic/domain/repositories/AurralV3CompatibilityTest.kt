@@ -61,6 +61,35 @@ class AurralV3CompatibilityTest {
 	}
 
 	@Test
+	fun explicitRetestRefreshesProtocolAfterUpgradeAtSameUrl() = runTest {
+		var upgraded = false
+		val writes = mutableListOf<JsonObject>()
+		val engine = MockEngine { request ->
+			when {
+				request.url.encodedPath == "/api/health/bootstrap" ->
+					if (upgraded) respond(v3Bootstrap, headers = json) else respond("Not found", HttpStatusCode.NotFound)
+				request.method == HttpMethod.Get -> respond("{}", headers = json)
+				request.method == HttpMethod.Put -> {
+					writes += Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
+					respond("{}", headers = json)
+				}
+				else -> error("Unexpected route: ${request.url.encodedPath}")
+			}
+		}
+		try {
+			val api = KtorAurralApiClient(NetworkClientFactory { engine })
+			assertEquals(1, api.fetchApiVersion(baseUrl, emptyMap()))
+			upgraded = true
+			assertEquals(AurralConnectionResult.Connected, api.testConnection(baseUrl, emptyMap()))
+			api.monitorArtist(
+				baseUrl, emptyMap(), mbid,
+				AurralArtistMonitorPayload(foreignArtistId = mbid, artistName = "Artist", monitorOption = "all", monitored = true)
+			)
+			assertEquals(Json.parseToJsonElement("""{"monitoring":{"monitored":true}}"""), writes.single())
+		} finally { engine.close() }
+	}
+
+	@Test
 	fun v3MonitoringSendsTheMonitoringBodyForUpdateAndAdd() = runTest {
 		for (existing in listOf(true, false)) {
 			val writes = mutableListOf<Pair<HttpMethod, JsonObject>>()

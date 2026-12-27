@@ -9,45 +9,23 @@ actual object Logger {
 		issueLogSink = sink
 	}
 
-	actual fun d(tag: String, msg: String, tr: Throwable?) {
-		runCatching {
-			Log.d(tag, msg, tr)
-		}.getOrElse {
-			println("D/$tag: $msg${tr?.let { throwable -> "\n$throwable" }.orEmpty()}")
-		}
-		emit(AppLogLevel.Debug, tag, msg, tr)
-	}
+	actual fun d(tag: String, msg: String, tr: Throwable?) = log(AppLogLevel.Debug, Log.DEBUG, tag, msg, tr)
+	actual fun e(tag: String, msg: String, tr: Throwable?) = log(AppLogLevel.Error, Log.ERROR, tag, msg, tr)
+	actual fun i(tag: String, msg: String, tr: Throwable?) = log(AppLogLevel.Info, Log.INFO, tag, msg, tr)
+	actual fun w(tag: String, msg: String, tr: Throwable?) = log(AppLogLevel.Warning, Log.WARN, tag, msg, tr)
 
-	actual fun e(tag: String, msg: String, tr: Throwable?) {
+	private fun log(level: AppLogLevel, priority: Int, tag: String, msg: String, tr: Throwable?) {
+		val safeTag = tag.redactLoggedNetworkUrls()
+		val safeMessage = msg.redactLoggedNetworkUrls()
+		val safeTrace = tr?.stackTraceToString()?.redactLoggedNetworkUrls()
+		val text = if (safeTrace == null) safeMessage else "$safeMessage\n$safeTrace"
 		runCatching {
-			Log.e(tag, msg, tr)
+			Log.println(priority, safeTag, text)
 		}.getOrElse {
-			println("E/$tag: $msg${tr?.let { throwable -> "\n$throwable" }.orEmpty()}")
+			println("${level.shortLabel}/$safeTag: $text")
 		}
-		emit(AppLogLevel.Error, tag, msg, tr)
-	}
-
-	actual fun i(tag: String, msg: String, tr: Throwable?) {
 		runCatching {
-			Log.i(tag, msg, tr)
-		}.getOrElse {
-			println("I/$tag: $msg${tr?.let { throwable -> "\n$throwable" }.orEmpty()}")
-		}
-		emit(AppLogLevel.Info, tag, msg, tr)
-	}
-
-	actual fun w(tag: String, msg: String, tr: Throwable?) {
-		runCatching {
-			Log.w(tag, msg, tr)
-		}.getOrElse {
-			println("W/$tag: $msg${tr?.let { throwable -> "\n$throwable" }.orEmpty()}")
-		}
-		emit(AppLogLevel.Warning, tag, msg, tr)
-	}
-
-	private fun emit(level: AppLogLevel, tag: String, msg: String, tr: Throwable?) {
-		runCatching {
-			issueLogSink?.invoke(LoggerEvent(level, tag, msg, tr))
+			issueLogSink?.invoke(LoggerEvent(level, safeTag, safeMessage, throwableText = safeTrace))
 		}
 	}
 }

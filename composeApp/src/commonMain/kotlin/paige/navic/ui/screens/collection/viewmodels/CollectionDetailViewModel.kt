@@ -7,6 +7,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -56,6 +58,7 @@ import paige.navic.ui.screens.collection.AurralAlbumPageSource
 import paige.navic.ui.screens.collection.aurralAlbumRecoveryCandidate
 import paige.navic.ui.screens.collection.aurralAlbumRecoveryCandidateChoices
 import paige.navic.ui.screens.collection.aurralAlbumRecoveryQueries
+import paige.navic.ui.screens.collection.shouldLookupAurralAlbum
 import paige.navic.ui.screens.collection.aurralAlbumRecoveryRows as buildAurralAlbumRecoveryRows
 import paige.navic.ui.screens.collection.aurralAlbumPageState as buildAurralAlbumPageState
 import paige.navic.ui.screens.collection.AurralAlbumRecoveryTrack
@@ -167,6 +170,7 @@ class CollectionDetailViewModel(
 	)
 	val aurralAlbumPageState: StateFlow<AurralAlbumPageState> = _aurralAlbumPageState.asStateFlow()
 	private var aurralAlbumRecoveryKey: String? = null
+	private val aurralAlbumRecoveryAttempt = MutableStateFlow<Any?>(null)
 
 	private val _rating = MutableStateFlow(0)
 	val rating = _rating.asStateFlow()
@@ -186,6 +190,7 @@ class CollectionDetailViewModel(
 				_aurralMoreByArtistRows.value = emptyList()
 				updateAurralAlbumPageState()
 				aurralAlbumRecoveryKey = null
+				aurralAlbumRecoveryAttempt.value = null
 			}
 		}
 		viewModelScope.launch {
@@ -225,6 +230,7 @@ class CollectionDetailViewModel(
 		}
 		aurralAlbumRouteHint = hint
 		aurralAlbumRecoveryKey = null
+		aurralAlbumRecoveryAttempt.value = null
 		val album = _collectionState.value.data as? DomainAlbum ?: return
 		viewModelScope.launch(Dispatchers.IO) {
 			refreshAurralAlbumRecovery(album)
@@ -235,6 +241,7 @@ class CollectionDetailViewModel(
 		refreshAurralAcquisitionRequests()
 		refreshCollectionJob?.cancel()
 		refreshCollectionJob = viewModelScope.launch(Dispatchers.IO) {
+			var retryRecovery = fullRefresh
 			repository.getCollectionFlow(fullRefresh, collectionId).collect {
 				_collectionState.value = it
 				if (it.data is DomainAlbum) {
@@ -247,7 +254,8 @@ class CollectionDetailViewModel(
 					} catch (e: Exception) {
 						_albumInfoState.value = UiState.Error(e)
 					}
-					refreshAurralAlbumRecovery(album)
+					refreshAurralAlbumRecovery(album, userRefresh = retryRecovery)
+					retryRecovery = false
 				} else {
 					_aurralAlbumRecoveryMatch.value = null
 					_aurralAlbumRecoveryRows.value = emptyList()
@@ -256,12 +264,13 @@ class CollectionDetailViewModel(
 					_aurralMoreByArtistRows.value = emptyList()
 					updateAurralAlbumPageState()
 					aurralAlbumRecoveryKey = null
+					aurralAlbumRecoveryAttempt.value = null
 				}
 			}
 		}
 	}
 
-	private suspend fun refreshAurralAlbumRecovery(album: DomainAlbum) {
+	private suspend fun refreshAurralAlbumRecovery(album: DomainAlbum, userRefresh: Boolean = false) {
 		val routeHint = aurralAlbumRouteHint?.takeIf { hint ->
 			val hintedLibraryAlbumId = hint.libraryAlbumId?.trim()
 			hintedLibraryAlbumId == null || hintedLibraryAlbumId == album.id
@@ -279,8 +288,12 @@ class CollectionDetailViewModel(
 			append("|routeHint:")
 			append(routeHint?.id?.trim().orEmpty())
 		}
-		if (aurralAlbumRecoveryKey == recoveryKey) return
+		if (!shouldLookupAurralAlbum(aurralAlbumRecoveryKey, recoveryKey, userRefresh)) return
+		currentCoroutineContext().ensureActive()
+		val attempt = Any()
+		aurralAlbumRecoveryAttempt.value = attempt
 		aurralAlbumRecoveryKey = recoveryKey
+		fun isCurrent() = aurralAlbumRecoveryAttempt.value === attempt && preferenceManager.aurralEnabled
 		_aurralAlbumRecoveryMatch.value = null
 		_aurralAlbumRecoveryRows.value = emptyList()
 		_aurralAlbumRecoveryLoading.value = false
@@ -293,8 +306,10 @@ class CollectionDetailViewModel(
 		if (routeHint != null) {
 			_aurralAlbumRecoveryMatch.value = routeHint
 			_aurralAlbumRecoveryCandidates.value = emptyList()
-			loadAurralAlbumRecoveryTracks(album, routeHint)
-			loadAurralMoreByArtistRows(album, routeHint)
+			loadAurralAlbumRecoveryTracks(album, routeHint, ::isCurrent)
+			if (!isCurrent()) return
+			loadAurralMoreByArtistRows(album, routeHint, ::isCurrent)
+			if (!isCurrent()) return
 			_aurralAlbumRecoveryLoading.value = false
 			updateAurralAlbumPageState()
 			return
@@ -320,17 +335,21 @@ class CollectionDetailViewModel(
 					val key = candidate.id.trim().lowercase()
 					if (key.isNotEmpty() && candidateIds.add(key)) candidates += candidate
 				}
+			currentCoroutineContext().ensureActive()
+			if (!isCurrent()) return
 			match = aurralAlbumRecoveryCandidate(
 				album = album,
 				candidates = candidates
 			)
 			if (match != null) break
 		}
+		if (!isCurrent()) return
 		_aurralAlbumRecoveryMatch.value = match
 		if (match != null) {
 			_aurralAlbumRecoveryCandidates.value = emptyList()
-			loadAurralAlbumRecoveryTracks(album, match)
-			loadAurralMoreByArtistRows(album, match)
+			loadAurralAlbumRecoveryTracks(album, match, ::isCurrent)
+			if (!isCurrent()) return
+			loadAurralMoreByArtistRows(album, match, ::isCurrent)
 		} else {
 			_aurralAlbumRecoveryCandidates.value = aurralAlbumRecoveryCandidateChoices(
 				album = album,
@@ -339,16 +358,20 @@ class CollectionDetailViewModel(
 				.take(5)
 				.map { it.album }
 		}
+		if (!isCurrent()) return
 		_aurralAlbumRecoveryLoading.value = false
 		updateAurralAlbumPageState(lookupFailed = lookupFailed)
 	}
 
 	private suspend fun loadAurralAlbumRecoveryTracks(
 		album: DomainAlbum,
-		match: AurralAlbumSearchItem
+		match: AurralAlbumSearchItem,
+		isCurrent: () -> Boolean = { true }
 	) {
 		aurralRepository.getAlbumTracks(match)
+			.also { currentCoroutineContext().ensureActive() }
 			.onSuccess { tracks ->
+				if (!isCurrent()) return
 				_aurralAlbumRecoveryRows.value = buildAurralAlbumRecoveryRows(
 					album = album,
 					tracks = tracks.map(AurralAlbumTrackItem::toRecoveryTrack)
@@ -356,6 +379,7 @@ class CollectionDetailViewModel(
 				updateAurralAlbumPageState()
 			}
 			.onFailure { error ->
+				if (!isCurrent()) return
 				_aurralAlbumRecoveryRows.value = emptyList()
 				updateAurralAlbumPageState()
 				Logger.w(
@@ -368,7 +392,8 @@ class CollectionDetailViewModel(
 
 	private suspend fun loadAurralMoreByArtistRows(
 		album: DomainAlbum,
-		match: AurralAlbumSearchItem
+		match: AurralAlbumSearchItem,
+		isCurrent: () -> Boolean = { true }
 	) {
 		val artist = DomainArtist(
 			id = match.artistMbid.takeIf { it.isNotBlank() } ?: album.artistId ?: album.artistName,
@@ -376,7 +401,9 @@ class CollectionDetailViewModel(
 			musicBrainzId = match.artistMbid.takeIf { it.isNotBlank() }
 		)
 		aurralRepository.getArtistCoreEnrichment(artist)
+			.also { currentCoroutineContext().ensureActive() }
 			.onSuccess { enrichment ->
+				if (!isCurrent()) return
 				if (enrichment == null) {
 					_aurralMoreByArtistRows.value = emptyList()
 					return@onSuccess
@@ -384,7 +411,7 @@ class CollectionDetailViewModel(
 				val localAlbums = album.artistId?.let { artistId ->
 					repository.getOtherAlbums(artistId, album.id).first()
 				}.orEmpty()
-				_aurralMoreByArtistRows.value = withContext(Dispatchers.Default) {
+				val rows = withContext(Dispatchers.Default) {
 					val ownershipRows = aurralArtistOwnershipAlbumRows(
 						enrichment = enrichment,
 						localAlbums = localAlbums
@@ -394,8 +421,10 @@ class CollectionDetailViewModel(
 							row.releaseGroup?.id == match.id || row.localAlbum?.id == album.id
 						}
 				}
+				if (isCurrent()) _aurralMoreByArtistRows.value = rows
 			}
 			.onFailure { error ->
+				if (!isCurrent()) return
 				_aurralMoreByArtistRows.value = emptyList()
 				Logger.w(
 					"CollectionDetailViewModel",

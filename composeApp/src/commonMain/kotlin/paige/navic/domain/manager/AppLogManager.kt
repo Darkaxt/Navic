@@ -9,6 +9,7 @@ import paige.navic.domain.models.shouldPersistAppLogEvent
 import paige.navic.util.core.AppLogLevel
 import paige.navic.util.core.Logger
 import paige.navic.util.core.LoggerEvent
+import paige.navic.util.core.redactLoggedNetworkUrls
 import kotlin.time.Clock
 
 class AppLogManager(
@@ -47,8 +48,7 @@ class AppLogManager(
 			level = event.level,
 			tag = event.tag.sanitizedLogField(MaxTagLength),
 			message = event.message.sanitizedLogField(MaxMessageLength),
-			throwable = event.throwable
-				?.stackTraceToString()
+			throwable = (event.throwableText ?: event.throwable?.stackTraceToString())
 				?.sanitizedLogField(MaxThrowableLength)
 		)
 		store = AppLogStore(
@@ -100,11 +100,19 @@ class AppLogManager(
 				runCatching { json.decodeFromString<AppLogStore>(encoded) }.getOrNull()
 			}
 			?.let { decoded ->
-				val entries = decoded.entries.takeLast(maxEntries.coerceAtLeast(1))
+				val entries = decoded.entries.takeLast(maxEntries.coerceAtLeast(1)).map { entry ->
+					entry.copy(
+						tag = entry.tag.sanitizedLogField(MaxTagLength),
+						message = entry.message.sanitizedLogField(MaxMessageLength),
+						throwable = entry.throwable?.sanitizedLogField(MaxThrowableLength)
+					)
+				}
 				decoded.copy(
 					nextId = decoded.nextId.coerceAtLeast((entries.maxOfOrNull { it.id } ?: 0L) + 1L),
 					entries = entries
-				)
+				).also { clean ->
+					if (clean != decoded) preferenceManager.issueLogJson = json.encodeToString(clean)
+				}
 			}
 			?: AppLogStore()
 
@@ -138,4 +146,4 @@ private data class AppLogStore(
 )
 
 private fun String.sanitizedLogField(maxLength: Int): String =
-	take(maxLength).replace(Regex("[\\u0000-\\u001f&&[^\\n\\r\\t]]"), " ")
+	redactLoggedNetworkUrls().take(maxLength).replace(Regex("[\\u0000-\\u001f&&[^\\n\\r\\t]]"), " ")

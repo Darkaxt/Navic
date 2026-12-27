@@ -11,12 +11,43 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import paige.navic.data.database.entities.DownloadStatus
+import paige.navic.data.database.entities.LidaClipDownloadEntity
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.models.DomainExplicitStatus
 import paige.navic.domain.models.DomainLidaClip
 import paige.navic.domain.models.DomainSong
 
 class LidaClipsRepositoryTest {
+	@Test
+	fun coldPlaybackUsesTheCompletedOfflineCopyBeforeAnyServiceLookup(): Unit = runBlocking {
+		val preferences = PreferenceManager(MapSettings()).apply {
+			lidaClipsEnabled = true
+			lidaClipsBaseUrl = "https://clips.example.test"
+		}
+		val api = FakeLidaClipsApiClient(
+			directResults = mutableListOf(Result.failure(IllegalStateException("offline"))),
+			metadataResults = mutableListOf()
+		)
+		val row = LidaClipDownloadEntity(
+			songId = "song-1", clipId = 42, title = "Fixture Clip", artist = "Fixture Artist",
+			album = null, track = null, durationSeconds = 120, mimeType = "video/mp4",
+			qualityTier = "official", fileName = "clip.mp4", streamUrl = "https://clips.example.test/42",
+			status = DownloadStatus.DOWNLOADED, filePath = "/offline/clip.mp4", persistOffline = true
+		)
+		var fileExists = true
+		val repository = LidaClipsRepository(preferences, api, offlinePlaybackClip = { songId ->
+			row.takeIf { it.songId == songId }?.offlinePlaybackClip { path, extension ->
+				if (fileExists && path == "/offline/clip.mp4" && extension == "mp4") "file:///offline/clip.mp4" else null
+			}
+		})
+		assertEquals("file:///offline/clip.mp4", repository.findClipForPlayback("song-1").getOrThrow()?.streamUrl)
+		assertTrue(api.directSongIds.isEmpty())
+
+		fileExists = false
+		assertTrue(repository.findClipForPlayback("song-1").isFailure)
+		assertEquals(listOf("song-1"), api.directSongIds)
+	}
 	@Test
 	fun cancelledDiscoveryIsNotAnUnavailableServiceOrCachedMiss(): Unit = runBlocking {
 		val preferences = PreferenceManager(MapSettings()).apply {

@@ -60,12 +60,11 @@ internal fun List<AurralDiscoverArtist>.withLibraryArtistMonitoring(
 	val libraryById = libraryArtists
 		.mapNotNull { artist -> artist.id.normalizedAurralKey()?.let { it to artist } }
 		.toMap()
-	val libraryByName = libraryArtists
-		.mapNotNull { artist -> artist.name.normalizedAurralName()?.let { it to artist } }
-		.toMap()
+	val libraryByName = libraryArtists.groupBy { it.name.normalizedAurralName() }
 	return map { artist ->
-		val libraryArtist = artist.id.normalizedAurralKey()?.let(libraryById::get)
-			?: artist.name.normalizedAurralName()?.let(libraryByName::get)
+		val artistKey = artist.id.normalizedAurralKey()
+		val libraryArtist = if (artistKey != null) libraryById[artistKey]
+			else artist.name.normalizedAurralName()?.let { libraryByName[it]?.singleOrNull() }
 		artist.copy(
 			imageUrl = preferredExternalArtworkUrl(
 				primary = artist.imageUrl,

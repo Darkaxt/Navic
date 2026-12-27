@@ -14,6 +14,8 @@ private val GenreMixMetadataTokens = setOf(
 // Navidrome 0.64 names imported smart playlists from the .nsp contents (e.g. "Discover" or
 // "admin - K-Pop Radar"), so the "[A] " file name survives only in the import comment.
 private val StationImportComment = Regex("""^Auto-imported from '\[A]\s*(.+?)\.nsp'$""")
+private val SmartPlaylistImportComment = Regex("""^Auto-imported from '([^/\\]+)\.nsp'$""")
+private val MoodCuratorComment = Regex("""Last curated: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC; unique mood assignment""")
 
 private fun DomainPlaylist.stationSourceName(): String? =
 	comment?.trim()?.let { text -> StationImportComment.find(text)?.groupValues?.get(1)?.trim() }
@@ -29,13 +31,11 @@ fun DomainPlaylist.isGeneratedMixPlaylist(): Boolean =
 	isMoodMixPlaylist() || isGenreMixPlaylist()
 
 fun DomainPlaylist.isGenreMixPlaylist(): Boolean =
-	!isStationPlaylist() && isGenreMixPlaylistName(name)
+	!isStationPlaylist() && isGenreMixPlaylistName(name) &&
+		comment?.trim()?.let { SmartPlaylistImportComment.matchEntire(it)?.groupValues?.get(1) } == name.trim()
 
 fun DomainPlaylist.isMoodMixPlaylist(): Boolean =
-	!isStationPlaylist() && isMoodMixPlaylistName(name)
-
-fun isGeneratedMixPlaylistName(name: String): Boolean =
-	isMoodMixPlaylistName(name) || isGenreMixPlaylistName(name)
+	!isStationPlaylist() && name.endsWith(MoodMixSuffix) && comment?.trim()?.matches(MoodCuratorComment) == true
 
 fun generatedMixPlaylistArtworkLabel(name: String): String =
 	if (isGenreMixPlaylistName(name)) {
@@ -63,7 +63,11 @@ fun DomainPlaylist.playlistDisplayName(): String =
 	}
 
 fun DomainPlaylist.playlistArtworkLabel(): String =
-	if (isGeneratedMixPlaylist()) generatedMixPlaylistArtworkLabel(name) else playlistDisplayName()
+	when {
+		isMoodMixPlaylist() -> moodMixDisplayName(name)
+		isGenreMixPlaylist() -> generatedMixPlaylistArtworkLabel(name)
+		else -> playlistDisplayName()
+	}
 
 fun DomainPlaylist.playlistFallbackKind(): String =
 	when {
@@ -74,9 +78,6 @@ fun DomainPlaylist.playlistFallbackKind(): String =
 
 private fun isGenreMixPlaylistName(name: String): Boolean =
 	name.contains("_")
-
-private fun isMoodMixPlaylistName(name: String): Boolean =
-	!isGenreMixPlaylistName(name) && name.endsWith(MoodMixSuffix)
 
 private fun moodMixDisplayName(name: String): String =
 	name.removeSuffix(MoodMixSuffix)

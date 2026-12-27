@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import paige.navic.data.database.dao.AlbumDao
 import paige.navic.data.database.dao.ArtistDao
 import paige.navic.data.database.dao.ArtistPhotoCacheDao
@@ -127,6 +128,7 @@ data class ArtistState(
 
 enum class AurralArtistActionFeedback {
 	AlbumRequested,
+	AlbumRequestFailed,
 	MonitoringQueued,
 	UnmonitoringQueued,
 	MonitoringEnabled,
@@ -1261,18 +1263,31 @@ class ArtistDetailViewModel(
 		}
 	}
 
+	private val albumRequestsInFlight = mutableSetOf<String>()
+
 	fun requestAurralAlbum(row: AurralMissingAlbumRow) {
 		if (!canLoadAurral()) {
 			clearAurralUiState()
 			return
 		}
 		val artist = (_artistState.value as? UiState.Success)?.data?.artist ?: return
-		updateAurralAlbumRequestStatus(row, "requested", AurralArtistActionFeedback.AlbumRequested)
-		viewModelScope.launch(Dispatchers.IO) {
-			aurralRepository.requestAlbum(artist, row.releaseGroup)
-				.onFailure { error ->
-					Logger.w("ArtistDetailViewModel", "Aurral album request is still pending server-side", error)
+		if (!albumRequestsInFlight.add(row.releaseGroup.id)) return
+		viewModelScope.launch {
+			try {
+				val result = withContext(Dispatchers.IO) {
+					aurralRepository.requestAlbum(artist, row.releaseGroup)
 				}
+				if (!canLoadAurral() || (_artistState.value as? UiState.Success)?.data?.artist?.id != artist.id) {
+					return@launch
+				}
+				result.onSuccess {
+					updateAurralAlbumRequestStatus(row, "requested", AurralArtistActionFeedback.AlbumRequested)
+				}.onFailure {
+					updateAurralAlbumRequestStatus(row, "failed", AurralArtistActionFeedback.AlbumRequestFailed)
+				}
+			} finally {
+				albumRequestsInFlight.remove(row.releaseGroup.id)
+			}
 		}
 	}
 

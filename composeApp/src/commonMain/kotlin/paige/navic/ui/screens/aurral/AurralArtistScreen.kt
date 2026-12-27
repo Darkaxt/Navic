@@ -925,18 +925,14 @@ private fun AurralArtistEnrichment.toResolvedArtist(
 	)
 }
 
-private fun List<DomainArtist>.findAurralLocalArtist(
+internal fun List<DomainArtist>.findAurralLocalArtist(
 	artistMbid: String,
 	artistName: String
 ): DomainArtist? {
-	val normalizedMbid = artistMbid.trim().lowercase()
-		.takeIf { it.isNotEmpty() && !isAurralNameLookupArtistId(it) }
-	val normalizedName = artistName.normalizedAurralArtistName()
-	return firstOrNull { artist ->
-		normalizedMbid != null && artist.musicBrainzId?.trim()?.lowercase() == normalizedMbid
-	} ?: firstOrNull { artist ->
-		artist.name.normalizedAurralArtistName() == normalizedName
-	}
+	val mbid = artistMbid.normalizedAurralKey()?.takeUnless(::isAurralNameLookupArtistId)
+	if (mbid != null) return firstOrNull { it.musicBrainzId.normalizedAurralKey() == mbid }
+	val name = artistName.normalizedAurralName() ?: return null
+	return singleOrNull { it.name.normalizedAurralName() == name }
 }
 
 private fun String.normalizedAurralArtistName(): String =

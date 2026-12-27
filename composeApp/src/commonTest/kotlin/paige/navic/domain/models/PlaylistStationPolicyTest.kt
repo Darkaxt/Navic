@@ -22,8 +22,8 @@ class PlaylistStationPolicyTest {
 	@Test
 	fun playlistsSplitIntoStationsAndRegularPlaylists() {
 		val station = playlist(id = "station", name = "[A] Training")
-		val moodMix = playlist(id = "mood", name = "Sleep Mix")
-		val genreMix = playlist(id = "genre", name = "Electronic_Pop_Indie")
+		val moodMix = moodPlaylist(name = "Sleep Mix")
+		val genreMix = genrePlaylist(name = "Electronic_Pop_Indie")
 		val regular = playlist(id = "playlist", name = "Training")
 
 		val playlists = listOf(station, moodMix, genreMix, regular)
@@ -38,8 +38,8 @@ class PlaylistStationPolicyTest {
 	fun emptyPlaylistsAreHiddenFromEveryDisplayCategory() {
 		val playlists = listOf(
 			playlist(id = "station", name = "[A] Empty", songCount = 0),
-			playlist(id = "mood", name = "Empty Mix", songCount = 0),
-			playlist(id = "genre", name = "Empty_Genre", songCount = 0),
+			moodPlaylist(name = "Empty Mix", songCount = 0),
+			genrePlaylist(name = "Empty_Genre", songCount = 0),
 			playlist(id = "regular", name = "Empty", songCount = 0)
 		)
 
@@ -64,8 +64,8 @@ class PlaylistStationPolicyTest {
 
 	@Test
 	fun generatedPlaylistsSplitIntoMoodAndGenreMixes() {
-		val moodMix = playlist(id = "mood", name = "Road Trip Mix")
-		val genreMix = playlist(id = "genre", name = "Electronic_Pop_Indie")
+		val moodMix = moodPlaylist(name = "Road Trip Mix")
+		val genreMix = genrePlaylist(name = "Electronic_Pop_Indie")
 		val imported = playlist(id = "imported", name = "Workout Motivation 2017 (Unmixed Workout Music Ideal for Gym)")
 
 		assertTrue(moodMix.isMoodMixPlaylist())
@@ -79,13 +79,10 @@ class PlaylistStationPolicyTest {
 	@Test
 	fun playlistDisplayNameKeepsStationsCleanAndPrettifiesGenreMixes() {
 		assertEquals("Discover", playlist(id = "station", name = "[A] Discover").playlistDisplayName())
-		assertEquals("Chill", playlist(id = "mood", name = "Chill Mix").playlistDisplayName())
+		assertEquals("Chill", moodPlaylist(name = "Chill Mix").playlistDisplayName())
 		assertEquals(
 			"Electronic / Pop / Indie",
-			playlist(
-				id = "genre",
-				name = "Electronic_Pop_Indie"
-			).playlistDisplayName()
+			genrePlaylist(name = "Electronic_Pop_Indie").playlistDisplayName()
 		)
 		assertEquals("Training Plan", playlist(id = "manual", name = "Training Plan").playlistDisplayName())
 	}
@@ -94,11 +91,11 @@ class PlaylistStationPolicyTest {
 	fun genreMixDisplayNameHidesGeneratorMetadata() {
 		assertEquals(
 			"Electronic / Pop / Rock",
-			playlist(id = "genre", name = "Electronic_Pop_Rock_Medium_Danceable_Party_automatic").playlistDisplayName()
+			genrePlaylist(name = "Electronic_Pop_Rock_Medium_Danceable_Party_automatic").playlistDisplayName()
 		)
 		assertEquals(
 			"Electronic / Pop / Indie",
-			playlist(id = "genre", name = "Electronic_Pop_Indie_Medium_Danceable_Party_1_automatic").playlistDisplayName()
+			genrePlaylist(name = "Electronic_Pop_Indie_Medium_Danceable_Party_1_automatic").playlistDisplayName()
 		)
 	}
 
@@ -106,11 +103,11 @@ class PlaylistStationPolicyTest {
 	fun generatedMixAndFlowPlaylistCoversUseFallbackArtwork() {
 		assertEquals(
 			null,
-			playlist(id = "mood", name = "Chill Mix", coverArtId = "generated-collage").visiblePlaylistCoverArtId()
+			moodPlaylist(name = "Chill Mix", coverArtId = "generated-collage").visiblePlaylistCoverArtId()
 		)
 		assertEquals(
 			null,
-			playlist(id = "genre", name = "Electronic_Pop_Indie", coverArtId = "generated-collage").visiblePlaylistCoverArtId()
+			genrePlaylist(name = "Electronic_Pop_Indie", coverArtId = "generated-collage").visiblePlaylistCoverArtId()
 		)
 		assertEquals(
 			"manual-cover",
@@ -124,8 +121,8 @@ class PlaylistStationPolicyTest {
 
 	@Test
 	fun playlistFallbackKindMatchesGeneratedArtworkType() {
-		assertEquals("Mix", playlist(id = "mood", name = "Chill Mix").playlistFallbackKind())
-		assertEquals("Mix", playlist(id = "genre", name = "Electronic_Pop_Indie").playlistFallbackKind())
+		assertEquals("Mix", moodPlaylist(name = "Chill Mix").playlistFallbackKind())
+		assertEquals("Mix", genrePlaylist(name = "Electronic_Pop_Indie").playlistFallbackKind())
 		assertEquals("Flow", playlist(id = "station", name = "[A] Discover").playlistFallbackKind())
 		assertEquals("Playlist", playlist(id = "manual", name = "Training Plan").playlistFallbackKind())
 	}
@@ -134,11 +131,11 @@ class PlaylistStationPolicyTest {
 	fun generatedMixArtworkLabelKeepsWholeTermsOnSeparateLines() {
 		assertEquals(
 			"Electronic\nPop\nRock",
-			playlist(id = "genre", name = "Electronic_Pop_Rock_Medium_Danceable_Party_automatic").playlistArtworkLabel()
+			genrePlaylist(name = "Electronic_Pop_Rock_Medium_Danceable_Party_automatic").playlistArtworkLabel()
 		)
 		assertEquals(
 			"Workout",
-			playlist(id = "mood", name = "Workout Mix").playlistArtworkLabel()
+			moodPlaylist(name = "Workout Mix").playlistArtworkLabel()
 		)
 		assertEquals(
 			"Discover",
@@ -154,8 +151,8 @@ class PlaylistStationPolicyTest {
 	fun playlistDeletionFromDetailIsOfferedForRegularPlaylistsOnly() {
 		assertTrue(canDeletePlaylistFromDetail(playlist(id = "playlist", name = "Training")))
 		assertFalse(canDeletePlaylistFromDetail(playlist(id = "station", name = "[A] Training")))
-		assertFalse(canDeletePlaylistFromDetail(playlist(id = "mood", name = "Sleep Mix")))
-		assertFalse(canDeletePlaylistFromDetail(playlist(id = "genre", name = "Electronic_Pop_Indie")))
+		assertFalse(canDeletePlaylistFromDetail(moodPlaylist(name = "Sleep Mix")))
+		assertFalse(canDeletePlaylistFromDetail(genrePlaylist(name = "Electronic_Pop_Indie")))
 		assertTrue(canDeletePlaylistFromDetail(playlist(id = "readonly", name = "Training").copy(readOnly = true)))
 	}
 
@@ -192,6 +189,32 @@ class PlaylistStationPolicyTest {
 		assertEquals("Gym", m3u.playlistDisplayName())
 		assertFalse(canDeletePlaylistFromDetail(renamed))
 	}
+
+	@Test
+	fun ordinaryPlaylistsKeepTheirTitlesCoversAndDeleteActionEvenWithGeneratedLookingNames() {
+		val ordinary = listOf(
+			playlist(id = "one", name = "Road Trip Mix", coverArtId = "one-cover"),
+			playlist(id = "two", name = "Electronic_Pop_Indie", coverArtId = "two-cover", comment = "My own playlist")
+		)
+		assertEquals(ordinary, ordinary.userPlaylists())
+		assertTrue(ordinary.moodMixPlaylists().isEmpty())
+		assertTrue(ordinary.genreMixPlaylists().isEmpty())
+		for (entry in ordinary) {
+			assertEquals(entry.name, entry.playlistDisplayName())
+			assertEquals(entry.coverArtId, entry.visiblePlaylistCoverArtId())
+			assertTrue(canDeletePlaylistFromDetail(entry))
+		}
+	}
+
+	private fun moodPlaylist(name: String, coverArtId: String? = null, songCount: Int = 1) = playlist(
+		id = "mood", name = name, comment = "Last curated: 2026-11-18 03:15:02 UTC; unique mood assignment",
+		coverArtId = coverArtId, songCount = songCount
+	)
+
+	private fun genrePlaylist(name: String, coverArtId: String? = null, songCount: Int = 1) = playlist(
+		id = "genre", name = name, comment = "Auto-imported from '$name.nsp'",
+		coverArtId = coverArtId, songCount = songCount
+	)
 
 	private fun playlist(
 		id: String,

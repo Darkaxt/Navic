@@ -2,6 +2,10 @@ package paige.navic.util.core
 
 import kotlinx.serialization.Serializable
 
+private val LoggedNetworkUrl = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
+
+internal fun String.redactLoggedNetworkUrls(): String = replace(LoggedNetworkUrl, "[redacted-url]")
+
 @Serializable
 enum class AppLogLevel(val shortLabel: String) {
 	Debug("D"),
@@ -14,7 +18,8 @@ data class LoggerEvent(
 	val level: AppLogLevel,
 	val tag: String,
 	val message: String,
-	val throwable: Throwable? = null
+	val throwable: Throwable? = null,
+	val throwableText: String? = null
 )
 
 expect object Logger {

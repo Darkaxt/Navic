@@ -59,28 +59,19 @@ class LidaClipPlayerViewModel(
 		loadJob = viewModelScope.launch(Dispatchers.IO) {
 			_clipState.value = UiState.Loading(_clipState.value.data)
 			val song = runCatching { collectionRepository.getSongById(songId) }.getOrNull()
-			val result = if (song != null) {
-				repository.findClipForSong(
-					song = song,
-					forceRefresh = forceRefresh
-				)
-			} else {
-				repository.findClipByNavidromeSongId(
-					songId = songId,
-					forceRefresh = forceRefresh
-				)
-			}
-			val persistOffline = downloadManager.isDownloaded(song?.id ?: songId)
+			val result = repository.findClipForPlayback(songId = songId, song = song, forceRefresh = forceRefresh)
 			val playbackResult = result.fold(
 				onSuccess = { clip ->
 					if (clip == null || !shouldTreatLidaClipAsMusicVideo(clip)) {
 						Result.success(null)
+					} else if (isCachedLidaClipStreamUrl(clip.streamUrl)) {
+						Result.success(clip)
 					} else {
 						runCatching {
 							clipForPlayback(
 								clip = clip,
 								songId = song?.id ?: songId,
-								persistOffline = persistOffline
+								persistOffline = downloadManager.isDownloaded(song?.id ?: songId)
 							)
 						}
 					}

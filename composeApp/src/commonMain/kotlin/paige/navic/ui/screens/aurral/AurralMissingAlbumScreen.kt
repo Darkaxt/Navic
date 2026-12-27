@@ -49,6 +49,7 @@ import navic.composeapp.generated.resources.action_acquire_album
 import navic.composeapp.generated.resources.info_aurral_no_album_previews
 import navic.composeapp.generated.resources.info_aurral_request_status
 import navic.composeapp.generated.resources.notice_aurral_album_requested
+import navic.composeapp.generated.resources.notice_aurral_album_request_failed
 import navic.composeapp.generated.resources.title_aurral_missing_album
 import navic.composeapp.generated.resources.title_aurral_preview_tracks
 import navic.composeapp.generated.resources.title_more_by_artist
@@ -102,7 +103,6 @@ import paige.navic.ui.components.layouts.RootBottomBar
 import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screens.artist.components.AurralPreviewTracks
 import paige.navic.ui.theme.defaultFont
-import paige.navic.util.core.Logger
 
 internal enum class AurralMissingAlbumActionIcon {
 	Acquire,
@@ -155,6 +155,7 @@ fun AurralMissingAlbumScreen(route: Screen.AurralMissingAlbum) {
 	val snackbarState = LocalSnackbarState.current
 	val scope = rememberCoroutineScope()
 	val albumRequestedMessage = stringResource(Res.string.notice_aurral_album_requested)
+	val albumRequestFailedMessage = stringResource(Res.string.notice_aurral_album_request_failed)
 	val releaseGroup = remember(route) {
 		AurralReleaseGroup(
 			id = route.releaseGroupId,
@@ -330,25 +331,22 @@ fun AurralMissingAlbumScreen(route: Screen.AurralMissingAlbum) {
 					progress = state.progress,
 					aurralConfigured = configured,
 					requesting = state.requesting,
-					onAcquire = {
+					onAcquire = acquire@{
+						if (state.requesting) return@acquire
 						platformContext.clickSound()
 						val requestArtist = state.artist
-						state = state.copy(
-							requesting = false,
-							error = null,
-							progress = aurralAcquisitionProgress("requested")
-						)
+						state = state.copy(requesting = true, error = null)
 						scope.launch {
-							snackbarState.currentSnackbarData?.dismiss()
-							snackbarState.showSnackbar(albumRequestedMessage)
-						}
-						scope.launch {
-							withContext(Dispatchers.IO) {
+							val result = withContext(Dispatchers.IO) {
 								aurralRepository.requestAlbum(requestArtist, releaseGroup)
 							}
-								.onFailure { error ->
-									Logger.w("AurralMissingAlbumScreen", "Aurral album request is still pending server-side", error)
-								}
+							state = state.withRequestResult(result)
+							snackbarState.currentSnackbarData?.dismiss()
+							if (result.isSuccess) {
+								snackbarState.showSnackbar(albumRequestedMessage)
+							} else {
+								snackbarState.showSnackbar(albumRequestFailedMessage)
+							}
 						}
 					}
 				)
@@ -605,7 +603,7 @@ private fun AurralArtistEnrichment.toResolvedArtist(fallback: DomainArtist): Dom
 	)
 }
 
-private data class AurralMissingAlbumUiState(
+internal data class AurralMissingAlbumUiState(
 	val artist: DomainArtist,
 	val coverUrl: String?,
 	val moreAlbums: List<DomainAlbum> = emptyList(),
@@ -614,7 +612,16 @@ private data class AurralMissingAlbumUiState(
 	val loading: Boolean = false,
 	val requesting: Boolean = false,
 	val error: Throwable? = null
-)
+) {
+	fun withRequestResult(result: Result<Unit>): AurralMissingAlbumUiState = copy(
+		requesting = false,
+		progress = if (result.isSuccess && progress?.active != true && progress?.completed != true) {
+			aurralAcquisitionProgress("requested")
+		} else {
+			progress
+		}
+	)
+}
 
 private data class AurralMissingAlbumLocalCatalog(
 	val artist: DomainArtist,
