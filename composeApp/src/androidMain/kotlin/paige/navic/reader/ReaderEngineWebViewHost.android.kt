@@ -324,16 +324,25 @@ actual fun ReaderEngineWebViewHost(
 	}
 
 	fun WebView.dispatchSettingsCommand(
-		dispatch: ReaderBridgeDispatchCommand
+		dispatch: ReaderBridgeDispatchCommand,
+		dispatchNext: () -> Unit
 	) {
 		val targetView = this
 		val expectedGeneration = webViewGeneration
+		fun rejectHandoff(reason: String) {
+			// A native refusal will never receive a JavaScript acknowledgement.
+			targetView.post {
+				if (expectedGeneration != webViewGeneration || webView !== targetView) return@post
+				val next = commandDispatchState.rejectSettingsHandoff(dispatch.id, expectedGeneration)
+				if (next == commandDispatchState) return@post
+				commandDispatchState = next
+				Logger.w(ReaderEngineWebViewHostTag, reason)
+				dispatchNext()
+			}
+		}
 		val ownershipHost = findReaderSettingsWebViewMutationHost()
 		if (ownershipHost == null) {
-			Logger.w(
-				ReaderEngineWebViewHostTag,
-				"Reader settings mutation has no foreground ownership host"
-			)
+			rejectHandoff("Reader settings mutation has no foreground ownership host")
 			return
 		}
 		val requestId = settingsMutationRequestSequence.incrementAndGet()
@@ -356,6 +365,7 @@ actual fun ReaderEngineWebViewHost(
 					)
 					if (!activeSettingsMutation.compareAndSet(null, active)) {
 						readiness.mutation.cancel()
+						rejectHandoff("Another reader settings mutation still owns the foreground WebView")
 						return@acquireSettingsMutation
 					}
 					Logger.i(
@@ -368,10 +378,7 @@ actual fun ReaderEngineWebViewHost(
 					)
 				}
 				is ReaderSettingsWebViewMutationReadiness.Rejected -> {
-					Logger.w(
-						ReaderEngineWebViewHostTag,
-						"Reader settings mutation foreground ownership was rejected"
-					)
+					rejectHandoff("Reader settings mutation foreground ownership was rejected: ${readiness.readiness}")
 				}
 			}
 		}
@@ -402,7 +409,7 @@ actual fun ReaderEngineWebViewHost(
 		commandDispatchState = step.state
 		step.commands.forEach { dispatch ->
 			if (dispatch.command is ReaderBridgeCommand.ApplySettings) {
-				dispatchSettingsCommand(dispatch)
+				dispatchSettingsCommand(dispatch) { dispatchReadyReaderCommands() }
 			} else {
 				Logger.i(
 					ReaderEngineWebViewHostTag,

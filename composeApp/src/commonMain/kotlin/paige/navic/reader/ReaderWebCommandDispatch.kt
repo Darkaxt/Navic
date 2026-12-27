@@ -25,6 +25,14 @@ data class ReaderWebCommandDispatchState(
 	fun acknowledgedCommand(commandId: String): ReaderBridgeCommand? =
 		pendingCommands.firstOrNull { it.dispatch.id == commandId }?.dispatch?.command
 
+	/** A terminal native refusal has no JavaScript acknowledgement; retire only its own in-flight head. */
+	internal fun rejectSettingsHandoff(commandId: String, generation: Int): ReaderWebCommandDispatchState {
+		val head = pendingCommands.firstOrNull() ?: return this
+		return if (runtimeGeneration == generation && head.lastDispatchedGeneration == generation &&
+			head.dispatch.id == commandId && head.dispatch.command is ReaderBridgeCommand.ApplySettings
+		) acknowledge(commandId) else this
+	}
+
 	fun acknowledge(commandId: String): ReaderWebCommandDispatchState {
 		val retainedCommands = pendingCommands.filterNot { it.dispatch.id == commandId }
 		return if (retainedCommands.size == pendingCommands.size) {
