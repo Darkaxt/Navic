@@ -159,7 +159,7 @@ expect fun ReaderReadaloudRuntimeHost(
 	readaloudSyncEnabled: Boolean,
 	readerInteraction: ReaderReadaloudReaderInteraction?,
 	readerInteractionKey: Long,
-	onPublicationReady: (String) -> Unit,
+	onPublicationReady: (String, BinderyReadingProgress?) -> Unit,
 	onEngineCommand: (ReaderEngineCommand, Long) -> Unit,
 	playbackCommand: ReaderReadaloudPlaybackCommand?,
 	playbackCommandKey: Long,

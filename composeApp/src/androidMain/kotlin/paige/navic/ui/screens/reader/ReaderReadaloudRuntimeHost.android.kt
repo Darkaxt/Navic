@@ -9,7 +9,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import org.koin.compose.koinInject
+import paige.navic.domain.repositories.BinderyReadingProgress
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.reader.ReadaloudAudioController
 import paige.navic.reader.ReadaloudPlaybackLogTag
@@ -38,7 +41,7 @@ actual fun ReaderReadaloudRuntimeHost(
 	readaloudSyncEnabled: Boolean,
 	readerInteraction: ReaderReadaloudReaderInteraction?,
 	readerInteractionKey: Long,
-	onPublicationReady: (String) -> Unit,
+	onPublicationReady: (String, BinderyReadingProgress?) -> Unit,
 	onEngineCommand: (ReaderEngineCommand, Long) -> Unit,
 	playbackCommand: ReaderReadaloudPlaybackCommand?,
 	playbackCommandKey: Long,
@@ -60,6 +63,7 @@ actual fun ReaderReadaloudRuntimeHost(
 	val currentSyncState by rememberUpdatedState(syncState)
 	val currentOnEngineCommand by rememberUpdatedState(onEngineCommand)
 	val currentOnPlaybackState by rememberUpdatedState(onPlaybackState)
+	val currentOnPublicationReady by rememberUpdatedState(onPublicationReady)
 	val currentOnError by rememberUpdatedState(onError)
 	val sessionLeases = remember { mutableListOf<ReaderSessionLease>() }
 	val controller = remember(context) {
@@ -110,6 +114,7 @@ actual fun ReaderReadaloudRuntimeHost(
 				"resource=${readerPublicationResourceLogLabel(reader.resourceHref)} " +
 				"source=${readerPublicationResourceLogLabel(reader.publicationUrl)}"
 		)
+		val savedProgressLookup = async { repository.savedReaderProgressFor(reader) }
 		runCatching {
 			StorytellerReadaloudRuntimeLoader(
 				fetchResourceBytes = { path ->
@@ -139,6 +144,7 @@ actual fun ReaderReadaloudRuntimeHost(
 		}.fold(
 			onSuccess = { loadedRuntime ->
 				sessionLeases += loadedRuntime.sessionLease
+				val savedProgress = savedProgressLookup.await()
 				runtime = loadedRuntime
 				Logger.i(
 					ReadaloudPlaybackLogTag,
@@ -155,9 +161,11 @@ actual fun ReaderReadaloudRuntimeHost(
 						syncEnabled = syncState.syncEnabled
 					)
 				)
-				onPublicationReady(loadedRuntime.publicationUrl)
+				currentOnPublicationReady(loadedRuntime.publicationUrl, savedProgress)
 			},
 			onFailure = { error ->
+				savedProgressLookup.cancel()
+				if (error is CancellationException) throw error
 				Logger.e(
 					ReadaloudPlaybackLogTag,
 					"Failed to load readaloud publication " +

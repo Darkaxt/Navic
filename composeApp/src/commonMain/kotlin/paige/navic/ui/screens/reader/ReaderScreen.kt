@@ -789,6 +789,10 @@ fun ReaderScreen(reader: Screen.Reader) {
 		}
 	}
 
+	fun localProgressForOpen() = ReaderReadingProgressState(
+		decodeReaderReadingProgress(preferenceManager.readerReadingProgressJson)
+	).startProgressFor(bookId = reader.bookId, resourceHref = reader.resourceHref, kind = reader.kind)
+
 	// Plates and paper are resolved before the book opens (late plates apply at the next open).
 	if (illustrationSet != null && paperResolved) {
 		ReaderPublicationRuntimeHost(
@@ -799,13 +803,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 					shellCoverTint,
 					savedProgress,
 					wordSyncVerifier ->
-				val localProgress = ReaderReadingProgressState(
-					decodeReaderReadingProgress(preferenceManager.readerReadingProgressJson)
-				).startProgressFor(
-					bookId = reader.bookId,
-					resourceHref = reader.resourceHref,
-					kind = reader.kind
-				)
+				val localProgress = localProgressForOpen()
 				openReaderPublication(
 					reader.toReaderEngineOpenRequest(
 						publicationUrl = publicationUrl,
@@ -1014,13 +1012,14 @@ fun ReaderScreen(reader: Screen.Reader) {
 			readaloudSyncEnabled = readaloudSyncEnabled,
 			readerInteraction = lastReadaloudReaderInteraction,
 			readerInteractionKey = readaloudReaderInteractionKey,
-			onPublicationReady = { publicationUrl ->
+			onPublicationReady = { publicationUrl, savedProgress ->
 				openReaderPublication(
 					reader.toReaderEngineOpenRequest(
 						publicationUrl = publicationUrl,
 						shellCoverUrl = null,
 						shellCoverTint = null,
-						savedProgress = null,
+						savedProgress = savedProgress,
+						localProgress = localProgressForOpen(),
 						settings = runtimeSettings
 					)
 				)
