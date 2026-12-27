@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import navic.composeapp.generated.resources.Res
+import navic.composeapp.generated.resources.action_retry
 import navic.composeapp.generated.resources.title_audiobook_authors
 import navic.composeapp.generated.resources.title_audiobook_books
 import navic.composeapp.generated.resources.title_audiobook_collections
@@ -72,8 +74,7 @@ fun BinderyCatalogScreen(
 	val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
 	val actionError by viewModel.actionError.collectAsStateWithLifecycle()
 	val actionInFlight by viewModel.actionInFlight.collectAsStateWithLifecycle()
-	val hasNextPage by viewModel.hasNextPage.collectAsStateWithLifecycle()
-	val isLoadingNextPage by viewModel.isLoadingNextPage.collectAsStateWithLifecycle()
+	val nextPage by viewModel.nextPage.collectAsStateWithLifecycle()
 	val collectionArtworkByPath by viewModel.collectionArtworkByPath.collectAsStateWithLifecycle()
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 	val preferenceManager = koinInject<PreferenceManager>()
@@ -157,8 +158,7 @@ fun BinderyCatalogScreen(
 										collectionArtworkByPath = collectionArtworkByPath,
 										languageFilter = languageFilter,
 										actionInFlight = actionInFlight,
-										hasNextPage = hasNextPage,
-										isLoadingNextPage = isLoadingNextPage,
+										nextPage = nextPage,
 										onResolveCollectionArtwork = viewModel::resolveCollectionArtwork,
 										onLoadNextPage = viewModel::loadNextPage,
 										onOpenBook = { book ->
@@ -189,8 +189,7 @@ fun BinderyCatalogScreen(
 										collectionArtworkByPath = collectionArtworkByPath,
 										languageFilter = languageFilter,
 										actionInFlight = actionInFlight,
-										hasNextPage = hasNextPage,
-										isLoadingNextPage = isLoadingNextPage,
+										nextPage = nextPage,
 										onResolveCollectionArtwork = viewModel::resolveCollectionArtwork,
 										onLoadNextPage = viewModel::loadNextPage,
 										onOpenBook = { book ->
@@ -216,8 +215,7 @@ fun BinderyCatalogScreen(
 								collectionArtworkByPath = collectionArtworkByPath,
 								languageFilter = languageFilter,
 								actionInFlight = actionInFlight,
-								hasNextPage = hasNextPage,
-								isLoadingNextPage = isLoadingNextPage,
+								nextPage = nextPage,
 								onResolveCollectionArtwork = viewModel::resolveCollectionArtwork,
 								onLoadNextPage = viewModel::loadNextPage,
 								onOpenBook = { book ->
@@ -269,8 +267,7 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyCatalogIt
 	collectionArtworkByPath: Map<String, String>,
 	languageFilter: String?,
 	actionInFlight: Set<String>,
-	hasNextPage: Boolean,
-	isLoadingNextPage: Boolean,
+	nextPage: BinderyNextPage,
 	onResolveCollectionArtwork: (BinderyCatalogCard.Link) -> Unit,
 	onLoadNextPage: () -> Unit,
 	onOpenBook: (BinderyCatalogCard.Book) -> Unit,
@@ -386,20 +383,22 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.binderyCatalogIt
 			}
 		}
 	}
-	if (hasNextPage) {
+	if (nextPage != BinderyNextPage.NONE) {
 		item(
 			key = "bindery-load-next-page",
 			span = { GridItemSpan(1) }
 		) {
-			LaunchedEffect(cards.size, hasNextPage) {
-				if (!isLoadingNextPage) {
-					onLoadNextPage()
+			if (nextPage == BinderyNextPage.RETRY) {
+				TextButton(onClick = onLoadNextPage) { Text(stringResource(Res.string.action_retry)) }
+			} else {
+				if (nextPage == BinderyNextPage.READY) {
+					LaunchedEffect(cards.size) { onLoadNextPage() }
 				}
+				ArtGridPlaceholder(
+					modifier = Modifier.animateItem(),
+					coverAspectRatio = 2f / 3f
+				)
 			}
-			ArtGridPlaceholder(
-				modifier = Modifier.animateItem(),
-				coverAspectRatio = 2f / 3f
-			)
 		}
 	}
 }

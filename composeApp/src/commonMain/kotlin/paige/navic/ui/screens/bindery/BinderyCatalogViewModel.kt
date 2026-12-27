@@ -3,8 +3,10 @@ package paige.navic.ui.screens.bindery
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -13,10 +15,15 @@ import paige.navic.domain.repositories.BinderyLink
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.ui.core.UiState
 
-class BinderyCatalogViewModel(
+internal enum class BinderyNextPage { NONE, READY, LOADING, RETRY }
+
+class BinderyCatalogViewModel internal constructor(
 	private val path: String,
-	private val repository: BinderyRepository
+	private val repository: BinderyRepository,
+	private val catalogDispatcher: CoroutineDispatcher
 ) : ViewModel() {
+	constructor(path: String, repository: BinderyRepository) : this(path, repository, Dispatchers.IO)
+
 	private val _catalogState = MutableStateFlow<UiState<BinderyCatalog>>(UiState.Loading())
 	val catalogState = _catalogState.asStateFlow()
 
@@ -25,10 +32,8 @@ class BinderyCatalogViewModel(
 	private var nextPageJob: Job? = null
 	private var relatedCatalogJob: Job? = null
 	private var nextPagePath: String? = null
-	private val _isLoadingNextPage = MutableStateFlow(false)
-	val isLoadingNextPage = _isLoadingNextPage.asStateFlow()
-	private val _hasNextPage = MutableStateFlow(false)
-	val hasNextPage = _hasNextPage.asStateFlow()
+	private val _nextPage = MutableStateFlow(BinderyNextPage.NONE)
+	internal val nextPage = _nextPage.asStateFlow()
 	private val _relatedCollectionsState = MutableStateFlow<UiState<BinderyCatalog>>(UiState.Success(BinderyCatalog(title = "")))
 	val relatedCollectionsState = _relatedCollectionsState.asStateFlow()
 	private val _actionError = MutableStateFlow<Throwable?>(null)
@@ -45,11 +50,11 @@ class BinderyCatalogViewModel(
 	) {
 		catalogJob?.cancel()
 		nextPageJob?.cancel()
-		_isLoadingNextPage.value = false
+		_nextPage.value = BinderyNextPage.NONE
 		if (fullRefresh) {
 			collectionArtworkResolver.clear()
 		}
-		catalogJob = viewModelScope.launch(Dispatchers.IO) {
+		catalogJob = viewModelScope.launch(catalogDispatcher) {
 			val requestedPath = binderyAvailabilityFilteredCatalogPath(
 				path = binderyInitialCatalogPath(path),
 				languageFilter = languageFilter,
@@ -61,31 +66,31 @@ class BinderyCatalogViewModel(
 			} else {
 				null
 			}
+			ensureActive()
 			if (cachedData != null) {
-				nextPagePath = cachedData.nextPagePath()
-				_hasNextPage.value = nextPagePath != null
 				_catalogState.value = UiState.Success(cachedData)
+				setNextPage(cachedData.nextPagePath())
 			}
 			val visibleData = cachedData ?: currentData
 			if (fullRefresh || visibleData == null) {
 				_catalogState.value = UiState.Loading(visibleData)
 			}
-			repository.getCatalog(requestedPath, forceRefresh = fullRefresh).fold(
+			val result = repository.getCatalog(requestedPath, forceRefresh = fullRefresh)
+			ensureActive()
+			result.fold(
 				onSuccess = { catalog ->
-					nextPagePath = catalog.nextPagePath()
-					_hasNextPage.value = nextPagePath != null
 					val state = _catalogState.value
 					if (state !is UiState.Success || state.data != catalog) {
 						_catalogState.value = UiState.Success(catalog)
 					}
+					setNextPage(catalog.nextPagePath())
 				},
 				onFailure = { error ->
-					nextPagePath = visibleData?.nextPagePath()
-					_hasNextPage.value = nextPagePath != null
 					_catalogState.value = UiState.Error(
 						error = error as? Exception ?: Exception(error),
 						data = visibleData
 					)
+					setNextPage(visibleData?.nextPagePath())
 				}
 			)
 		}
@@ -98,37 +103,37 @@ class BinderyCatalogViewModel(
 		nextPageJob = null
 		relatedCatalogJob?.cancel()
 		relatedCatalogJob = null
-		nextPagePath = null
-		_isLoadingNextPage.value = false
-		_hasNextPage.value = false
+		setNextPage(null)
 		_relatedCollectionsState.value = UiState.Success(BinderyCatalog(title = ""))
 		collectionArtworkResolver.clear()
 		_catalogState.value = UiState.Success(BinderyCatalog(title = ""))
 	}
 
+	private fun setNextPage(path: String?) {
+		nextPagePath = path
+		_nextPage.value = if (path == null) BinderyNextPage.NONE else BinderyNextPage.READY
+	}
+
 	fun loadNextPage() {
-		if (_isLoadingNextPage.value) return
+		if (_nextPage.value !in setOf(BinderyNextPage.READY, BinderyNextPage.RETRY)) return
 		val requestedPath = nextPagePath ?: return
-		_isLoadingNextPage.value = true
-		nextPageJob = viewModelScope.launch(Dispatchers.IO) {
+		_nextPage.value = BinderyNextPage.LOADING
+		nextPageJob = viewModelScope.launch(catalogDispatcher) {
 			val currentData = _catalogState.value.data
-			repository.getCatalog(requestedPath).fold(
-				onSuccess = { nextPage ->
-					val merged = (currentData ?: BinderyCatalog(title = nextPage.title))
-						.appendCatalogPage(nextPage)
-					nextPagePath = merged.nextPagePath()
-					_hasNextPage.value = nextPagePath != null
-					_isLoadingNextPage.value = false
+			val result = repository.getCatalog(requestedPath)
+			ensureActive()
+			result.fold(
+				onSuccess = { page ->
+					val merged = (currentData ?: BinderyCatalog(title = page.title)).appendCatalogPage(page)
 					_catalogState.value = UiState.Success(merged)
+					setNextPage(merged.nextPagePath())
 				},
 				onFailure = { error ->
-					nextPagePath = requestedPath
-					_hasNextPage.value = false
-					_isLoadingNextPage.value = false
 					_catalogState.value = UiState.Error(
 						error = error as? Exception ?: Exception(error),
 						data = currentData
 					)
+					_nextPage.value = BinderyNextPage.RETRY
 				}
 			)
 		}
