@@ -2,6 +2,9 @@ package paige.navic.di
 
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
+import paige.navic.data.database.dao.LidaClipDownloadDao
+import paige.navic.domain.manager.StorageManager
+import paige.navic.domain.repositories.offlinePlaybackClip
 import paige.navic.domain.manager.BinderyReaderPrefetcher
 import paige.navic.domain.manager.ConnectivityManager
 import paige.navic.reader.ReaderIllustrationResolver
@@ -63,7 +66,18 @@ val repositoryModule = module {
 	}
 	single { ReaderIllustrationResolver(repository = get(), storage = getOrNull()) }
 	single<LidaClipsApiClient> { KtorLidaClipsApiClient(get()) }
-	single { LidaClipsRepository(preferenceManager = get(), apiClient = get()) }
+	single {
+		val clipDownloads = get<LidaClipDownloadDao>()
+		val storage = get<StorageManager>()
+		LidaClipsRepository(preferenceManager = get(), apiClient = get(), offlinePlaybackClip = { songId ->
+			val row = clipDownloads.getDownloadBySongId(songId) ?: return@LidaClipsRepository null
+			row.offlinePlaybackClip { storedPath, extension ->
+				val path = storage.getLidaClipOfflinePath(songId, row.clipId, extension)
+				if (path == storedPath && storage.fileExists(path) && storage.getFileSize(path) > 0L) storage.fileUri(path)
+				else null
+			}
+		})
+	}
 	single<AurralApiClient> { KtorAurralApiClient(get()) }
 	single {
 		AurralRepository(

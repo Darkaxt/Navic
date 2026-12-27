@@ -215,7 +215,7 @@ class NowPlayingViewModel(
 		)
 		lidaClipLookupJob = viewModelScope.launch {
 			withContext(Dispatchers.IO) {
-				lidaClipsRepository.findClipForSong(song, forceRefresh = forceRefresh)
+				lidaClipsRepository.findClipForPlayback(song.id, song, forceRefresh)
 			}
 				.also { currentCoroutineContext().ensureActive() }
 				.onSuccess { clip ->
@@ -227,6 +227,7 @@ class NowPlayingViewModel(
 					val cachedClipResult = clip
 						?.takeIf { shouldTreatLidaClipAsMusicVideo(it) }
 						?.let {
+							if (isCachedLidaClipStreamUrl(it.streamUrl)) return@let Result.success(it)
 							val persistOffline = downloadManager.isDownloaded(song.id)
 							if (!canRequestVisualContent(song.id)) {
 								deferClipLookup(song.id)

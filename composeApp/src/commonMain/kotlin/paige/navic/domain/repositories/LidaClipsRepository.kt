@@ -11,8 +11,11 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import paige.navic.data.database.entities.DownloadStatus
+import paige.navic.data.database.entities.LidaClipDownloadEntity
 import paige.navic.data.remote.NetworkClientFactory
 import paige.navic.data.remote.NetworkJson
 import paige.navic.domain.manager.PreferenceManager
@@ -22,6 +25,8 @@ import paige.navic.domain.models.IntegrationService
 import paige.navic.domain.models.isSyntheticUnknownArtistName
 import paige.navic.domain.models.lidaClipsKeyFingerprint
 import paige.navic.domain.models.normalizedLidaClipsBaseUrlOrNull
+import paige.navic.domain.models.lidaClipCacheFileExtension
+import paige.navic.domain.models.shouldTreatLidaClipAsMusicVideo
 import paige.navic.util.core.Logger
 import paige.navic.util.core.synchronized
 import kotlin.time.Clock
@@ -37,7 +42,8 @@ private const val LIDA_CLIPS_LOOKUP_CACHE_MAX_AGE_MILLIS = 10 * 60 * 1000L
 
 class LidaClipsRepository(
 	private val preferenceManager: PreferenceManager,
-	private val apiClient: LidaClipsApiClient = KtorLidaClipsApiClient()
+	private val apiClient: LidaClipsApiClient = KtorLidaClipsApiClient(),
+	private val offlinePlaybackClip: suspend (String) -> DomainLidaClip? = { null }
 ) {
 	private val lookupCache = LidaClipsLookupCache()
 
@@ -127,6 +133,28 @@ class LidaClipsRepository(
 		lookupKind = LidaClipsLookupKind.NavidromeSongId
 	) { baseUrl, requestHeaders ->
 		apiClient.fetchClipByNavidromeSongId(baseUrl, requestHeaders, songId)
+	}
+
+	/** A completed offline clip can be played even when the lookup service cannot be reached. */
+	suspend fun findClipForPlayback(
+		songId: String,
+		song: DomainSong? = null,
+		forceRefresh: Boolean = false
+	): Result<DomainLidaClip?> {
+		if (!preferenceManager.lidaClipsEnabled) return Result.success(null)
+		if (!forceRefresh && songId.isNotBlank()) {
+			val saved = try {
+				offlinePlaybackClip(songId)
+			} catch (error: CancellationException) {
+				throw error
+			} catch (error: Exception) {
+				Logger.w(TAG, "Could not read the offline clip registry", error)
+				null
+			}
+			if (saved != null) return Result.success(saved)
+		}
+		return if (song != null) findClipForSong(song, forceRefresh)
+		else findClipByNavidromeSongId(songId, forceRefresh)
 	}
 
 	suspend fun findClipForSong(
@@ -664,6 +692,20 @@ internal fun lidaClipsClipSearchUrl(
 	}.joinToString("&")
 	val endpoint = lidaClipsEndpoint(baseUrl, "api/v1/clips")
 	return if (query.isEmpty()) endpoint else "$endpoint?$query"
+}
+
+internal fun LidaClipDownloadEntity.offlinePlaybackClip(
+	fileUrl: (path: String, extension: String) -> String?
+): DomainLidaClip? {
+	if (status != DownloadStatus.DOWNLOADED || !persistOffline) return null
+	val storedPath = filePath?.takeIf(String::isNotBlank) ?: return null
+	val extension = lidaClipCacheFileExtension(mimeType, fileName, streamUrl)
+	val url = fileUrl(storedPath, extension) ?: return null
+	return DomainLidaClip(
+		id = clipId, navidromeSongId = songId, title = title, artist = artist,
+		album = album, track = track, durationSeconds = durationSeconds, mimeType = mimeType,
+		score = null, qualityTier = qualityTier, fileName = fileName, streamUrl = url
+	).takeIf(::shouldTreatLidaClipAsMusicVideo)
 }
 
 internal fun lidaClipsRequestHeaders(apiKey: String): Map<String, String> {

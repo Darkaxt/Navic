@@ -100,11 +100,12 @@ fun ExtraScreenLidaClipBackground(
 		if (!shouldLoadClip) {
 			return@LaunchedEffect
 		}
-		lidaClipsRepository.findClipForSong(currentSong)
+		withContext(Dispatchers.IO) { lidaClipsRepository.findClipForPlayback(currentSong.id, currentSong) }
 			.onSuccess { clip ->
-				cachedClip = clip
-					?.let { withContext(Dispatchers.IO) { lidaClipCacheManager.cachedClipFor(currentSong.id, it) } }
-					?.takeIf { isCachedLidaClipStreamUrl(it.streamUrl) }
+				cachedClip = clip?.let {
+					if (isCachedLidaClipStreamUrl(it.streamUrl)) it
+					else withContext(Dispatchers.IO) { lidaClipCacheManager.cachedClipFor(currentSong.id, it) }
+				}?.takeIf { isCachedLidaClipStreamUrl(it.streamUrl) }
 			}
 			.onFailure {
 				cachedClip = null
