@@ -5,6 +5,9 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import paige.navic.data.remote.NetworkClientFactory
@@ -30,10 +33,13 @@ class LastFmRepository(
 			apiClient.probeService(apiKey)
 		}.fold(
 			onSuccess = { probe ->
+				currentCoroutineContext().ensureActive()
 				preferenceManager.markIntegrationServiceAvailable(IntegrationService.LastFm)
 				LastFmConnectionResult.Connected(sampleArtistCount = probe.sampleArtistCount)
 			},
 			onFailure = { error ->
+				if (error is CancellationException) throw error
+				currentCoroutineContext().ensureActive()
 				preferenceManager.markIntegrationServiceDown(IntegrationService.LastFm)
 				if ((error as? LastFmApiException)?.code in invalidApiKeyErrorCodes) {
 					LastFmConnectionResult.InvalidApiKey

@@ -15,31 +15,20 @@ import paige.navic.ui.core.UiState
 class SettingsBinderyViewModel(
 	private val repository: BinderyRepository
 ) : ViewModel() {
-	private val _connectionResult = MutableStateFlow<BinderyConnectionResult?>(null)
-	val connectionResult = _connectionResult.asStateFlow()
-
-	private val _isTestingConnection = MutableStateFlow(false)
-	val isTestingConnection = _isTestingConnection.asStateFlow()
+	private val connection = SettingsConnectionTest<BinderyConnectionResult>(viewModelScope)
+	val connectionResult = connection.result
+	val isTestingConnection = connection.running
 
 	private val _serviceStatus = MutableStateFlow<UiState<BinderyServiceStatus?>>(UiState.Success(null))
 	val serviceStatus = _serviceStatus.asStateFlow()
 
-	fun clearConnectionResult() {
-		_connectionResult.value = null
-	}
+	fun clearConnectionResult() = connection.clear()
 
 	fun clearServiceStatus() {
 		_serviceStatus.value = UiState.Success(null)
 	}
 
-	fun testConnection() {
-		if (_isTestingConnection.value) return
-		viewModelScope.launch(Dispatchers.IO) {
-			_isTestingConnection.value = true
-			_connectionResult.value = repository.testConnection()
-			_isTestingConnection.value = false
-		}
-	}
+	fun testConnection() = connection.start(repository::testConnection)
 
 	fun refreshServiceStatus() {
 		if (_serviceStatus.value is UiState.Loading) return

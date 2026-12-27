@@ -15,11 +15,9 @@ import paige.navic.ui.core.UiState
 class SettingsLidaClipsViewModel(
 	private val repository: LidaClipsRepository
 ) : ViewModel() {
-	private val _connectionResult = MutableStateFlow<LidaClipsConnectionResult?>(null)
-	val connectionResult = _connectionResult.asStateFlow()
-
-	private val _isTestingConnection = MutableStateFlow(false)
-	val isTestingConnection = _isTestingConnection.asStateFlow()
+	private val connection = SettingsConnectionTest<LidaClipsConnectionResult>(viewModelScope)
+	val connectionResult = connection.result
+	val isTestingConnection = connection.running
 
 	private val _serviceStatus = MutableStateFlow<UiState<LidaClipsServiceStatus?>>(UiState.Success(null))
 	val serviceStatus = _serviceStatus.asStateFlow()
@@ -27,23 +25,13 @@ class SettingsLidaClipsViewModel(
 	private val _isUpdatingSyncPaused = MutableStateFlow(false)
 	val isUpdatingSyncPaused = _isUpdatingSyncPaused.asStateFlow()
 
-	fun clearConnectionResult() {
-		_connectionResult.value = null
-	}
+	fun clearConnectionResult() = connection.clear()
 
 	fun clearServiceStatus() {
 		_serviceStatus.value = UiState.Success(null)
 	}
 
-	fun testConnection() {
-		if (_isTestingConnection.value) return
-
-		viewModelScope.launch(Dispatchers.IO) {
-			_isTestingConnection.value = true
-			_connectionResult.value = repository.testConnection()
-			_isTestingConnection.value = false
-		}
-	}
+	fun testConnection() = connection.start(repository::testConnection)
 
 	fun refreshServiceStatus() {
 		if (_serviceStatus.value is UiState.Loading) return
