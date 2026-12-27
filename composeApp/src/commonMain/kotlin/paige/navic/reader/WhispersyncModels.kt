@@ -459,8 +459,10 @@ fun decodeWhispersyncSidecar(json: String): WhispersyncSidecar {
 		coverage = root.doubleValue("coverage"),
 		audioCoverage = root.doubleValue("audioCoverage"),
 		ebookCoverage = root.doubleValue("ebookCoverage"),
-		ebookManifestHref = resources?.stringValue("ebookManifestHref"),
-		audiobookManifestHref = resources?.stringValue("audiobookManifestHref"),
+		ebookManifestHref = resources?.stringValue("ebookManifestHref")
+			?: root.stringValue("ebookManifestHref")?.takeIf { hasCacheCueMetadata },
+		audiobookManifestHref = resources?.stringValue("audiobookManifestHref")
+			?: root.stringValue("audiobookManifestHref")?.takeIf { hasCacheCueMetadata },
 		documentTextLength = root.intValue("documentTextLength")
 			?: ebook?.intValue("documentTextLength"),
 		coordinateBasis = coordinateBasis,
