@@ -6,9 +6,15 @@ import coil3.memory.MemoryCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.plugins.api.SendingRequest
+import io.ktor.client.plugins.api.createClientPlugin
 import okio.FileSystem
 import org.koin.mp.KoinPlatform
+import paige.navic.data.remote.bindery.binderyRequestHeadersForUrl
 import paige.navic.domain.manager.PreferenceManager
+import paige.navic.domain.manager.SessionManager
 import paige.navic.domain.models.DefaultImageCacheSizeMb
 import paige.navic.domain.models.cacheSizeMbToBytes
 import coil3.PlatformContext as CoilPlatformContext
@@ -16,6 +22,43 @@ import coil3.PlatformContext as CoilPlatformContext
 private var sharedMemoryCache: MemoryCache? = null
 private var sharedDiskCache: DiskCache? = null
 private const val SHARED_IMAGE_MEMORY_CACHE_PERCENT = 0.08
+private const val IMAGE_API_KEY = "X-Api-Key"
+
+internal fun HttpClientConfig<*>.scopeArtworkApiKeys(
+	binderyApiKeyScope: () -> Pair<String, String>?,
+	musicApiKeyScope: () -> Pair<String, String>? = { null }
+) {
+	install(createClientPlugin("ArtworkApiKeyScope") {
+		// SendingRequest also runs for redirects, after the next destination is known.
+		on(SendingRequest) { request, _ ->
+			val key = request.headers[IMAGE_API_KEY] ?: return@on
+			val url = request.url.buildString()
+			val headers = mapOf(IMAGE_API_KEY to key)
+			fun matches(scope: Pair<String, String>?) = scope != null && scope.second == key &&
+				binderyRequestHeadersForUrl(scope.first, url, headers).isNotEmpty()
+			if (!matches(binderyApiKeyScope()) && !matches(musicApiKeyScope())) {
+				request.headers.remove(IMAGE_API_KEY)
+			}
+		}
+	})
+}
+
+private fun artworkNetworkClient(): HttpClient = HttpClient {
+	scopeArtworkApiKeys(
+		binderyApiKeyScope = {
+			KoinPlatform.getKoinOrNull()?.getOrNull<PreferenceManager>()?.let {
+				it.binderyOpdsBaseUrl to it.binderyApiKey.trim()
+			}
+		},
+		musicApiKeyScope = {
+			val koin = KoinPlatform.getKoinOrNull()
+			val key = koin?.getOrNull<PreferenceManager>()?.customHeadersMap()
+				?.entries?.firstOrNull { it.key.equals(IMAGE_API_KEY, ignoreCase = true) }?.value
+			val base = koin?.getOrNull<SessionManager>()?.serverUrl()
+			if (base != null && key != null) base to key else null
+		}
+	)
+}
 
 private fun getMemoryCache(context: CoilPlatformContext): MemoryCache {
 	return sharedMemoryCache ?: MemoryCache.Builder()
@@ -33,7 +76,7 @@ private fun getDiskCache(): DiskCache {
 fun initializeSingletonImageLoader(context: CoilPlatformContext): ImageLoader {
 	return ImageLoader.Builder(context)
 		.components {
-			add(KtorNetworkFetcherFactory())
+			add(KtorNetworkFetcherFactory(httpClient = ::artworkNetworkClient))
 		}
 		.memoryCache { getMemoryCache(context) }
 		.diskCache { getDiskCache() }
@@ -54,7 +97,7 @@ private fun buildStaticImageLoader(context: CoilPlatformContext): ImageLoader {
 	return ImageLoader.Builder(context)
 		.serviceLoaderEnabled(false)
 		.components {
-			add(KtorNetworkFetcherFactory())
+			add(KtorNetworkFetcherFactory(httpClient = ::artworkNetworkClient))
 		}
 		.memoryCache { getMemoryCache(context) }
 		.diskCache { getDiskCache() }
