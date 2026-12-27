@@ -194,7 +194,8 @@ class AccountDownloadRegistryTest {
 			login.join()
 			assertEquals(musicDownloadOwnerId(url, "bob"), session.ownerId.value)
 			assertEquals("bob", settings.getString("username", ""))
-			assertEquals("new", settings.getString("password", ""))
+			assertFalse(settings.hasKey("password"))
+			assertEquals("new", PreferenceManager(settings).serverPassword.get())
 			assertTrue(session.isLoggedIn.value)
 			assertTrue(assertNotNull(lifetime.currentScope()) !== outgoing)
 		} finally {

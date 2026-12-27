@@ -2,8 +2,6 @@ package paige.navic.domain.manager
 
 import paige.navic.data.remote.aurral.aurralBasicAuthHeaders
 
-import androidx.compose.runtime.mutableIntStateOf
-
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -172,10 +170,10 @@ class PreferenceManager(
 	var showNowPlayingDownloadAction by preference(true)
 	var showNowPlayingAddToPlaylistAction by preference(true)
 	var showNowPlayingMoreAction by preference(true)
-	var customHeaders by preference("")
+	var customHeaders by credential("server_custom_headers", "customHeaders")
 	var reverseProxyBasicAuthEnabled by preference(false)
 	var reverseProxyBasicAuthUsername by preference("")
-	var reverseProxyBasicAuthPassword by preference("")
+	var reverseProxyBasicAuthPassword by credential("reverse_proxy_password", "reverseProxyBasicAuthPassword")
 	var mediaNotificationFirstAction by preference(MediaNotificationAction.Disabled)
 	var mediaNotificationSecondAction by preference(MediaNotificationAction.Disabled)
 	private var lidaClipsEnabledPreference by preference("lidaClipsEnabled", false)
@@ -189,7 +187,7 @@ class PreferenceManager(
 		)
 	var nameLookupArtistPhotosPurged by preference(false)
 	var lidaClipsBaseUrl by preference("")
-	var lidaClipsApiKey by preference("")
+	var lidaClipsApiKey by credential("lidaclips_api_key", "lidaClipsApiKey")
 	var lidaClipsPictureInPicture by preference(false)
 	var lidaClipsLandscapeVideoMode by preference(false)
 	var lidaClipsBackgroundVideoMode by preference(LidaClipsBackgroundVideoMode.Blurred)
@@ -212,7 +210,7 @@ class PreferenceManager(
 			newValue = value,
 			assign = { lastFmEnabledPreference = it }
 		)
-	var lastFmApiKey by preference("")
+	var lastFmApiKey by credential("lastfm_api_key", "lastFmApiKey")
 	private var binderyEnabledPreference by preference("binderyEnabled", false)
 	var binderyEnabled: Boolean
 		get() = binderyEnabledPreference
@@ -223,32 +221,7 @@ class PreferenceManager(
 			assign = { binderyEnabledPreference = it }
 	)
 	var binderyOpdsBaseUrl by preference("")
-	private var legacyBinderyApiKey by preference("binderyApiKey", "")
-	// The key lives in the credential store, which Compose cannot observe; reading this revision
-	// makes the getter a snapshot read so bound text fields recompose after every write.
-	private val binderyApiKeyRevision = mutableIntStateOf(0)
-	var binderyApiKey: String
-		get() {
-			binderyApiKeyRevision.intValue
-			val secureValue = credentialStore.get(BinderyApiKeyCredential)
-			if (secureValue != null) {
-				clearLegacyBinderyApiKey()
-				return secureValue
-			}
-			return migrateLegacyBinderyApiKey()
-		}
-		set(value) {
-			if (value.isEmpty()) {
-				credentialStore.remove(BinderyApiKeyCredential)
-				clearLegacyBinderyApiKey()
-				binderyApiKeyRevision.intValue++
-				return
-			}
-			if (credentialStore.put(BinderyApiKeyCredential, value)) {
-				clearLegacyBinderyApiKey()
-			}
-			binderyApiKeyRevision.intValue++
-		}
+	var binderyApiKey by credential(BinderyApiKeyCredential, "binderyApiKey")
 	var binderyLanguageFilter by preference("eng")
 	/** The open sheet's last book and audiobook language per Bindery book (JSON). */
 	var binderyBookLanguageChoicesJson by preference("")
@@ -266,7 +239,7 @@ class PreferenceManager(
 		)
 	var aurralBaseUrl by preference("")
 	var aurralUsername by preference("")
-	var aurralPassword by preference("")
+	var aurralPassword by credential("aurral_password", "aurralPassword")
 	var integrationAttemptStatusJson by preference("")
 	var respectAudioFocus by preference(true)
 	var skipSilence by preference(false)
@@ -282,22 +255,12 @@ class PreferenceManager(
 	var medleyModeSeconds by preference(0)
 	var playbackVolumePercent by preference(100)
 
-	private fun migrateLegacyBinderyApiKey(): String {
-		val legacyValue = legacyBinderyApiKey
-		if (legacyValue.isEmpty()) return ""
-		if (credentialStore.put(BinderyApiKeyCredential, legacyValue) &&
-			credentialStore.get(BinderyApiKeyCredential) == legacyValue
-		) {
-			clearLegacyBinderyApiKey()
-		}
-		return credentialStore.get(BinderyApiKeyCredential) ?: legacyValue
-	}
+	/** The Navidrome password; null when none is stored, for example after a restore on another device. */
+	val serverPassword = credential("navidrome_password", "password")
 
-	private fun clearLegacyBinderyApiKey() {
-		settings.remove("binderyApiKey")
-		legacyBinderyApiKey = ""
-		settings.remove("binderyApiKey")
-	}
+	private fun credential(key: String, preferenceKey: String) =
+		StoredCredential(credentialStore, key, settings, preferenceKey)
+
 	var autoFillQueue by preference(false)
 	var autoFillQueueTargetSize by preference(25)
 	var autoFillQueueSource by preference(AutoFillQueueSource.RecentGenres)

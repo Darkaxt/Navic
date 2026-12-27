@@ -30,7 +30,7 @@ class SessionManager(
 	private val clientSlot = SessionResourceSlot(createClient(
 		instanceUrl = storedInstanceUrl(),
 		username = settings.getString("username", ""),
-		password = settings.getString("password", ""),
+		password = preferenceManager.serverPassword.get().orEmpty(),
 	))
 
 	init {
@@ -39,7 +39,9 @@ class SessionManager(
 		if (storedInstanceUrl.isNotBlank() && storedInstanceUrl != normalizedInstanceUrl) {
 			settings["instanceUrl"] = normalizedInstanceUrl
 		}
-		_isLoggedIn.value = settings.getStringOrNull("username") != null
+		// A backup restored on another device brings the user name without the password: sign in again.
+		_isLoggedIn.value = settings.getStringOrNull("username") != null &&
+			preferenceManager.serverPassword.get() != null
 		if (_isLoggedIn.value) sessionLifetime.activateInitialSession()
 	}
 
@@ -93,7 +95,7 @@ class SessionManager(
 
 				settings["instanceUrl"] = normalizedInstanceUrl
 				settings["username"] = username
-				settings["password"] = password
+				preferenceManager.serverPassword.set(password)
 
 				clientSlot.swap(client)
 				downloadAccountIdentity.activate(normalizedInstanceUrl, username)
@@ -112,7 +114,7 @@ class SessionManager(
 				resetLibrarySyncTimes()
 				artworkColorManager.clear()
 				settings["username"] = null
-				settings["password"] = null
+				preferenceManager.serverPassword.set(null)
 				clientSlot.swap(createClient(storedInstanceUrl(), "", ""))
 				_isLoggedIn.value = false
 			}
@@ -129,7 +131,7 @@ class SessionManager(
 		clientSlot.swap(createClient(
 			instanceUrl = storedInstanceUrl(),
 			username = settings.getString("username", ""),
-			password = settings.getString("password", ""),
+			password = preferenceManager.serverPassword.get().orEmpty(),
 		))
 	}
 
