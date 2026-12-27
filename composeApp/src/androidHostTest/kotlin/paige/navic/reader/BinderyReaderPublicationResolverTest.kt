@@ -10,6 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -32,14 +33,14 @@ class BinderyReaderPublicationResolverTest {
 			kind = ReaderPublicationKind.Ebook,
 			mediaOverlayEnabled = false
 		)
-		var serverBytes = "OMNIBUS"
+		var serverBytes = publicationFixture("epub", "omnibus")
 		var serverEtag = "etag-1"
 		val fetches = AtomicInteger()
 		fun resolver(validatorAvailable: Boolean = true) = BinderyReaderPublicationResolver(
-			fetchResourceBytes = { fetches.incrementAndGet(); serverBytes.encodeToByteArray() },
+			fetchResourceBytes = { fetches.incrementAndGet(); serverBytes },
 			cacheRoot = cacheRoot,
 			fetchResourceValidator = {
-				if (validatorAvailable) ReaderPublicationValidator(serverEtag, serverBytes.length.toLong()) else null
+				if (validatorAvailable) ReaderPublicationValidator(serverEtag, serverBytes.size.toLong()) else null
 			}
 		)
 
@@ -51,13 +52,13 @@ class BinderyReaderPublicationResolverTest {
 		assertEquals(1, fetches.get())
 
 		// Bindery split the omnibus in place: same href, new ETag.
-		serverBytes = "SPLIT-VOLUME-ONE"
+		serverBytes = publicationFixture("epub", "split volume one")
 		serverEtag = "etag-2"
 		first.publicationFile.resolveSibling("cover.jpg").writeText("old cover")
 		val rewritten = resolver().resolve(request)
 		assertEquals(false, rewritten.fromCache)
 		assertEquals(2, fetches.get())
-		assertEquals("SPLIT-VOLUME-ONE", rewritten.publicationFile.readText())
+		assertContentEquals(serverBytes, rewritten.publicationFile.readBytes())
 		assertEquals("etag-2", rewritten.publicationFile.resolveSibling("publication.etag").readText())
 		assertTrue(!rewritten.publicationFile.resolveSibling("cover.jpg").exists())
 		assertEquals(first.publicationUrl, rewritten.publicationUrl)
@@ -66,6 +67,79 @@ class BinderyReaderPublicationResolverTest {
 		serverEtag = "etag-3"
 		assertTrue(resolver(validatorAvailable = false).resolve(request).fromCache)
 		assertEquals(2, fetches.get())
+	}
+
+	@Test
+	fun malformedReplacementKeepsTheDownloadedBookAndItsValidator() = runBlocking {
+		val cacheRoot = createTempDirectory("navic-reader-invalid-replacement").toFile()
+		try {
+			val request = ReaderPublicationResourceRequest(
+				"book", "Book", "/opds/books/book/resources/epub", "https://bindery.local/book.epub",
+				ReaderPublicationKind.Ebook, mediaOverlayEnabled = false
+			)
+			val original = publicationFixture("epub", "last good chapter")
+			var bytes = original
+			var etag = "good"
+			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot) {
+				ReaderPublicationValidator(etag, bytes.size.toLong())
+			}
+			val first = resolver.resolve(request)
+			bytes = publicationFixture("cbz") // Valid ZIP, but not the requested EPUB.
+			etag = "replacement"
+			val reopened = resolver.resolve(request)
+			assertTrue(reopened.fromCache)
+			assertContentEquals(original, reopened.publicationFile.readBytes())
+			assertEquals("good", first.publicationFile.resolveSibling("publication.etag").readText())
+			assertTrue(!first.publicationFile.resolveSibling("publication.epub.tmp").exists())
+		} finally {
+			cacheRoot.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun pdfReplacementAllowsTrailingBytesAndAnUnusualStartxref() = runBlocking {
+		val cacheRoot = createTempDirectory("navic-reader-pdf-replacement").toFile()
+		try {
+			val request = ReaderPublicationResourceRequest(
+				"book", "Book", "/opds/books/book/resources/pdf", "https://bindery.local/book.pdf",
+				ReaderPublicationKind.Ebook, ReaderPublicationFormat.Pdf, mediaOverlayEnabled = false
+			)
+			var bytes = publicationFixture("pdf")
+			var etag = "old"
+			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot) {
+				ReaderPublicationValidator(etag, bytes.size.toLong())
+			}
+			resolver.resolve(request)
+			bytes = "%PDF-1.7\nstartxref\n999999\n%%EOF\ntrailing bytes".encodeToByteArray()
+			etag = "new"
+			val replacement = resolver.resolve(request)
+			assertEquals(false, replacement.fromCache)
+			assertContentEquals(bytes, replacement.publicationFile.readBytes())
+			assertEquals("new", replacement.publicationFile.resolveSibling("publication.etag").readText())
+		} finally {
+			cacheRoot.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun unrecognizedFirstDownloadIsStillStoredAndReturnedToTheReader() = runBlocking {
+		val cacheRoot = createTempDirectory("navic-reader-first-download").toFile()
+		try {
+			val bytes = "nonstandard export".encodeToByteArray()
+			val request = ReaderPublicationResourceRequest(
+				"book", "Book", "/opds/books/book/resources/epub", "https://bindery.local/book.epub",
+				ReaderPublicationKind.Ebook, mediaOverlayEnabled = false
+			)
+			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot) {
+				ReaderPublicationValidator("first", bytes.size.toLong())
+			}
+			val first = resolver.resolve(request)
+			assertEquals(false, first.fromCache)
+			assertContentEquals(bytes, first.publicationFile.readBytes())
+			assertEquals("first", first.publicationFile.resolveSibling("publication.etag").readText())
+		} finally {
+			cacheRoot.deleteRecursively()
+		}
 	}
 
 	@Test
@@ -83,7 +157,7 @@ class BinderyReaderPublicationResolverTest {
 	fun resolvedPublicationPersistsAcrossSessionsAndIsReusedWithoutFetching() = runBlocking {
 		val cacheRoot = createTempDirectory("navic-reader-publication-lease").toFile()
 		val resolved = BinderyReaderPublicationResolver(
-			fetchResourceBytes = { "EPUB_BYTES".encodeToByteArray() },
+			fetchResourceBytes = { publicationFixture("epub", "original") },
 			cacheRoot = cacheRoot
 		).resolve(
 			ReaderPublicationResourceRequest(
@@ -100,7 +174,7 @@ class BinderyReaderPublicationResolverTest {
 		assertTrue(publicationDirectory.isDirectory)
 		// Books are kept on disk: closing the reader releases nothing and the next open reuses it.
 		assertEquals(0, resolved.sessionLease.release())
-		assertEquals("EPUB_BYTES", resolved.publicationFile.readText())
+		assertEpubChapter("original", resolved.publicationFile)
 		assertTrue(publicationDirectory.listFiles().orEmpty().none { file -> file.name.endsWith(".tmp") })
 		val reopened = BinderyReaderPublicationResolver(
 			fetchResourceBytes = { error("A kept publication must not be fetched again") },
@@ -138,7 +212,7 @@ class BinderyReaderPublicationResolverTest {
 					fetchResourceBytes = {
 						fetches.incrementAndGet()
 						delay(50)
-						"EPUB_BYTES".encodeToByteArray()
+						publicationFixture("epub", "original")
 					},
 					cacheRoot = cacheRoot
 				).resolve(request)
@@ -148,7 +222,7 @@ class BinderyReaderPublicationResolverTest {
 		assertEquals(1, fetches.get())
 		assertEquals(1, resolved.count { it.fromCache })
 		assertEquals(resolved[0].publicationUrl, resolved[1].publicationUrl)
-		assertEquals("EPUB_BYTES", resolved[0].publicationFile.readText())
+		assertEpubChapter("original", resolved[0].publicationFile)
 		assertTrue(resolved[0].publicationFile.parentFile!!.listFiles().orEmpty().none { file -> file.name.endsWith(".tmp") })
 	}
 
@@ -158,7 +232,7 @@ class BinderyReaderPublicationResolverTest {
 		val resolver = BinderyReaderPublicationResolver(
 			fetchResourceBytes = { path ->
 				fetchedPaths += path
-				"EPUB_BYTES".encodeToByteArray()
+				publicationFixture("epub", "original")
 			},
 			cacheRoot = createTempDirectory("navic-reader-publications").toFile()
 		)
@@ -182,7 +256,7 @@ class BinderyReaderPublicationResolverTest {
 		assertEquals(emptyMap(), resolved.requestHeaders)
 		assertEquals(false, resolved.fromCache)
 		assertTrue(resolved.publicationFile.exists())
-		assertEquals("EPUB_BYTES", resolved.publicationFile.readText())
+		assertEpubChapter("original", resolved.publicationFile)
 	}
 
 	@Test
@@ -192,7 +266,7 @@ class BinderyReaderPublicationResolverTest {
 		val resolver = BinderyReaderPublicationResolver(
 			fetchResourceBytes = {
 				fetchCount += 1
-				"EPUB_BYTES_$fetchCount".encodeToByteArray()
+				publicationFixture("epub", "entry $fetchCount")
 			},
 			cacheRoot = cacheRoot
 		)
@@ -213,13 +287,13 @@ class BinderyReaderPublicationResolverTest {
 		assertEquals(true, second.fromCache)
 		assertEquals(first.publicationUrl, second.publicationUrl)
 		assertEquals(first.publicationFile.absolutePath, second.publicationFile.absolutePath)
-		assertEquals("EPUB_BYTES_1", second.publicationFile.readText())
+		assertEpubChapter("entry 1", second.publicationFile)
 	}
 
 	@Test
 	fun resolvesPdfResourcesToPdfCacheFiles() = runBlocking {
 		val resolver = BinderyReaderPublicationResolver(
-			fetchResourceBytes = { "%PDF-1.7".encodeToByteArray() },
+			fetchResourceBytes = { publicationFixture("pdf") },
 			cacheRoot = createTempDirectory("navic-reader-pdf-publications").toFile()
 		)
 		val request = ReaderPublicationResourceRequest(
@@ -236,14 +310,14 @@ class BinderyReaderPublicationResolverTest {
 
 		assertTrue(resolved.publicationUrl.endsWith("/publication.pdf"))
 		assertTrue(resolved.publicationFile.name.endsWith(".pdf"))
-		assertEquals("%PDF-1.7", resolved.publicationFile.readText())
+		assertContentEquals(publicationFixture("pdf"), resolved.publicationFile.readBytes())
 		assertNull(resolved.shellCoverUrl)
 	}
 
 	@Test
 	fun resolvesReaderDevLocalSourceToPdfCacheFileWithoutBinderyResourceFetch() = runBlocking {
 		val sourceFile = kotlin.io.path.createTempFile("navic-readerdev-source", ".pdf").toFile()
-		sourceFile.writeText("%PDF-1.7-LOCAL")
+		sourceFile.writeBytes(publicationFixture("pdf"))
 		val resolver = BinderyReaderPublicationResolver(
 			fetchResourceBytes = { path -> error("Bindery fetch should not run for readerdev source: $path") },
 			cacheRoot = createTempDirectory("navic-readerdev-pdf-publications").toFile()
@@ -262,7 +336,7 @@ class BinderyReaderPublicationResolverTest {
 
 		assertEquals("/fixtures/local/input.pdf", resolved.resourceHref)
 		assertTrue(resolved.publicationUrl.endsWith("/publication.pdf"))
-		assertEquals("%PDF-1.7-LOCAL", resolved.publicationFile.readText())
+		assertContentEquals(sourceFile.readBytes(), resolved.publicationFile.readBytes())
 		assertEquals(false, resolved.fromCache)
 		assertNull(resolved.shellCoverUrl)
 	}
@@ -270,7 +344,7 @@ class BinderyReaderPublicationResolverTest {
 	@Test
 	fun resolvesFoliateFormatsToMatchingCacheFileExtensions() = runBlocking {
 		val resolver = BinderyReaderPublicationResolver(
-			fetchResourceBytes = { path -> "BYTES:$path".encodeToByteArray() },
+			fetchResourceBytes = { path -> publicationFixture(path.substringAfterLast('-')) },
 			cacheRoot = createTempDirectory("navic-reader-foliate-format-publications").toFile()
 		)
 		val cases = listOf(
@@ -295,7 +369,7 @@ class BinderyReaderPublicationResolverTest {
 
 			assertTrue(resolved.publicationUrl.endsWith("/publication.$extension"))
 			assertEquals("publication.$extension", resolved.publicationFile.name)
-			assertEquals("BYTES:/opds/books/3816/resources/ebook-$extension", resolved.publicationFile.readText())
+			assertContentEquals(publicationFixture(extension), resolved.publicationFile.readBytes())
 			assertNull(resolved.shellCoverUrl)
 		}
 	}
@@ -410,7 +484,7 @@ class BinderyReaderPublicationResolverTest {
 	fun localCacheContractIsStableAcrossBinderyBaseUrlChanges() = runBlocking {
 		val cacheRoot = createTempDirectory("navic-reader-publications").toFile()
 		val resolver = BinderyReaderPublicationResolver(
-			fetchResourceBytes = { "EPUB_BYTES".encodeToByteArray() },
+			fetchResourceBytes = { publicationFixture("epub", "original") },
 			cacheRoot = cacheRoot
 		)
 		val first = resolver.resolve(
@@ -448,7 +522,7 @@ class BinderyReaderPublicationResolverTest {
 		val resolver = BinderyReaderPublicationResolver(
 			fetchResourceBytes = {
 				fetchCount += 1
-				"EPUB_BYTES_$fetchCount".encodeToByteArray()
+				publicationFixture("epub", "entry $fetchCount")
 			},
 			cacheRoot = cacheRoot
 		)
@@ -478,8 +552,38 @@ class BinderyReaderPublicationResolverTest {
 		assertEquals(false, first.fromCache)
 		assertEquals(true, second.fromCache)
 		assertEquals(first.publicationFile.absolutePath, second.publicationFile.absolutePath)
-		assertEquals("EPUB_BYTES_1", second.publicationFile.readText())
+		assertEpubChapter("entry 1", second.publicationFile)
 	}
+}
+
+private fun assertEpubChapter(label: String, file: java.io.File) {
+	java.util.zip.ZipFile(file).use { zip ->
+		assertEquals("<html><body>$label</body></html>", zip.getInputStream(zip.getEntry("chapter.xhtml")).bufferedReader().use { it.readText() })
+	}
+}
+
+private fun publicationFixture(extension: String, label: String = "chapter"): ByteArray = when (extension) {
+	"epub", "cbz" -> java.io.ByteArrayOutputStream().also { output ->
+		ZipOutputStream(output).use { zip ->
+			val entries = if (extension == "epub") mapOf(
+				"META-INF/container.xml" to "<container><rootfiles><rootfile full-path=\"content.opf\"/></rootfiles></container>".encodeToByteArray(),
+				"content.opf" to "<package><manifest><item id=\"chapter\" href=\"chapter.xhtml\"/></manifest><spine><itemref idref=\"chapter\"/></spine></package>".encodeToByteArray(),
+				"chapter.xhtml" to "<html><body>$label</body></html>".encodeToByteArray()
+			) else mapOf("page.png" to embeddedCoverPngBytes())
+			entries.forEach { (name, bytes) ->
+				zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
+			}
+		}
+	}.toByteArray()
+	"pdf" -> "%PDF-1.7\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF\n".encodeToByteArray()
+	"azw3", "mobi" -> ByteArray(108).also { bytes ->
+		"BOOKMOBI".encodeToByteArray().copyInto(bytes, 60)
+		bytes[77] = 1
+		bytes[81] = 88
+		"MOBI".encodeToByteArray().copyInto(bytes, 104)
+	}
+	"fb2" -> "<FictionBook><body><section><p>$label</p></section></body></FictionBook>".encodeToByteArray()
+	else -> error("Unknown fixture format $extension")
 }
 
 private fun embeddedCoverPngBytes(): ByteArray = java.util.Base64.getDecoder().decode(
