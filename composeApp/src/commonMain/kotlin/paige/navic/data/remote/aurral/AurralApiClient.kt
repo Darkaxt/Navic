@@ -36,8 +36,12 @@ import paige.navic.domain.models.AurralSimilarArtist
 import paige.navic.domain.models.OptionalIntegrationHttpFailure
 import paige.navic.data.remote.NetworkClientFactory
 import paige.navic.util.core.Logger
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.minutes
 
 private const val TAG = "AurralApiClient"
+private val API_VERSION_CACHE_TTL = 5.minutes
 
 sealed interface AurralArtistMonitoringOutcome {
 	data class Confirmed(val monitored: Boolean) : AurralArtistMonitoringOutcome
@@ -244,7 +248,8 @@ internal class KtorAurralApiClient(
 ) : AurralApiClient {
 	private val client = networkClientFactory.create(json = AURRAL_JSON)
 	private val apiVersionsMutex = Mutex()
-	private val apiVersionsByBaseUrl = mutableMapOf<String, Int>()
+	private data class CachedApiVersion(val version: Int, val observedAt: TimeMark)
+	private val apiVersionsByBaseUrl = mutableMapOf<String, CachedApiVersion>()
 	internal var onBearerRejected: (suspend (url: String, authorization: String, retry: Boolean) -> String?)? = null
 
 	init {
@@ -272,7 +277,14 @@ internal class KtorAurralApiClient(
 		baseUrl: String,
 		requestHeaders: Map<String, String>
 	): Int {
-		apiVersionsMutex.withLock { apiVersionsByBaseUrl[baseUrl] }?.let { return it }
+		apiVersionsMutex.withLock {
+			apiVersionsByBaseUrl[baseUrl]?.takeIf { it.observedAt.elapsedNow() < API_VERSION_CACHE_TTL }?.version
+		}?.let { return it }
+		return probeApiVersion(baseUrl, requestHeaders)
+	}
+
+	private suspend fun probeApiVersion(baseUrl: String, requestHeaders: Map<String, String>): Int {
+		val observedAt = TimeSource.Monotonic.markNow()
 		val response = client.get(aurralEndpoint(baseUrl, "api/health/bootstrap")) {
 			aurralJsonRequest(requestHeaders)
 		}
@@ -287,7 +299,12 @@ internal class KtorAurralApiClient(
 			// Anything else is transient: answer conservatively and ask again next time.
 			else -> return AURRAL_LEGACY_API_VERSION
 		}
-		apiVersionsMutex.withLock { apiVersionsByBaseUrl[baseUrl] = version }
+		apiVersionsMutex.withLock {
+			val cached = apiVersionsByBaseUrl[baseUrl]
+			if (cached == null || observedAt.elapsedNow() <= cached.observedAt.elapsedNow()) {
+				apiVersionsByBaseUrl[baseUrl] = CachedApiVersion(version, observedAt)
+			}
+		}
 		return version
 	}
 
@@ -297,6 +314,9 @@ internal class KtorAurralApiClient(
 	): AurralConnectionResult {
 		val response = client.get(aurralEndpoint(baseUrl, "api/health")) {
 			aurralJsonRequest(requestHeaders)
+		}
+		if (response.status.isSuccess()) {
+			apiVersionsMutex.withLock { apiVersionsByBaseUrl.remove(baseUrl) }
 		}
 		return aurralConnectionResult("Aurral health", response.status)
 	}
@@ -814,6 +834,9 @@ internal class KtorAurralApiClient(
 			aurralJsonRequest(requestHeaders)
 		}
 		if (!response.status.isSuccess()) {
+			if (response.status == HttpStatusCode.NotFound || response.status == HttpStatusCode.MethodNotAllowed) {
+				apiVersionsMutex.withLock { apiVersionsByBaseUrl.remove(baseUrl) }
+			}
 			error(aurralHttpErrorMessage("Aurral request cancellation", response.status))
 		}
 	}
