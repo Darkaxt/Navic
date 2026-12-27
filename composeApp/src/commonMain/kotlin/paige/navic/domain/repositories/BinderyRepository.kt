@@ -52,7 +52,7 @@ class BinderyRepository(
 	private val currentTimeMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
 	private val readerProgressScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-	private val readingProgressSync = BinderyReadingProgressSync(apiClient)
+	private val readingProgressSync = BinderyReadingProgressSync(apiClient, currentTimeMillis)
 
 	/** The configured OPDS base URL, as reader routes are built from it. */
 	val configuredOpdsBaseUrl: String get() = preferenceManager.binderyOpdsBaseUrl

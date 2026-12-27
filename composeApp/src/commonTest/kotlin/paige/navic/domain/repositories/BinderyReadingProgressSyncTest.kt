@@ -54,7 +54,8 @@ class BinderyReadingProgressSyncTest {
 	}
 
 	private val server = Server()
-	private val sync = BinderyReadingProgressSync(server)
+	private var deviceClock = 100_000L
+	private val sync = BinderyReadingProgressSync(server) { deviceClock }
 
 	private fun page(name: String, at: Long) =
 		BinderyReadingProgress(bookId = "7", textHref = name, updatedAt = at.toString())
@@ -82,6 +83,29 @@ class BinderyReadingProgressSyncTest {
 		upload("2.xhtml", at = 2_000)
 		assertEquals("9.xhtml", server.saved?.textHref)
 		assertEquals(1, server.known.size)
+	}
+
+	@Test
+	fun everyWaitingUploadGivesWayToTheNewerPositionAndReadingOnStillCounts() = runTest {
+		server.save(page("1.xhtml", at = 0))
+		fetch()
+		server.clock = 50_000
+		server.save(page("9.xhtml", at = 0))
+		upload("2.xhtml", at = 2_000)
+		upload("3.xhtml", at = 3_000)
+		assertEquals("9.xhtml", server.saved?.textHref)
+		upload("4.xhtml", at = 100_001)
+		assertEquals("4.xhtml", server.saved?.textHref)
+	}
+
+	@Test
+	fun reopeningTheBookDoesNotLetAWaitingOldUploadThrough() = runTest {
+		server.clock = 50_000
+		server.save(page("9.xhtml", at = 0))
+		fetch()
+		upload("2.xhtml", at = 2_000)
+		assertEquals("9.xhtml", server.saved?.textHref)
+		assertEquals(0, server.known.size)
 	}
 
 	@Test

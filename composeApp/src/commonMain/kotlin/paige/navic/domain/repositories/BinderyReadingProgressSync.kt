@@ -20,11 +20,19 @@ private const val MaxUnansweredUploads = 20
  * Each upload names the server position this device last saw. When Bindery holds a different one it answers
  * with that position, and the reader's usual rule decides: the newer of the two stays.
  */
-internal class BinderyReadingProgressSync(private val apiClient: BinderyApiClient) {
+internal class BinderyReadingProgressSync(
+	private val apiClient: BinderyApiClient,
+	private val currentTimeMillis: () -> Long
+) {
 	private data class Key(val baseUrl: String, val bookId: String, val alias: String?)
 
+	/** The server position last seen, and, when it may be another device's, since when this device knows it. */
+	private class Known(val saved: BinderyReadingProgress, val foreignSinceMillis: Long? = null) {
+		val updatedAt: String get() = saved.updatedAt.orEmpty()
+	}
+
 	private val uploads = Mutex()
-	private val knownUpdatedAt = MutableStateFlow<Map<Key, String>>(emptyMap())
+	private val known = MutableStateFlow<Map<Key, Known>>(emptyMap())
 
 	/** Uploads that got no answer: Bindery may hold any of them. Guarded by [uploads]. */
 	private val unanswered = mutableMapOf<Key, List<BinderyReadingProgress>>()
@@ -36,11 +44,12 @@ internal class BinderyReadingProgressSync(private val apiClient: BinderyApiClien
 		alias: String?
 	): BinderyReadingProgress {
 		val key = Key(baseUrl, bookId, alias)
-		val before = knownUpdatedAt.value[key]
+		val before = known.value[key]
 		val saved = apiClient.fetchReadingProgress(baseUrl, headers, bookId, alias)
 		// An upload answered meanwhile knows a later position than this read.
-		knownUpdatedAt.update { known ->
-			if (known[key] == before) known + (key to saved.updatedAt.orEmpty()) else known
+		if (before == null || before.updatedAt != saved.updatedAt.orEmpty()) {
+			val seen = Known(saved, foreignSinceMillis = currentTimeMillis())
+			known.update { if (it[key] === before) it + (key to seen) else it }
 		}
 		return saved
 	}
@@ -54,6 +63,10 @@ internal class BinderyReadingProgressSync(private val apiClient: BinderyApiClien
 		withContext(Dispatchers.IO) {
 			val key = Key(baseUrl, progress.bookId, progress.alias)
 			val earlier = unanswered[key].orEmpty()
+			if (isOutdated(known.value[key], progress, earlier)) {
+				Logger.i(TAG, "Dropped a waiting position of book ${progress.bookId}; the server has a newer one")
+				return@withContext
+			}
 			unanswered[key] = (earlier + progress).takeLast(MaxUnansweredUploads)
 
 			val first = send(baseUrl, headers, key, progress)
@@ -71,6 +84,17 @@ internal class BinderyReadingProgressSync(private val apiClient: BinderyApiClien
 		}
 	}
 
+	/** Read before this device knew of the newer position; naming that one now would let it through. */
+	private fun isOutdated(
+		current: Known?,
+		progress: BinderyReadingProgress,
+		earlier: List<BinderyReadingProgress>
+	): Boolean {
+		val since = current?.foreignSinceMillis ?: return false
+		val readAt = progress.updatedAt.readerProgressTimestampMillis() ?: return false
+		return readAt < since && current.saved.isNewerThan(progress) && earlier.none(current.saved::isSamePlaceAs)
+	}
+
 	private suspend fun send(
 		baseUrl: String,
 		headers: Map<String, String>,
@@ -80,9 +104,12 @@ internal class BinderyReadingProgressSync(private val apiClient: BinderyApiClien
 		val reply = apiClient.putReadingProgress(
 			baseUrl,
 			headers,
-			progress.copy(knownUpdatedAt = knownUpdatedAt.value[key].orEmpty())
+			progress.copy(knownUpdatedAt = known.value[key]?.updatedAt.orEmpty())
 		)
-		reply.saved?.updatedAt?.let { updatedAt -> knownUpdatedAt.update { it + (key to updatedAt) } }
+		reply.saved?.takeIf { it.updatedAt != null }?.let { saved ->
+			val seen = Known(saved, foreignSinceMillis = if (reply.conflict) currentTimeMillis() else null)
+			known.update { it + (key to seen) }
+		}
 		return reply
 	}
 }
