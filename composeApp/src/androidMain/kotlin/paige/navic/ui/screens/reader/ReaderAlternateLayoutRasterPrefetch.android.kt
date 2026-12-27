@@ -526,18 +526,9 @@ internal class ReaderAlternateLayoutPreparation(
 					failBook(target, "prefetch-stopped")
 					return@start
 				}
-				bundleSource.markAlternateBookPrepared(target.orientation, descriptor) { marked ->
+				bundleSource.markAlternateBookPrepared(target.orientation, descriptor, plan.pageCount) { coverage ->
 					if (!bookIsCurrent(target, token)) return@markAlternateBookPrepared
-					if (!marked) return@markAlternateBookPrepared failBook(target, "record-failed")
-					reportBook(
-						target,
-						readerAlternateLayoutBookProgress(
-							plan,
-							plan.pageCount,
-							ReaderBookPreparationPhase.Complete,
-							target.orientation
-						)
-					)
+					reportBook(target, coverage.toProgress(plan.pageCount, plan.chapterRanges, target.orientation))
 				}
 			}
 		}

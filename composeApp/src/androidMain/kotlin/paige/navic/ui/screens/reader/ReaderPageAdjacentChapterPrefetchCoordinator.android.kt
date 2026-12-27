@@ -199,6 +199,12 @@ internal class ReaderPageAdjacentChapterPrefetchCoordinator(
 		trySubmit()
 	}
 
+	fun retryBookPreparation(retainedPageIndices: Set<Int>?) {
+		if (retainedPageIndices != null) durablePageIndices.retainAll(retainedPageIndices)
+		transientDeferrals.clear()
+		onPassiveAvailable()
+	}
+
 	fun suspendForForegroundWork() {
 		suspended = true
 		attemptedChapterIdentities.clear()

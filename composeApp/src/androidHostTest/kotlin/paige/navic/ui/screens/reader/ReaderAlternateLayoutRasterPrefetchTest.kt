@@ -169,11 +169,10 @@ class ReaderAlternateLayoutRasterPrefetchTest {
 		assertContains(book, "alternatePaginationProfileStatus?.()")
 		assertContains(book, "readerAlternateLayoutBookOrdinals(plan)")
 		assertFalse("readerAlternateLayoutTargetOrdinals" in book)
-		assertContains(book, "bundleSource.markAlternateBookPrepared(target.orientation, descriptor)")
+		assertContains(book, "bundleSource.markAlternateBookPrepared(target.orientation, descriptor, plan.pageCount)")
 		assertTrue(
-			book.indexOf("bundleSource.markAlternateBookPrepared(") <
-				book.indexOf("ReaderBookPreparationPhase.Complete"),
-			"Complete is reported only once the orientation is recorded"
+			book.indexOf("bundleSource.markAlternateBookPrepared(") < book.indexOf("coverage.toProgress("),
+			"Final progress comes from verified on-disk coverage."
 		)
 		val bundle = File(
 			"src/androidMain/kotlin/paige/navic/ui/screens/reader/ReaderPageTurnBundleSource.android.kt"
@@ -181,7 +180,7 @@ class ReaderAlternateLayoutRasterPrefetchTest {
 			.substringAfter("fun markAlternateBookPrepared(")
 			.substringBefore("fun retireRasterChaptersBehindCurrent(")
 		assertContains(bundle, "val key = descriptor.key(bitmapQuality)")
-		assertContains(bundle, "scheduler.markBookPrepared(key.publicationHash, orientation.persistedValue, key.paginationHash)")
+		assertContains(bundle, "markVerifiedBookPrepared(key.publicationHash, orientation, key.paginationHash, pageCount, onResult)")
 
 		val host = File(
 			"src/androidMain/kotlin/paige/navic/ui/screens/reader/KomikkuReaderNativeFrameHost.android.kt"

@@ -7,6 +7,10 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.IdentityHashMap
+import paige.navic.reader.ReaderBookPreparationPhase
+import paige.navic.reader.ReaderBookPreparationProgress
+import paige.navic.reader.ReaderPageBitmapQuality
+import paige.navic.reader.ReaderPreparationOrientation
 import paige.navic.util.core.Logger
 
 /** No implicit ceiling: production passes the Cache manager limit, which defaults to "No limit" (#57). */
@@ -64,6 +68,47 @@ internal fun readerBookFinished(visualPageOrdinal: Int, pageCount: Int): Boolean
 	pageCount > 0 &&
 		visualPageOrdinal >= 0 &&
 		visualPageOrdinal + 1 >= kotlin.math.ceil(pageCount * ReaderBookFinishedFraction).toInt()
+
+internal data class ReaderBookRasterCoverage(
+	val durableOrdinals: Set<Int> = emptySet(),
+	val recorded: Boolean = false
+) {
+	fun toProgress(
+		pageCount: Int,
+		chapterRanges: List<ReaderPageRasterPreparedChapterRange>,
+		orientation: ReaderPreparationOrientation?
+	): ReaderBookPreparationProgress {
+		val chapters = chapterRanges.filter { it.pageCount > 0 }
+		return ReaderBookPreparationProgress(
+			phase = if (recorded) ReaderBookPreparationPhase.Complete else ReaderBookPreparationPhase.Incomplete,
+			preparedPages = durableOrdinals.size,
+			plannedPages = pageCount,
+			preparedChapters = chapters.count { chapter ->
+				(chapter.startPageIndex until chapter.endPageIndexExclusive).all { it in durableOrdinals }
+			},
+			plannedChapters = chapters.size,
+			orientation = orientation
+		)
+	}
+}
+
+private fun File.isRegularRaster(expectedSize: Long): Boolean =
+	isFile && !Files.isSymbolicLink(toPath()) && length() == expectedSize && expectedSize > 0L
+
+private fun readerDurableBookPageOrdinals(
+	root: File,
+	entries: Collection<ReaderPageRasterManifestEntry>,
+	publicationHash: String,
+	paginationHash: String,
+	quality: ReaderPageBitmapQuality,
+	pageCount: Int
+): Set<Int> = entries.asSequence().filter { entry ->
+	val key = entry.key
+	key.publicationHash == publicationHash && key.paginationHash == paginationHash &&
+		key.quality == quality && key.schemaVersion == ReaderPageRasterSchemaVersion &&
+		key.pageCount == pageCount && key.visualPageOrdinal in 0 until pageCount &&
+		root.resolve(entry.rasterFileName).isRegularRaster(entry.byteSize)
+}.map { entry -> entry.key.visualPageOrdinal }.toSet()
 
 // Frames can overlap during navigation and window replacement. Serialize the entire disk
 // index, including startup cleanup, without sharing their bitmap ownership or callbacks.
@@ -834,6 +879,22 @@ internal class ReaderPageRasterCache<T : Any>(
 		return removed
 	}
 
+	/** Engine ordinals count spreads already. Check every required ordinal before marking the layout. */
+	fun markVerifiedBookPrepared(
+		publicationHash: String,
+		orientation: String,
+		paginationHash: String,
+		quality: ReaderPageBitmapQuality,
+		pageCount: Int
+	): ReaderBookRasterCoverage = synchronized(disk) {
+		if (!storageAvailable || pageCount <= 0) return@synchronized ReaderBookRasterCoverage()
+		val durable = readerDurableBookPageOrdinals(root, entries.values, publicationHash, paginationHash, quality, pageCount)
+		ReaderBookRasterCoverage(
+			durableOrdinals = durable,
+			recorded = durable.size == pageCount && markBookPrepared(publicationHash, orientation, paginationHash)
+		)
+	}
+
 	/**
 	 * "Prepare pages" (#66, #68): records [paginationHash] as the prepared [orientation] pagination
 	 * of [publicationHash], replacing that orientation's older one, so chapter retention keeps the
@@ -1442,12 +1503,6 @@ internal class ReaderPageRasterCache<T : Any>(
 	}
 
 	private fun persistManifest(): Boolean = manifest.write(entries.values)
-
-	private fun File.isRegularRaster(expectedSize: Long): Boolean =
-		isFile &&
-			!Files.isSymbolicLink(toPath()) &&
-			length() == expectedSize &&
-			expectedSize > 0L
 
 	private fun File.sha256(): String {
 		val digest = MessageDigest.getInstance("SHA-256")

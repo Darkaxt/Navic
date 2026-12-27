@@ -1547,6 +1547,30 @@ class ReaderPageRasterCacheTest {
 	}
 
 	@Test
+	fun wholeBookCannotCompleteAfterAnEarlierRasterIsEvicted() {
+		val fixture = fixture(maxDecodedEntries = 0)
+		val first = ownedKey(0).copy(pageCount = 2)
+		val second = ownedKey(1).copy(pageCount = 2)
+		val otherLayout = first.copy(paginationHash = "other-layout")
+		assertTrue(fixture.cache.write(first, metadata(), pngBytes("first")))
+		assertTrue(fixture.cache.write(second, metadata(), pngBytes("second")))
+		assertTrue(fixture.cache.write(otherLayout, metadata(), pngBytes("other-layout")))
+		assertTrue(fixture.cache.pathFor(first).delete())
+
+		fun verify() = fixture.cache.markVerifiedBookPrepared(
+			first.publicationHash, "landscape", first.paginationHash, first.quality, first.pageCount
+		)
+		val incomplete = verify()
+		assertEquals(setOf(1), incomplete.durableOrdinals)
+		assertFalse(incomplete.recorded)
+		assertFalse(fixture.root.resolve(ReaderPageRasterPreparedBooksFileName).exists())
+		assertTrue(fixture.cache.write(first, metadata(), pngBytes("first")))
+		val complete = verify()
+		assertEquals(setOf(0, 1), complete.durableOrdinals)
+		assertTrue(complete.recorded)
+	}
+
+	@Test
 	fun preparedPaginationKeepsEveryChapterAndSurvivesPaginationPruning() {
 		val fixture = fixture(maxDiskBytes = Long.MAX_VALUE, maxDecodedEntries = 0)
 		val prepared = (0..6).map { spine -> chapterKey(spine, pagination = "navic-pagination-v1:1111") }

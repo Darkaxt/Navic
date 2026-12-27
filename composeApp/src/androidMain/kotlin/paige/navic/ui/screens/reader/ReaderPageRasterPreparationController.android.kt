@@ -49,6 +49,8 @@ private data class ReaderPageRasterBackgroundPrefetch(
 	val currentChapterIndex: Int,
 	val currentChapterPageStartIndex: Int,
 	val currentChapterPageCount: Int,
+	val bookPageCount: Int,
+	val bookChapterRanges: List<ReaderPageRasterPreparedChapterRange>,
 	val chapters: List<ReaderPageAdjacentChapterPrefetchChapter>,
 	val generation: Long,
 	val preparationGeneration: Long,
@@ -314,6 +316,7 @@ internal class ReaderPageRasterPreparationController(
 			},
 			onDisturbed = {
 				bookPreparationDrained = false
+				bookPreparationCoverage = null
 				onCurrentLayoutSettledChanged(false)
 			}
 		)
@@ -673,7 +676,7 @@ internal class ReaderPageRasterPreparationController(
 	 */
 	private var bookPreparationListener: ((ReaderBookPreparationProgress) -> Unit)? = null
 	private var bookPreparationDrained = false
-	private var bookPreparationRecorded = false
+	private var bookPreparationCoverage: ReaderBookRasterCoverage? = null
 	private var bookPreparationRecording = false
 
 	/**
@@ -694,26 +697,27 @@ internal class ReaderPageRasterPreparationController(
 	/** Lets an incomplete whole-book run try its missing chapters again. */
 	fun retryBookPreparation() {
 		if (bookPreparationListener == null) return
+		val retained = bookPreparationCoverage?.durableOrdinals
+		bookPreparationCoverage = null
 		bookPreparationDrained = false
-		adjacentChapterPrefetchCoordinator.onPassiveAvailable()
+		adjacentChapterPrefetchCoordinator.retryBookPreparation(retained)
 		reportBookPreparation()
 	}
 
 	private fun onBookPreparationDrained() {
 		if (bookPreparationListener == null || destroyed) return
 		bookPreparationDrained = true
-		val progress = adjacentChapterPrefetchCoordinator.planProgress()
 		val layout = bookPreparationLayout
-		if (
-			progress?.complete == true &&
-			layout != null &&
-			!bookPreparationRecorded &&
-			!bookPreparationRecording
-		) {
+		val plan = durableBackgroundPrefetch
+		if (layout != null && plan != null && bookPreparationCoverage == null && !bookPreparationRecording) {
 			bookPreparationRecording = true
-			bundleSource.markBookPrepared(layout.second) { marked ->
+			bundleSource.markBookPrepared(layout.second, plan.bookPageCount) { coverage ->
 				bookPreparationRecording = false
-				if (bookPreparationLayout == layout) bookPreparationRecorded = marked
+				if (bookPreparationLayout == layout && durableBackgroundPrefetch === plan && bookPreparationDrained) {
+					bookPreparationCoverage = coverage
+				} else if (bookPreparationDrained) {
+					onBookPreparationDrained()
+				}
 				reportBookPreparation()
 			}
 		}
@@ -724,18 +728,21 @@ internal class ReaderPageRasterPreparationController(
 		val listener = bookPreparationListener ?: return
 		val progress = adjacentChapterPrefetchCoordinator.planProgress()
 			?: return listener(lastBookPreparationProgress ?: ReaderBookPreparationProgress())
-		val phase = when {
-			progress.complete && bookPreparationRecorded -> ReaderBookPreparationPhase.Complete
-			bookPreparationDrained && !bookPreparationRecording -> ReaderBookPreparationPhase.Incomplete
-			else -> ReaderBookPreparationPhase.Preparing
-		}
-		val reported = ReaderBookPreparationProgress(
-			phase = phase,
+		val plan = durableBackgroundPrefetch
+		val orientation = bookPreparationLayout?.second
+		val reported = bookPreparationCoverage?.let { proof ->
+			plan?.let { proof.toProgress(it.bookPageCount, it.bookChapterRanges, orientation) }
+		} ?: ReaderBookPreparationProgress(
+			phase = if (bookPreparationDrained && !bookPreparationRecording) {
+				ReaderBookPreparationPhase.Incomplete
+			} else {
+				ReaderBookPreparationPhase.Preparing
+			},
 			preparedPages = progress.durablePages,
 			plannedPages = progress.plannedPages,
 			preparedChapters = progress.durableChapters,
 			plannedChapters = progress.plannedChapters,
-			orientation = bookPreparationLayout?.second
+			orientation = orientation
 		)
 		lastBookPreparationProgress = reported
 		listener(reported)
@@ -1942,6 +1949,8 @@ internal class ReaderPageRasterPreparationController(
 				currentChapterIndex = plan.currentChapterIndex,
 				currentChapterPageStartIndex = plan.currentChapterPageStartIndex,
 				currentChapterPageCount = plan.currentChapterPageCount,
+				bookPageCount = plan.pageCount,
+				bookChapterRanges = plan.chapterRanges,
 				chapters = plan.adjacentChapterPrefetchChapters(
 					wholeBook = wholeBookPreparationAllowed(),
 					earlierChapters = bookPreparationListener != null
@@ -2478,7 +2487,7 @@ internal class ReaderPageRasterPreparationController(
 		val layout = profileEpoch to prefetch.preparationOrientation
 		if (bookPreparationLayout != layout) {
 			bookPreparationLayout = layout
-			bookPreparationRecorded = false
+			bookPreparationCoverage = null
 			bookPreparationDrained = false
 		}
 		adjacentChapterPrefetchCoordinator.replaceDurablePlan(
