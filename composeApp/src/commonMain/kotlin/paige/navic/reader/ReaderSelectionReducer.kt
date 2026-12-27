@@ -31,8 +31,7 @@ data class ReaderSelectionNoteDraft(
 	val cfi: String,
 	val href: String? = null,
 	val sectionTitle: String? = null,
-	val note: String = "",
-	val edition: String? = null
+	val note: String = ""
 )
 
 internal fun String?.normalizedReaderSelectionValue(): String? =
@@ -121,8 +120,7 @@ internal object ReaderSelectionReducer {
 						text = selectedText,
 						cfi = selectedCfi,
 						href = selectionActions.selectedHref,
-						sectionTitle = state.chrome.currentSectionTitle?.trim()?.takeIf { it.isNotEmpty() },
-						edition = publication.markEdition
+						sectionTitle = state.chrome.currentSectionTitle?.trim()?.takeIf { it.isNotEmpty() }
 					)
 				)
 			)
@@ -133,7 +131,11 @@ internal object ReaderSelectionReducer {
 		val state = controller.state
 		val publication = state.publication ?: return ReaderControllerStep(controller)
 		val draft = state.selectionNoteDraft ?: return ReaderControllerStep(controller)
-		val nextAnnotations = state.annotations.addSelectionNote(draft = draft, note = note)
+		val nextAnnotations = state.annotations.addSelectionNote(
+			draft = draft,
+			note = note,
+			edition = publication.markEdition
+		)
 		if (nextAnnotations == state.annotations) return ReaderControllerStep(controller)
 		return ReaderControllerStep(
 			controller = controller.copy(

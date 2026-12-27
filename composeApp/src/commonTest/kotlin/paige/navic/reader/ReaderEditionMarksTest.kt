@@ -16,7 +16,7 @@ class ReaderEditionMarksTest {
 	)
 
 	private fun ReaderAnnotationState.note(edition: String?, note: String) = addSelectionNote(
-		ReaderSelectionNoteDraft("book", "Book", "text", locator.cfi!!, edition = edition), note
+		ReaderSelectionNoteDraft("book", "Book", "text", locator.cfi!!), note, edition = edition
 	)
 
 	@Test
@@ -42,6 +42,15 @@ class ReaderEditionMarksTest {
 		val mark = state.annotations.single()
 		assertEquals("mine", mark.note)
 		assertEquals("#222222", mark.color)
+	}
+
+	@Test
+	fun anOldNoteOnOtherWordsIsKeptWhenAnEditionMarksTheSamePlace() {
+		val old = ReaderAnnotationState().addSelectionNote(
+			ReaderSelectionNoteDraft("book", "Book", "texte", locator.cfi!!), "from the other edition"
+		)
+		assertEquals(2, old.note("/a", "mine").annotations.size)
+		assertEquals(1, ReaderAnnotationState().note(null, "old").note("/a", "new").annotations.size)
 	}
 
 	@Test

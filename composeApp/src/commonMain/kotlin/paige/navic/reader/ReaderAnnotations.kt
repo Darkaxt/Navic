@@ -47,8 +47,11 @@ data class ReaderAnnotationState(
 		annotations = annotations.filterNot { it.isAtSamePlaceAs(annotation) } + annotation
 	)
 
+	/** An old mark without an edition may come from another one: only the same passage is the same place. */
 	private fun ReaderAnnotation.isAtSamePlaceAs(other: ReaderAnnotation): Boolean =
-		bookId == other.bookId && cfi == other.cfi && readerMarkBelongsToEdition(edition, other.edition)
+		bookId == other.bookId && cfi == other.cfi &&
+			(edition == other.edition ||
+				readerMarkBelongsToEdition(edition, other.edition) && text == other.text)
 
 	fun addSelectionHighlight(
 		bookId: String,
@@ -100,11 +103,12 @@ data class ReaderAnnotationState(
 	fun addSelectionNote(
 		draft: ReaderSelectionNoteDraft,
 		note: String,
-		color: String = DefaultReaderHighlightColor
+		color: String = DefaultReaderHighlightColor,
+		edition: String? = null
 	): ReaderAnnotationState {
 		val normalizedNote = note.trim().takeIf { it.isNotEmpty() } ?: return this
 		val annotation = ReaderAnnotation(
-			id = readerMarkId(draft.bookId, draft.edition, draft.cfi),
+			id = readerMarkId(draft.bookId, edition, draft.cfi),
 			bookId = draft.bookId,
 			bookTitle = draft.bookTitle,
 			cfi = draft.cfi,
@@ -113,7 +117,7 @@ data class ReaderAnnotationState(
 			color = color,
 			note = normalizedNote,
 			sectionTitle = draft.sectionTitle,
-			edition = draft.edition
+			edition = edition
 		)
 		return withAnnotation(annotation)
 	}

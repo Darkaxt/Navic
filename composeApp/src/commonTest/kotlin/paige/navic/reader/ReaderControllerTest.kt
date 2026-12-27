@@ -4591,7 +4591,7 @@ class ReaderControllerTest {
 
 		val step = controller.saveSelectionNote("  Remember this later  ")
 		val annotation = ReaderAnnotation(
-			id = "book-1|epubcfi(/6/8!/4/1:12)",
+			id = "book-1|publication.epub|epubcfi(/6/8!/4/1:12)",
 			bookId = "book-1",
 			bookTitle = "The Hobbit",
 			cfi = "epubcfi(/6/8!/4/1:12)",
@@ -4599,7 +4599,8 @@ class ReaderControllerTest {
 			href = "chapter-01.xhtml",
 			color = DefaultReaderHighlightColor,
 			note = "Remember this later",
-			sectionTitle = "Chapter 1"
+			sectionTitle = "Chapter 1",
+			edition = "publication.epub"
 		)
 
 		assertEquals(ReaderAnnotationState(listOf(annotation)), step.controller.state.annotations)
