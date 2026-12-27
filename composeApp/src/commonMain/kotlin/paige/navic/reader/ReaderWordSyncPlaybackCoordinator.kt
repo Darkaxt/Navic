@@ -86,8 +86,12 @@ data class ReaderWordSyncPlaybackCoordinator(
 	val provenance: WordSyncPublicationProvenance? = null,
 	val chapters: Map<String, ReaderVerifiedWordSyncChapter> = emptyMap(),
 	private val indexLoadPending: Boolean = false,
+	private val indexRetryWaiting: Boolean = false,
+	private val indexRetryUsed: Boolean = false,
 	private val pendingChapterKeys: Set<String> = emptySet(),
 	private val failedChapterKeys: Set<String> = emptySet(),
+	private val retryableChapterKeys: Set<String> = emptySet(),
+	private val retriedChapterKeys: Set<String> = emptySet(),
 	private val lastCueCommand: ReaderEngineCommand? = null,
 	private val lastPlayback: ReaderWordSyncPlaybackIdentity? = null,
 	private val fallbackByRequestId: Map<Long, ReaderEngineCommand.ApplyMediaOverlay> = emptyMap(),
@@ -574,15 +578,34 @@ data class ReaderWordSyncPlaybackCoordinator(
 		)
 	}
 
-	fun onIndexFailed(generation: Long, controller: ReaderController): ReaderWordSyncDecision =
-		if (generation != this.generation) {
-			ReaderWordSyncDecision(this, ReaderControllerStep(controller))
-		} else {
-			ReaderWordSyncDecision(
-				copy(indexLoadPending = false, reference = null),
-				ReaderControllerStep(controller)
-			)
+	fun onIndexFailed(
+		generation: Long,
+		controller: ReaderController,
+		retryable: Boolean = false
+	): ReaderWordSyncDecision {
+		if (generation != this.generation || !indexLoadPending) {
+			return ReaderWordSyncDecision(this, ReaderControllerStep(controller))
 		}
+		val waitForPlay = retryable && !indexRetryUsed
+		return ReaderWordSyncDecision(
+			copy(indexLoadPending = false, indexRetryWaiting = waitForPlay, reference = reference.takeIf { waitForPlay }),
+			ReaderControllerStep(controller)
+		)
+	}
+
+	/** One retry per artifact/shard, armed by explicit Play rather than audio ticks. */
+	internal fun retryTransientFailuresOnPlay(controller: ReaderController): ReaderWordSyncDecision {
+		if (!indexRetryWaiting && retryableChapterKeys.isEmpty()) return ReaderWordSyncDecision(this, ReaderControllerStep(controller))
+		val rearmed = copy(
+			indexRetryWaiting = false,
+			indexRetryUsed = indexRetryUsed || indexRetryWaiting,
+			failedChapterKeys = failedChapterKeys - retryableChapterKeys,
+			retriedChapterKeys = retriedChapterKeys + retryableChapterKeys,
+			retryableChapterKeys = emptySet()
+		)
+		val demand = rearmed.requestDataForDemand(controller, lastCueCommand, lastPlayback)
+		return ReaderWordSyncDecision(demand.coordinator, ReaderControllerStep(controller), demand.effects)
+	}
 
 	fun onChapterVerified(
 		generation: Long,
@@ -633,7 +656,8 @@ data class ReaderWordSyncPlaybackCoordinator(
 	fun onChapterFailed(
 		generation: Long,
 		chapterKey: String,
-		controller: ReaderController
+		controller: ReaderController,
+		retryable: Boolean = false
 	): ReaderWordSyncDecision =
 		if (generation != this.generation || chapterKey !in pendingChapterKeys) {
 			ReaderWordSyncDecision(this, ReaderControllerStep(controller))
@@ -641,7 +665,10 @@ data class ReaderWordSyncPlaybackCoordinator(
 			ReaderWordSyncDecision(
 				coordinator = copy(
 					pendingChapterKeys = pendingChapterKeys - chapterKey,
-					failedChapterKeys = failedChapterKeys + chapterKey
+					failedChapterKeys = failedChapterKeys + chapterKey,
+					retryableChapterKeys = if (retryable && chapterKey !in retriedChapterKeys) {
+						retryableChapterKeys + chapterKey
+					} else retryableChapterKeys
 				),
 				controllerStep = ReaderControllerStep(controller)
 			)
@@ -720,7 +747,7 @@ data class ReaderWordSyncPlaybackCoordinator(
 	): ReaderWordSyncLoadDecision {
 		val activeReference = reference ?: return ReaderWordSyncLoadDecision(this)
 		if (index == null) {
-			if (indexLoadPending || cueCommand == null) return ReaderWordSyncLoadDecision(this)
+			if (indexLoadPending || indexRetryWaiting || cueCommand == null) return ReaderWordSyncLoadDecision(this)
 			return ReaderWordSyncLoadDecision(
 				coordinator = copy(indexLoadPending = true),
 				effects = listOf(ReaderWordSyncEffect.LoadIndex(generation, activeReference))

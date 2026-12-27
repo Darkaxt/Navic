@@ -89,8 +89,11 @@ internal fun ReaderCoordinator.onWordSyncIndexVerified(
 	wordSync.onIndexVerified(generation, index, provenance, controller)
 )
 
-internal fun ReaderCoordinator.onWordSyncIndexFailed(generation: Long): ReaderCoordinatorStep =
-	applyWordSyncDecision(wordSync.onIndexFailed(generation, controller))
+internal fun ReaderCoordinator.onWordSyncIndexFailed(generation: Long, retryable: Boolean = false): ReaderCoordinatorStep =
+	applyWordSyncDecision(wordSync.onIndexFailed(generation, controller, retryable))
+
+internal fun ReaderCoordinator.retryTransientWordSyncOnPlay(): ReaderCoordinatorStep =
+	applyWordSyncDecision(wordSync.retryTransientFailuresOnPlay(controller))
 
 internal fun ReaderCoordinator.onWordSyncChapterVerified(
 	generation: Long,
@@ -101,9 +104,10 @@ internal fun ReaderCoordinator.onWordSyncChapterVerified(
 
 internal fun ReaderCoordinator.onWordSyncChapterFailed(
 	generation: Long,
-	chapterKey: String
+	chapterKey: String,
+	retryable: Boolean = false
 ): ReaderCoordinatorStep =
-	applyWordSyncDecision(wordSync.onChapterFailed(generation, chapterKey, controller))
+	applyWordSyncDecision(wordSync.onChapterFailed(generation, chapterKey, controller, retryable))
 
 internal class ReaderWordSyncBridgeCommandSequence {
 	private val commands = mutableListOf<ReaderBridgeCommand>()

@@ -37,7 +37,10 @@ import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.manager.recordReaderBookPrepared
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.data.remote.bindery.binderyApiKeyHeaders
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.io.IOException
 import paige.navic.data.remote.bindery.isBinderyNotFound
+import paige.navic.domain.models.OptionalIntegrationHttpFailure
 import paige.navic.reader.resolveReaderPaperChoice
 import paige.navic.reader.ReaderPaperResolution
 import paige.navic.reader.ReaderPaperStyleRepository
@@ -104,6 +107,7 @@ import paige.navic.reader.onWordSyncChapterFailed
 import paige.navic.reader.onWordSyncChapterVerified
 import paige.navic.reader.onWordSyncIndexFailed
 import paige.navic.reader.onWordSyncIndexVerified
+import paige.navic.reader.retryTransientWordSyncOnPlay
 import paige.navic.reader.persistReaderMarksIfChanged
 import paige.navic.reader.normalizedReaderListeningSettings
 import paige.navic.reader.readerAnnotationState
@@ -429,7 +433,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 								onFailure = { error ->
 									if (coordinator.acceptsWordSyncGeneration(effect.generation)) {
 										wordSyncVerificationSession = null
-										applyCoordinatorStep(coordinator.onWordSyncIndexFailed(effect.generation))
+										applyCoordinatorStep(coordinator.onWordSyncIndexFailed(effect.generation, error.isTransientWordSyncFailure()))
 										Logger.w(ReaderScreenTag, "WordSync index load or verification failed", error)
 										if (error.isBinderyNotFound()) whispersyncArtifactGone = true
 									}
@@ -468,7 +472,8 @@ fun ReaderScreen(reader: Screen.Reader) {
 										applyCoordinatorStep(
 											coordinator.onWordSyncChapterFailed(
 												effect.generation,
-												effect.summary.chapterKey
+												effect.summary.chapterKey,
+												retryable = error.isTransientWordSyncFailure()
 											)
 										)
 										Logger.w(ReaderScreenTag, "WordSync chapter load or verification failed", error)
@@ -1120,6 +1125,9 @@ fun ReaderScreen(reader: Screen.Reader) {
 			applyCoordinatorStep(
 				coordinator.dispatch { onWhispersyncPlaybackCommand(command) }
 			)
+			if (command == ReaderReadaloudPlaybackCommand.Play) {
+				applyCoordinatorStep(coordinator.retryTransientWordSyncOnPlay())
+			}
 		},
 		onToggleWhispersyncCueMap = {
 			applyCoordinatorStep(coordinator.dispatch { toggleWhispersyncCueMap() })
@@ -1304,6 +1312,12 @@ fun ReaderScreen(reader: Screen.Reader) {
 				}
 			}
 	)
+}
+
+private fun Throwable.isTransientWordSyncFailure(): Boolean {
+	val status = (this as? OptionalIntegrationHttpFailure)?.statusCode
+	return this is IOException || this is HttpRequestTimeoutException || status == 408 || status == 429 ||
+		(status != null && status in 500..599)
 }
 
 private fun Screen.Reader.readerProcessStateViewModelKey(): String =
