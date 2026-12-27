@@ -134,6 +134,7 @@ internal fun KomikkuReaderRoot(
 	onSelectionNoteDraftChange: (String) -> Unit,
 	onSaveSelectionNote: (String) -> Unit,
 	onDismissSelectionNote: () -> Unit,
+	onRemoveAnnotation: (String) -> Unit,
 	onDismissAnnotationPopup: () -> Unit,
 	onDismissFootnotePopup: () -> Unit,
 	onOpenExternalLink: (String) -> Unit,
@@ -429,6 +430,7 @@ internal fun KomikkuReaderRoot(
 						onSelectionNoteDraftChange = onSelectionNoteDraftChange,
 						onSaveSelectionNote = onSaveSelectionNote,
 						onDismissSelectionNote = onDismissSelectionNote,
+						onRemoveAnnotation = onRemoveAnnotation,
 						onDismissAnnotationPopup = onDismissAnnotationPopup,
 						onDismissFootnotePopup = onDismissFootnotePopup,
 						onOpenExternalLink = onOpenExternalLink,
@@ -562,6 +564,7 @@ private fun KomikkuComposeOverlay(
 	onSelectionNoteDraftChange: (String) -> Unit,
 	onSaveSelectionNote: (String) -> Unit,
 	onDismissSelectionNote: () -> Unit,
+	onRemoveAnnotation: (String) -> Unit,
 	onDismissAnnotationPopup: () -> Unit,
 	onDismissFootnotePopup: () -> Unit,
 	onOpenExternalLink: (String) -> Unit,
@@ -699,6 +702,7 @@ private fun KomikkuComposeOverlay(
 				onNavigateTo = onNavigateToTocItem,
 				onNavigateToBookmark = onNavigateToBookmark,
 				onNavigateToAnnotation = onNavigateToAnnotation,
+				onRemoveAnnotation = onRemoveAnnotation,
 				onDismissRequest = onDismissDialog
 			)
 			ReaderControllerDialog.Settings -> KomikkuReaderSettingsDialog(
@@ -761,6 +765,7 @@ private fun KomikkuComposeOverlay(
 		controllerState.annotationPopup?.let { annotation ->
 			KomikkuReaderAnnotationDialog(
 				annotation = annotation,
+				onRemoveAnnotation = onRemoveAnnotation,
 				onDismissAnnotationPopup = onDismissAnnotationPopup
 			)
 		}

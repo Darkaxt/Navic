@@ -1229,6 +1229,9 @@ fun ReaderScreen(reader: Screen.Reader) {
 		onDismissSelectionNote = {
 			applyCoordinatorStep(coordinator.dispatch { dismissSelectionNote() })
 		},
+		onRemoveAnnotation = { id ->
+			applyCoordinatorStep(coordinator.dispatch { removeAnnotation(id) })
+		},
 		onDismissAnnotationPopup = {
 			applyCoordinatorStep(coordinator.dispatch { dismissAnnotationPopup() })
 		},

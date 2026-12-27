@@ -42,6 +42,9 @@ data class ReaderAnnotationState(
 	fun annotationsForEdition(bookId: String, edition: String?): List<ReaderAnnotation> =
 		annotations.filter { it.bookId == bookId && readerMarkBelongsToEdition(it.edition, edition) }
 
+	fun removeAnnotation(id: String): ReaderAnnotationState =
+		copy(annotations = annotations.filterNot { it.id == id })
+
 	/** Replaces the mark at the same place in the same edition; marks of other editions stay. */
 	private fun withAnnotation(annotation: ReaderAnnotation): ReaderAnnotationState = copy(
 		annotations = annotations.filterNot { it.isAtSamePlaceAs(annotation) } + annotation

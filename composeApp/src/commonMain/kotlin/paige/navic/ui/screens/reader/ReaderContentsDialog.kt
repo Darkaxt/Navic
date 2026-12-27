@@ -46,6 +46,7 @@ internal fun KomikkuReaderContentsDialog(
 	onNavigateTo: (ReaderTocItem) -> Unit,
 	onNavigateToBookmark: (ReaderBookmark) -> Unit,
 	onNavigateToAnnotation: (ReaderAnnotation) -> Unit,
+	onRemoveAnnotation: (String) -> Unit,
 	onDismissRequest: () -> Unit
 ) {
 	val listState = rememberLazyListState()
@@ -123,7 +124,8 @@ internal fun KomikkuReaderContentsDialog(
 								ReaderSavedMarkRow(
 									title = annotation.displayTitle,
 									detail = annotation.detailLabel(),
-									onClick = { onNavigateToAnnotation(annotation) }
+									onClick = { onNavigateToAnnotation(annotation) },
+									onDelete = { onRemoveAnnotation(annotation.id) }
 								)
 							}
 						}
@@ -208,10 +210,30 @@ private fun ReaderTocRow(
 private fun ReaderSavedMarkRow(
 	title: String,
 	detail: String?,
-	onClick: () -> Unit
+	onClick: () -> Unit,
+	onDelete: (() -> Unit)? = null
+) {
+	Row(verticalAlignment = Alignment.CenterVertically) {
+		ReaderSavedMarkText(title, detail, onClick, Modifier.weight(1f))
+		onDelete?.let { delete ->
+			// Deleting has no undo, so it takes a second tap.
+			var asked by remember { mutableStateOf(false) }
+			TextButton(onClick = { if (asked) delete() else asked = true }) {
+				Text(if (asked) "Delete?" else "Delete")
+			}
+		}
+	}
+}
+
+@Composable
+private fun ReaderSavedMarkText(
+	title: String,
+	detail: String?,
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier
 ) {
 	Column(
-		modifier = Modifier
+		modifier = modifier
 			.fillMaxWidth()
 			.clip(RoundedCornerShape(14.dp))
 			.clickable(onClick = onClick)

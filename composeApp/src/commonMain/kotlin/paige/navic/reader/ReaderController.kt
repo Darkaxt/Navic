@@ -388,6 +388,8 @@ data class ReaderController(
 
 	fun dismissAnnotationPopup(): ReaderControllerStep = ReaderAnnotationReducer.dismissPopup(this)
 
+	fun removeAnnotation(id: String): ReaderControllerStep = ReaderAnnotationReducer.remove(this, id)
+
 	fun dismissFootnotePopup(): ReaderControllerStep = ReaderOverlayReducer.onFootnoteClosed(this)
 
 	fun dismissExternalLinkPrompt(): ReaderControllerStep =

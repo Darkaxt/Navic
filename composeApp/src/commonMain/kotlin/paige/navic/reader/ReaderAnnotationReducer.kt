@@ -18,7 +18,9 @@ data class ReaderAnnotationPopupState(
 	val rangeCfi: String? = null,
 	val text: String? = null,
 	val note: String? = null,
-	val color: String? = null
+	val color: String? = null,
+	/** The saved mark that was tapped, which can be deleted. */
+	val annotationId: String? = null
 ) {
 	val visible: Boolean
 		get() = !value.isNullOrBlank() ||
@@ -43,7 +45,8 @@ internal object ReaderAnnotationReducer {
 			rangeCfi = rangeCfi,
 			text = savedAnnotation?.text?.trim()?.takeIf { it.isNotEmpty() },
 			note = savedAnnotation?.note?.trim()?.takeIf { it.isNotEmpty() },
-			color = savedAnnotation?.color?.trim()?.takeIf { it.isNotEmpty() }
+			color = savedAnnotation?.color?.trim()?.takeIf { it.isNotEmpty() },
+			annotationId = savedAnnotation?.id
 		).takeIf { it.visible }
 		return ReaderControllerStep(
 			controller.copy(
@@ -80,6 +83,22 @@ internal object ReaderAnnotationReducer {
 		ReaderControllerStep(
 			controller.copy(state = controller.state.copy(annotationPopup = null))
 		)
+
+	/** Deletes one saved mark; the page then shows the marks of the open edition that are left. */
+	fun remove(controller: ReaderController, annotationId: String): ReaderControllerStep {
+		val state = controller.state
+		val publication = state.publication ?: return ReaderControllerStep(controller)
+		val remaining = state.annotations.removeAnnotation(annotationId)
+		if (remaining == state.annotations) return ReaderControllerStep(controller)
+		return ReaderControllerStep(
+			controller = controller.copy(state = state.copy(annotations = remaining, annotationPopup = null)),
+			engineCommands = listOf(
+				ReaderEngineCommand.ApplyAnnotations(
+					remaining.annotationsForEdition(publication.bookId, publication.markEdition)
+				)
+			)
+		)
+	}
 
 	private fun ReaderControllerState.savedAnnotationForClick(
 		value: String?,

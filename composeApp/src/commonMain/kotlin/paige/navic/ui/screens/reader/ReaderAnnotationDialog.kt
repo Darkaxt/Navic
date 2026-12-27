@@ -25,6 +25,7 @@ import paige.navic.reader.ReaderAnnotationPopupState
 @Composable
 internal fun KomikkuReaderAnnotationDialog(
 	annotation: ReaderAnnotationPopupState,
+	onRemoveAnnotation: (String) -> Unit,
 	onDismissAnnotationPopup: () -> Unit
 ) {
 	val selectedText = annotation.text?.trim()?.takeIf { it.isNotEmpty() }
@@ -71,6 +72,11 @@ internal fun KomikkuReaderAnnotationDialog(
 					verticalAlignment = Alignment.CenterVertically,
 					modifier = Modifier.align(Alignment.End)
 				) {
+					annotation.annotationId?.let { id ->
+						TextButton(onClick = { onRemoveAnnotation(id) }) {
+							Text("Delete")
+						}
+					}
 					TextButton(onClick = onDismissAnnotationPopup) {
 						Text("Close")
 					}

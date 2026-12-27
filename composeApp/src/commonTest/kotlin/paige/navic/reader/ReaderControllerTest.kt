@@ -4652,11 +4652,17 @@ class ReaderControllerTest {
 				rangeCfi = "epubcfi(/6/8!/4/1:12,/1:0,/1:8)",
 				text = "The note sentence",
 				note = "Remember this later",
-				color = DefaultReaderHighlightColor
+				color = DefaultReaderHighlightColor,
+				annotationId = "book-1|publication.epub|epubcfi(/6/8!/4/1:12)"
 			),
 			step.controller.state.annotationPopup
 		)
 		assertEquals(emptyList(), step.engineCommands)
+
+		val removed = step.controller.removeAnnotation("book-1|publication.epub|epubcfi(/6/8!/4/1:12)")
+		assertEquals(ReaderAnnotationState(), removed.controller.state.annotations)
+		assertNull(removed.controller.state.annotationPopup)
+		assertEquals(listOf(ReaderEngineCommand.ApplyAnnotations(emptyList())), removed.engineCommands)
 	}
 
 	@Test
