@@ -13,6 +13,7 @@ import io.ktor.http.HttpHeaders
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
@@ -21,7 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -111,9 +115,15 @@ class DownloadManager(
 			.toMap()
 	}.stateIn(applicationScope, SharingStarted.Eagerly, emptyMap())
 
-	private var libraryDownloadJob: Job? = null
-	private val _isDownloadingLibrary = MutableStateFlow(false)
-	val isDownloadingLibrary: StateFlow<Boolean> = _isDownloadingLibrary.asStateFlow()
+	private class LibraryDownloadBatch(val owner: String) {
+		val intents = mutableMapOf<String, Long>()
+		val cancelling = MutableStateFlow(false)
+		lateinit var job: Job
+	}
+
+	private val libraryDownloadBatch = MutableStateFlow<LibraryDownloadBatch?>(null)
+	val isDownloadingLibrary: StateFlow<Boolean> = libraryDownloadBatch.map { it != null }
+		.stateIn(applicationScope, SharingStarted.Eagerly, false)
 	private val _libraryDownloadProgress = MutableStateFlow(0f)
 	val libraryDownloadProgress: StateFlow<Float> = _libraryDownloadProgress.asStateFlow()
 
@@ -207,29 +217,44 @@ class DownloadManager(
 	}
 
 	fun downloadEntireLibrary(songs: List<DomainSong>) {
-		if (_isDownloadingLibrary.value) return
+		val session = sessionLifetime.currentScope() ?: return
+		val batch = LibraryDownloadBatch(downloadDao.ownerId.value ?: return)
+		batch.job = session.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+			val songsToDownload = songs.filter { !isDownloaded(it.id) }
+			if (songsToDownload.isEmpty()) {
+				_libraryDownloadProgress.value = 1f
+				return@launch
+			}
+			downloadWork.serialized { enqueueSongDownloads(songsToDownload, batch) }
+			trackLibraryDownloadProgress(songsToDownload.map { it.id })
+		}
+		if (!libraryDownloadBatch.compareAndSet(null, batch)) {
+			batch.job.cancel()
+			return
+		}
+		_libraryDownloadProgress.value = 0f
+		batch.job.invokeOnCompletion {
+			if (!batch.cancelling.value) libraryDownloadBatch.compareAndSet(batch, null)
+		}
+		batch.job.start()
+	}
 
-		libraryDownloadJob = scope.launch(Dispatchers.IO) {
+	fun cancelLibraryDownload() {
+		val batch = libraryDownloadBatch.value ?: return
+		if (!batch.cancelling.compareAndSet(false, true)) return
+		batch.job.cancel()
+		scope.launch(Dispatchers.IO) {
 			try {
-				_isDownloadingLibrary.value = true
-				_libraryDownloadProgress.value = 0f
-
-				val songsToDownload = songs.filter { !isDownloaded(it.id) }
-				val totalToDownload = songsToDownload.size
-
-				if (totalToDownload == 0) {
-					_isDownloadingLibrary.value = false
-					_libraryDownloadProgress.value = 1f
-					return@launch
+				batch.job.join()
+				downloadWork.cancelMarkedIntents {
+					downloadDao.cancelLibraryIntents(batch.owner, batch.intents).also { cancelled ->
+						cancelled.forEach(streamRetries::forget)
+					}
 				}
-
-				queueSongDownloads(songsToDownload)
-				trackLibraryDownloadProgress(songsToDownload.map { it.id })
-			} catch (_: CancellationException) {
-				_isDownloadingLibrary.value = false
-				_libraryDownloadProgress.value = 0f
+				downloadWakeups.trySend(Unit)
 			} finally {
-				_isDownloadingLibrary.value = false
+				if (libraryDownloadBatch.value === batch) _libraryDownloadProgress.value = 0f
+				libraryDownloadBatch.compareAndSet(batch, null)
 			}
 		}
 	}
@@ -382,11 +407,11 @@ class DownloadManager(
 		}
 	)
 
-	private fun resetLibraryDownloadState() {
-		libraryDownloadJob?.cancel()
-		libraryDownloadJob = null
-		_isDownloadingLibrary.value = false
+	private fun resetLibraryDownloadState(): LibraryDownloadBatch? {
+		val batch = libraryDownloadBatch.getAndUpdate { null }
+		batch?.job?.cancel()
 		_libraryDownloadProgress.value = 0f
+		return batch
 	}
 
 	private suspend fun clearDownloadRows(songIdsToDelete: (List<DownloadEntity>) -> List<String>) {
@@ -437,7 +462,7 @@ class DownloadManager(
 		downloadWork.serialized { enqueueSongDownloads(songs) }
 	}
 
-	private suspend fun enqueueSongDownloads(songs: List<DomainSong>) {
+	private suspend fun enqueueSongDownloads(songs: List<DomainSong>, batch: LibraryDownloadBatch? = null) {
 		val distinctSongs = songs.distinctBy { it.id }
 		if (distinctSongs.isEmpty()) return
 
@@ -451,13 +476,26 @@ class DownloadManager(
 
 		val downloadsById = downloads.associateBy { it.songId }
 		val queuedAt = Clock.System.now().toEpochMilliseconds()
-		distinctSongs.filter { it.id in songIdsToQueue }.forEachIndexed { index, song ->
-			if (downloadDao.enqueueFreshIntent(song.id, queuedAt + index) > 0) {
-				downloadsById[song.id]?.takeIf { it.status == DownloadStatus.DOWNLOADED }
-					?.filePath?.let { storageManager.deleteFile(it) }
-			}
+		suspend fun enqueue(song: DomainSong, queuedAtMs: Long) {
+			val generation = downloadDao.enqueueFreshIntent(song.id, queuedAtMs, expectedOwner = batch?.owner)
+			if (generation <= 0) return
+			batch?.intents?.set(song.id, generation)
+			downloadsById[song.id]?.takeIf { it.status == DownloadStatus.DOWNLOADED }
+				?.filePath?.let { storageManager.deleteFile(it) }
 		}
-		downloadWakeups.trySend(Unit)
+		try {
+			distinctSongs.filter { it.id in songIdsToQueue }.forEachIndexed { index, song ->
+				if (batch == null) {
+					enqueue(song, queuedAt + index)
+				} else {
+					currentCoroutineContext().ensureActive()
+					// Cancellation must not lose the generation of a row that was just committed.
+					withContext(NonCancellable) { enqueue(song, queuedAt + index) }
+				}
+			}
+		} finally {
+			downloadWakeups.trySend(Unit)
+		}
 	}
 
 	private suspend fun trackLibraryDownloadProgress(songIds: List<String>) {
@@ -467,14 +505,15 @@ class DownloadManager(
 		while (true) {
 			val downloadsById = downloadDao.getAllDownloadsList().associateBy { it.songId }
 			val finishedCount = ids.count { songId ->
-				when (downloadsById[songId]?.status) {
+				val row = downloadsById[songId]
+				when (row?.status) {
 					DownloadStatus.DOWNLOADED,
 					DownloadStatus.FAILED,
 					null -> true
 
+					DownloadStatus.NOT_DOWNLOADED -> row.cancelled
 					DownloadStatus.DOWNLOADING,
-					DownloadStatus.QUEUED,
-					DownloadStatus.NOT_DOWNLOADED -> false
+					DownloadStatus.QUEUED -> false
 				}
 			}
 			_libraryDownloadProgress.value = finishedCount.toFloat() / ids.size.toFloat()

@@ -82,6 +82,25 @@ class AccountDownloadRegistryTest {
 	}
 
 	@Test
+	fun cancellingTheLibraryBatchKeepsEarlierAndReplacementIntents(): Unit = runBlocking {
+		registry.enqueueFreshIntent("already-queued", 1L)
+		val bulk = registry.enqueueFreshIntent("bulk-only", 2L)
+		val replaced = registry.enqueueFreshIntent("replaced", 3L)
+		assertEquals(1, registry.cancelPendingIntent("replaced"))
+		val replacement = registry.enqueueFreshIntent("replaced", 4L)
+		dao.enqueueFreshIntent("bob", "bulk-only", 5L)
+
+		assertEquals(listOf("bulk-only"), registry.cancelLibraryIntents(
+			"alice", mapOf("bulk-only" to bulk, "replaced" to replaced)
+		))
+		assertTrue(assertNotNull(registry.getDownloadById("bulk-only")).cancelled)
+		assertEquals(DownloadStatus.QUEUED, registry.getDownloadById("already-queued")?.status)
+		assertEquals(DownloadStatus.QUEUED, registry.getDownloadById("replaced")?.status)
+		assertEquals(replacement, registry.getDownloadById("replaced")?.intentGeneration)
+		assertEquals(DownloadStatus.QUEUED, dao.getDownloadById("bob", "bulk-only")?.status)
+	}
+
+	@Test
 	fun roomValidatesUpgradeAndReopenKeepsUnownedLegacyInaccessible(): Unit = runBlocking {
 		val file = File.createTempFile("navic-account-upgrade-", ".db")
 		val schemaFile = listOf(

@@ -147,7 +147,7 @@ class SettingsDataStorageViewModel(
 	}
 
 	fun cancelLibraryDownload() {
-		downloadManager.cancelAllActiveDownloads()
+		downloadManager.cancelLibraryDownload()
 	}
 
 	fun cancelDownload(songId: String) {

@@ -49,8 +49,17 @@ internal class DownloadWorkCoordinator {
 			val ids = songIds.distinct()
 			markCancelled(ids) to ids.mapNotNull(jobs::get)
 		}
+		cancelJobs(cancelledJobs)
+		return rows
+	}
+
+	suspend fun cancelMarkedIntents(markCancelled: suspend () -> List<String>) {
+		val cancelledJobs = mutex.withLock { markCancelled().mapNotNull(jobs::get) }
+		cancelJobs(cancelledJobs)
+	}
+
+	private suspend fun cancelJobs(cancelledJobs: List<Job>) {
 		cancelledJobs.forEach { it.cancel() }
 		cancelledJobs.forEach { it.join() }
-		return rows
 	}
 }

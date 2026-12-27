@@ -98,6 +98,17 @@ interface DownloadDao {
 	@Query(
 		"""
 		UPDATE DownloadEntity
+		SET status = 'NOT_DOWNLOADED', progress = 0, filePath = NULL,
+			intentGeneration = intentGeneration + 1, cancelled = 1
+		WHERE ownerId = :ownerId AND songId = :songId AND intentGeneration = :generation
+			AND status IN ('QUEUED', 'DOWNLOADING') AND cancelled = 0
+		"""
+	)
+	suspend fun cancelPendingIntentIfCurrent(ownerId: String, songId: String, generation: Long): Int
+
+	@Query(
+		"""
+		UPDATE DownloadEntity
 		SET status = 'QUEUED', progress = 0
 		WHERE ownerId = :ownerId AND status = 'DOWNLOADING' AND cancelled = 0
 		"""

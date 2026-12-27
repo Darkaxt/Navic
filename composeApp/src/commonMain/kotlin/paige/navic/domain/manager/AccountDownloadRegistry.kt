@@ -42,9 +42,11 @@ class AccountDownloadRegistry(
 		dao.getDownloadById(owner, songId)?.takeIf { it.ownerId == owner }
 	}
 
-	suspend fun enqueueFreshIntent(songId: String, queuedAtEpochMs: Long): Long = scopedMutation(0L) { owner ->
-		dao.enqueueFreshIntent(owner, songId, queuedAtEpochMs)
-	}
+	suspend fun enqueueFreshIntent(songId: String, queuedAtEpochMs: Long, expectedOwner: String? = null): Long =
+		scopedMutation(0L) { owner ->
+			if (expectedOwner == null || owner == expectedOwner) dao.enqueueFreshIntent(owner, songId, queuedAtEpochMs)
+			else 0L
+		}
 
 	// Admission must not expose an outgoing claim; startup recovery requeues any hidden claim.
 	suspend fun claimNextQueuedDownload(
@@ -59,6 +61,13 @@ class AccountDownloadRegistry(
 	suspend fun recoverInterruptedDownloads(): Int = scopedMutation(0) { dao.recoverInterruptedDownloads(it) }
 
 	suspend fun cancelPendingIntent(songId: String): Int = scopedMutation(0) { dao.cancelPendingIntent(it, songId) }
+
+	internal suspend fun cancelLibraryIntents(owner: String, intents: Map<String, Long>): List<String> {
+		if (ownerId.value != owner) return emptyList()
+		return intents.mapNotNull { (songId, generation) ->
+			songId.takeIf { dao.cancelPendingIntentIfCurrent(owner, songId, generation) == 1 }
+		}
+	}
 
 	suspend fun retryFailedIntent(songId: String, generation: Long, queuedAtEpochMs: Long): Int = scopedMutation(0) {
 		dao.retryFailedIntent(it, songId, generation, queuedAtEpochMs)
