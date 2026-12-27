@@ -12,6 +12,7 @@ import io.ktor.client.plugins.api.SendingRequest
 import io.ktor.client.plugins.api.createClientPlugin
 import okio.FileSystem
 import org.koin.mp.KoinPlatform
+import paige.navic.data.remote.NetworkClientFactory
 import paige.navic.data.remote.bindery.binderyRequestHeadersForUrl
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.manager.SessionManager
@@ -43,7 +44,7 @@ internal fun HttpClientConfig<*>.scopeArtworkApiKeys(
 	})
 }
 
-private fun artworkNetworkClient(): HttpClient = HttpClient {
+private fun artworkNetworkClient(): HttpClient = NetworkClientFactory().create {
 	scopeArtworkApiKeys(
 		binderyApiKeyScope = {
 			KoinPlatform.getKoinOrNull()?.getOrNull<PreferenceManager>()?.let {
