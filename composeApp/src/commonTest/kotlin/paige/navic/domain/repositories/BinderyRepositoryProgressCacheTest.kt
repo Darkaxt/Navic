@@ -224,7 +224,7 @@ class BinderyRepositoryProgressCacheTest {
 		first.await()
 		second.await()
 		assertEquals(emptyList(), premature)
-		assertEquals(listOf("later.xhtml", "earlier.xhtml"), committed)
+		assertEquals(listOf<String?>("later.xhtml", "earlier.xhtml"), committed.toList())
 	}
 
 	@Test

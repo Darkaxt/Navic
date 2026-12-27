@@ -1418,7 +1418,7 @@ class ReaderRuntimeCommonChromeTest {
 		assertContains(contentsDialogBody, "Modifier.heightIn(min = 200.dp, max = 500.dp)")
 		val tocRows = contentsDialogBody.substringAfter("ReaderContentsTab.Contents ->")
 			.substringBefore("ReaderContentsTab.Bookmarks ->")
-		assertContains(tocRows, "items(items = toc)", "Identical ToC entries need the lazy list's unique positional keys.")
+		assertContains(tocRows, "items(items = toc)", message = "Identical ToC entries need unique positional keys.")
 		assertFalse(tocRows.contains("key ="))
 		assertFalse(
 			contentsDialogBody.contains(".verticalScroll(rememberScrollState())"),
