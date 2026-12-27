@@ -3,6 +3,7 @@ package paige.navic.ui.screens.collection.viewmodels
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -35,9 +36,9 @@ import paige.navic.domain.models.DomainAlbumInfo
 import paige.navic.domain.models.IntegrationService
 import paige.navic.domain.models.DomainSong
 import paige.navic.domain.models.DomainSongCollection
+import paige.navic.domain.models.PlaylistEntry
 import paige.navic.domain.models.PlaylistRemoval
 import paige.navic.domain.models.resolvePlaylistRemoval
-import paige.navic.domain.models.storedPlaylistIndex
 import paige.navic.domain.models.aurralArtistOwnershipAlbumRows
 import paige.navic.domain.repositories.AlbumRepository
 import paige.navic.domain.repositories.AurralAlbumSearchItem
@@ -116,8 +117,8 @@ class CollectionDetailViewModel(
 
 	private val _selectedSong = MutableStateFlow<DomainSong?>(null)
 	val selectedSong: StateFlow<DomainSong?> = _selectedSong.asStateFlow()
-	private var selectedPlaylistSongIds: List<String> = emptyList()
-	private var selectedPlaylistIndex: Int? = null
+	private val _selectedPlaylistEntry = MutableStateFlow<PlaylistEntry?>(null)
+	val selectedPlaylistEntry: StateFlow<PlaylistEntry?> = _selectedPlaylistEntry.asStateFlow()
 
 	private val _albumInfoState = MutableStateFlow<UiState<DomainAlbumInfo>>(UiState.Loading())
 	val albumInfoState = _albumInfoState.asStateFlow()
@@ -408,10 +409,8 @@ class CollectionDetailViewModel(
 		}
 	}
 
-	fun selectSong(song: DomainSong, index: Int? = null) {
-		// The screen may show the playlist sorted; the server removes by stored position.
-		selectedPlaylistSongIds = _collectionState.value.data?.songs.orEmpty().map { it.id }
-		selectedPlaylistIndex = index?.let { storedPlaylistIndex(selectedPlaylistSongIds, song.id, it) }
+	fun selectSong(song: DomainSong, playlistEntry: PlaylistEntry? = null) {
+		_selectedPlaylistEntry.value = playlistEntry
 		viewModelScope.launch(Dispatchers.IO) {
 			_selectedSong.value = song
 			_selectedSongIsStarred.value = songRepository.isSongStarred(song)
@@ -481,14 +480,12 @@ class CollectionDetailViewModel(
 	}
 
 	fun removeFromPlaylist() {
-		val storedSongIds = selectedPlaylistSongIds
-		val storedIndex = selectedPlaylistIndex ?: return
+		val entry = _selectedPlaylistEntry.value ?: return
 		viewModelScope.launch(Dispatchers.IO) {
 			try {
 				val removal = sessionManager.withApi { api ->
 					val target = resolvePlaylistRemoval(
-						shownSongIds = storedSongIds,
-						shownIndex = storedIndex,
+						entry = entry,
 						serverSongIds = api.getPlaylist(collectionId).songs.map { it.id }
 					)
 					if (target is PlaylistRemoval.At) {
@@ -497,18 +494,23 @@ class CollectionDetailViewModel(
 					target
 				}
 				if (removal == PlaylistRemoval.Ambiguous) {
-					_collectionState.value = UiState.Error(
-						Exception("This playlist changed on the server. Refresh it and remove the song again."),
-						_collectionState.value.data
+					showRemovalError(
+						Exception("This playlist changed on the server. Refresh it and remove the song again.")
 					)
 				} else {
 					refreshCollection(true)
 				}
 			} catch (e: Exception) {
+				if (e is CancellationException) throw e
 				Logger.e("CollectionDetailViewModel", "Failed to remove song from playlist", e)
+				showRemovalError(e)
 			}
 		}
 		clearSelection()
+	}
+
+	private fun showRemovalError(error: Exception) {
+		_collectionState.value = UiState.Error(error, _collectionState.value.data)
 	}
 
 	fun starSelectedSong() {

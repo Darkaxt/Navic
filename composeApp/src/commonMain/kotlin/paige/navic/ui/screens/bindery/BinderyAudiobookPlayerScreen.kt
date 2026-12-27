@@ -193,7 +193,6 @@ fun BinderyAudiobookPlayerScreen(
 		playbackCommand = playbackCommand,
 		playbackCommandKey = playbackCommandKey,
 		onPlaybackState = { playbackState = it },
-		onPlaybackPosition = { position -> viewModel.savePlaybackProgress(audiobookId, position) },
 		onError = { runtimeError = it }
 	)
 

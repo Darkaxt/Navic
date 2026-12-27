@@ -142,8 +142,8 @@ class PerformanceAntiRegressionGuardTest {
 			"Aurral album rows must be keyed by canonical row identity, not lazy-list position."
 		)
 		assertTrue(
-			"key = { _, song -> song.id }" in source,
-			"Plain collection rows must remain keyed by local song id."
+			"key = { index, _ -> songKeys[index] }" in source,
+			"Plain collection rows must remain keyed by local song id, numbered when a song repeats."
 		)
 	}
 

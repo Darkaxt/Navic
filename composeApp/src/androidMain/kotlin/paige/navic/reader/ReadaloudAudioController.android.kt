@@ -19,6 +19,7 @@ class ReadaloudAudioController(
 	private var controller: MediaController? = null
 	private var activePlan: ReadaloudPlaybackPlan? = null
 	private var pendingLoad: PendingLoad? = null
+	private var lastPosition: ReadaloudPlaybackPosition? = null
 	private val positionPulse = ReadaloudPositionPulse(
 		isPlaying = { controller?.isPlaying == true },
 		publishPosition = ::publishPosition,
@@ -44,7 +45,7 @@ class ReadaloudAudioController(
 			Logger.w(ReadaloudPlaybackLogTag, "Readaloud controller disconnected; reconnecting")
 			positionPulse.stop()
 			activePlan?.let { plan ->
-				if (pendingLoad == null) pendingLoad = PendingLoad(plan, playWhenReady = false)
+				if (pendingLoad == null) pendingLoad = PendingLoad(plan.resumedAt(lastPosition), playWhenReady = false)
 				connect()
 			}
 		},
@@ -130,6 +131,7 @@ class ReadaloudAudioController(
 
 	fun load(plan: ReadaloudPlaybackPlan, playWhenReady: Boolean = false) {
 		activePlan = plan
+		lastPosition = null
 		val currentController = controller
 		if (currentController == null) {
 			pendingLoad = PendingLoad(plan, playWhenReady)
@@ -245,12 +247,15 @@ class ReadaloudAudioController(
 				playWhenReady = currentController.playWhenReady,
 				buffering = currentController.playbackState == Player.STATE_BUFFERING
 			),
-			playbackSpeed = currentController.playbackParameters.speed
+			playbackSpeed = currentController.playbackParameters.speed,
+			isAdvancing = currentController.isPlaying
 		)
 	}
 
 	private fun publishPosition() {
-		currentPosition()?.let(onPositionChanged)
+		val position = currentPosition() ?: return
+		if (position.mediaId != null) lastPosition = position
+		onPositionChanged(position)
 	}
 
 	private data class PendingLoad(

@@ -63,7 +63,9 @@ import paige.navic.domain.models.DomainPlaylist
 import paige.navic.domain.models.DomainPlaylistSongSortType
 import paige.navic.domain.models.DomainSongCollection
 import paige.navic.domain.models.canDeletePlaylistFromDetail
-import paige.navic.domain.models.sortedForPlaylistDetail
+import paige.navic.domain.models.PlaylistEntry
+import paige.navic.domain.models.occurrenceKeys
+import paige.navic.domain.models.playlistDetailOrder
 import paige.navic.domain.models.toPlaybackOrigin
 import paige.navic.domain.models.settings.BottomBarVisibilityMode
 import paige.navic.icons.Icons
@@ -149,15 +151,22 @@ private fun CollectionDetailScreen(
 		mutableStateOf(DomainPlaylistSongSortType.ManualOrder)
 	}
 	var playlistSongReversed by rememberSaveable(collectionId) { mutableStateOf(false) }
-	val displayedCollection = remember(collection, playlistSongSorting, playlistSongReversed) {
+	val playlistOrder = remember(collection, playlistSongSorting, playlistSongReversed) {
+		(collection as? DomainPlaylist)?.songs?.playlistDetailOrder(
+			sortType = playlistSongSorting,
+			reversed = playlistSongReversed
+		)
+	}
+	val displayedCollection = remember(collection, playlistOrder) {
 		(collection as? DomainPlaylist)?.copy(
-			songs = collection.songs.sortedForPlaylistDetail(
-				sortType = playlistSongSorting,
-				reversed = playlistSongReversed
-			)
+			songs = playlistOrder.orEmpty().map(collection.songs::get)
 		) ?: collection
 	}
+	val songKeys = remember(displayedCollection) {
+		occurrenceKeys(displayedCollection?.songs.orEmpty().map { it.id })
+	}
 	val selection by viewModel.selectedSong.collectAsState()
+	val selectedPlaylistEntry by viewModel.selectedPlaylistEntry.collectAsState()
 	val selectedAlbum by viewModel.selectedAlbum.collectAsState()
 	val isOnline by viewModel.isOnline.collectAsState()
 	val starred by viewModel.starred.collectAsState()
@@ -445,8 +454,10 @@ private fun CollectionDetailScreen(
 					} else {
 						itemsIndexed(
 							items = contentCollection.songs,
-							key = { _, song -> song.id }
+							key = { index, _ -> songKeys[index] }
 						) { index, song ->
+							val storedIndex = playlistOrder?.getOrNull(index) ?: index
+							val isSelected = selection == song && selectedPlaylistEntry?.index == storedIndex
 							val download = allDownloads.find { it.songId == song.id }
 							Box {
 								CollectionDetailScreenSongRow(
@@ -465,7 +476,10 @@ private fun CollectionDetailScreen(
 										}
 									},
 									onLongClick = {
-										viewModel.selectSong(song, index)
+										viewModel.selectSong(
+											song,
+											PlaylistEntry(collection?.songs.orEmpty().map { it.id }, storedIndex)
+										)
 									},
 									onPlayNext = {
 										player.playNextSingle(song)
@@ -473,13 +487,13 @@ private fun CollectionDetailScreen(
 									onAddToQueue = {
 										player.addToQueueSingle(song)
 									},
-									isStarred = if (selection == song) selectedSongIsStarred else song.starredAt != null,
+									isStarred = if (isSelected) selectedSongIsStarred else song.starredAt != null,
 									download = download,
 									isOffline = !isOnline,
 									inPlaylist = song.id in playlistSongIds
 								)
 								CollectionDetailScreenSongRowDropdown(
-									expanded = selection == song,
+									expanded = isSelected,
 									onDismissRequest = { viewModel.clearSelection() },
 									onRemoveStar = { viewModel.unstarSelectedSong() },
 									onAddStar = { viewModel.starSelectedSong() },

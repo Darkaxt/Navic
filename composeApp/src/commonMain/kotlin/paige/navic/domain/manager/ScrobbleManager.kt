@@ -100,16 +100,18 @@ class ScrobbleManager(
 			)
 		) return
 		val scrobbleSongId = songId ?: return
+		// Playback can outlast the account: the listen belongs to the one that was signed in.
+		val ownerId = sessionManager.ownerId.value ?: return
 
 		scope.launch(Dispatchers.IO) {
-			if (connectivityManager.isOnline.value) {
+			if (connectivityManager.isOnline.value && sessionManager.ownerId.value == ownerId) {
 				try {
 					sessionManager.withApi { it.scrobble(scrobbleSongId, submission = true) }
 				} catch (_: Exception) {
-					syncManager.enqueueAction(SyncActionType.SCROBBLE, scrobbleSongId)
+					syncManager.enqueueAction(SyncActionType.SCROBBLE, scrobbleSongId, ownerId)
 				}
 			} else {
-				syncManager.enqueueAction(SyncActionType.SCROBBLE, scrobbleSongId)
+				syncManager.enqueueAction(SyncActionType.SCROBBLE, scrobbleSongId, ownerId)
 			}
 		}
 	}

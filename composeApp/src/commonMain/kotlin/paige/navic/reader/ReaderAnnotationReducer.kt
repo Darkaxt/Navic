@@ -86,9 +86,12 @@ internal object ReaderAnnotationReducer {
 		rangeCfi: String?
 	): ReaderAnnotation? {
 		val bookId = publication?.bookId
-		return annotations.annotations.firstOrNull { annotation ->
+		val edition = publication?.markEdition
+		val clicked = annotations.annotations.filter { annotation ->
 			(bookId == null || annotation.bookId == bookId) &&
-				(annotation.cfi == value || annotation.cfi == rangeCfi)
+				(annotation.cfi == value || annotation.cfi == rangeCfi) &&
+				readerMarkBelongsToEdition(annotation.edition, edition)
 		}
+		return clicked.firstOrNull { it.edition == edition } ?: clicked.firstOrNull()
 	}
 }

@@ -45,12 +45,32 @@ class ReaderEditionMarksTest {
 	}
 
 	@Test
-	fun anOldNoteOnOtherWordsIsKeptWhenAnEditionMarksTheSamePlace() {
-		val old = ReaderAnnotationState().addSelectionNote(
-			ReaderSelectionNoteDraft("book", "Book", "texte", locator.cfi!!), "from the other edition"
+	fun anOldNoteOfUnknownEditionIsNeverReplaced() {
+		val old = ReaderAnnotationState().note(null, "maybe from the other edition")
+		assertEquals(
+			listOf("maybe from the other edition", "mine"),
+			old.note("/a", "mine").annotationsForEdition("book", "/a").map { it.note }
 		)
-		assertEquals(2, old.note("/a", "mine").annotations.size)
-		assertEquals(1, ReaderAnnotationState().note(null, "old").note("/a", "new").annotations.size)
+		assertEquals(2, old.highlight("/a").annotations.size)
+	}
+
+	@Test
+	fun clickingAMarkShowsTheNoteOfTheOpenEdition() {
+		val marks = ReaderAnnotationState().note(null, "old").note("/a.epub", "note in a").note("/b.epub", "note in b")
+		fun clickedNote(edition: String) = ReaderAnnotationReducer.onClicked(
+			ReaderController(
+				state = ReaderControllerState(
+					publication = ReaderPublicationIdentity(
+						bookId = "book", title = "Book", resourceHref = edition,
+						kind = ReaderPublicationKind.Ebook, format = ReaderPublicationFormat.Epub
+					),
+					annotations = marks
+				)
+			),
+			ReaderEngineEvent.AnnotationClicked(value = locator.cfi, index = 0, rangeCfi = null)
+		).controller.state.annotationPopup?.note
+		assertEquals("note in b", clickedNote("/b.epub"))
+		assertEquals("old", clickedNote("/c.epub"))
 	}
 
 	@Test

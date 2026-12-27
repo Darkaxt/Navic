@@ -1,0 +1,2 @@
+# Size limits for the pre-deployment audit. Room exports the database schemas; they are never split.
+exclude = ["composeApp/schemas/**"]

@@ -32,37 +32,57 @@ fun playlistSongSortOptions(): ImmutableList<DomainPlaylistSongSortType> =
 fun List<DomainSong>.sortedForPlaylistDetail(
 	sortType: DomainPlaylistSongSortType,
 	reversed: Boolean
-): List<DomainSong> {
+): List<DomainSong> = playlistDetailOrder(sortType, reversed).map(::get)
+
+/** Stored positions in display order; a song can be in a playlist more than once. */
+fun List<DomainSong>.playlistDetailOrder(
+	sortType: DomainPlaylistSongSortType,
+	reversed: Boolean
+): List<Int> {
+	fun by(vararg selectors: (DomainSong) -> Comparable<*>?): List<Int> {
+		val order = compareBy(*selectors)
+		return indices.sortedWith { first, second -> order.compare(this[first], this[second]) }
+	}
 	val sorted = when (sortType) {
-		DomainPlaylistSongSortType.ManualOrder -> this
-		DomainPlaylistSongSortType.Title -> sortedWith(compareBy(
+		DomainPlaylistSongSortType.ManualOrder -> indices.toList()
+		DomainPlaylistSongSortType.Title -> by(
 			{ it.title.sortKey() },
 			{ it.artistName.sortKey() },
 			{ it.albumTitle.sortKey() },
 			{ it.id }
-		))
-		DomainPlaylistSongSortType.Artist -> sortedWith(compareBy(
+		)
+		DomainPlaylistSongSortType.Artist -> by(
 			{ it.artistName.sortKey() },
 			{ it.albumTitle.sortKey() },
 			{ it.discNumber ?: Int.MAX_VALUE },
 			{ it.trackNumber ?: Int.MAX_VALUE },
 			{ it.title.sortKey() },
 			{ it.id }
-		))
-		DomainPlaylistSongSortType.Album -> sortedWith(compareBy(
+		)
+		DomainPlaylistSongSortType.Album -> by(
 			{ it.albumTitle.sortKey() },
 			{ it.discNumber ?: Int.MAX_VALUE },
 			{ it.trackNumber ?: Int.MAX_VALUE },
 			{ it.title.sortKey() },
 			{ it.id }
-		))
-		DomainPlaylistSongSortType.Duration -> sortedWith(compareBy(
+		)
+		DomainPlaylistSongSortType.Duration -> by(
 			{ it.duration },
 			{ it.title.sortKey() },
 			{ it.id }
-		))
+		)
 	}
 	return if (reversed) sorted.reversed() else sorted
+}
+
+/** Unique list keys that stay with a song: its id, numbered from the second time it occurs. */
+fun occurrenceKeys(ids: List<String>): List<String> {
+	val seen = mutableMapOf<String, Int>()
+	return ids.map { id ->
+		val count = (seen[id] ?: 0) + 1
+		seen[id] = count
+		if (count == 1) id else "$id#$count"
+	}
 }
 
 private fun String?.sortKey(): String = orEmpty().lowercase()

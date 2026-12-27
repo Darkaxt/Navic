@@ -143,8 +143,15 @@ data class ReadaloudPlaybackPosition(
 	val positionMs: Long,
 	val durationMs: Long?,
 	val isPlaying: Boolean,
-	val playbackSpeed: Float
+	val playbackSpeed: Float,
+	/** Audio is really running; [isPlaying] also covers buffering. */
+	val isAdvancing: Boolean = isPlaying
 )
+
+/** The plan started again where the player last was, for a player that lost its connection. */
+fun ReadaloudPlaybackPlan.resumedAt(position: ReadaloudPlaybackPosition?): ReadaloudPlaybackPlan =
+	if (position == null || mediaItems.getOrNull(position.trackIndex)?.mediaId != position.mediaId) this
+	else copy(startTrackIndex = position.trackIndex, startPositionMs = position.positionMs)
 
 fun ReadaloudAudioTrack.toReadaloudMediaItemDescriptor(
 	sessionTitle: String,

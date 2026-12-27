@@ -6,12 +6,12 @@ import kotlin.test.assertContains
 
 class BinderyAudiobookRuntimeHostSourceTest {
 	@Test
-	fun binderyAudiobookHostAutostartsSharedManagerAndPublishesPositions() {
+	fun binderyAudiobookHostAutostartsSharedManagerAndPublishesState() {
 		val source = runtimeHostSourceFile().readText()
 
 		assertContains(source, "playbackManager.load(")
 		assertContains(source, "playWhenReady = true")
-		assertContains(source, "currentOnPlaybackPosition.value(miniPlayerState.toReadaloudPlaybackPosition())")
+		assertContains(source, "currentOnPlaybackState.value(miniPlayerState.toReaderReadaloudPlaybackUiState())")
 	}
 
 	@Test

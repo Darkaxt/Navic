@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
@@ -61,6 +62,7 @@ class SyncManager(
 	private var retryWakeJob: Job? = null
 	private val syncWakeups = Channel<Unit>(capacity = 1)
 	private val requestMutex = Mutex()
+	private val enqueueMutex = Mutex()
 	private var fullSyncRequested = false
 	private val pendingSyncWaiters = mutableListOf<CompletableDeferred<Result<Unit>>>()
 
@@ -144,17 +146,20 @@ class SyncManager(
 		syncState.value = SyncState(isSyncing = false)
 	}
 
-	fun enqueueAction(actionType: SyncActionType, itemId: String) {
-		val ownerId = sessionManager.ownerId.value ?: return
-		sessionLifetime.currentScope()?.launch {
-			syncDao.enqueue(
-				SyncActionEntity(
-					actionType = actionType,
-					itemId = itemId,
-					createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
-					ownerId = ownerId
-				)
-			)
+	/** Writes outlive the session and keep their order, so sign-out or a slow write cannot lose or swap one. */
+	fun enqueueAction(
+		actionType: SyncActionType,
+		itemId: String,
+		ownerId: String? = sessionManager.ownerId.value
+	) {
+		val action = SyncActionEntity(
+			actionType = actionType,
+			itemId = itemId,
+			createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
+			ownerId = ownerId ?: return
+		)
+		scope.launch(start = CoroutineStart.UNDISPATCHED) {
+			enqueueMutex.withLock { syncDao.enqueue(action) }
 			requestSync()
 		}
 	}

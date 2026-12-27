@@ -4,34 +4,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class PlaylistRemovalPolicyTest {
-	@Test
-	fun findsTheSelectedSongAfterAnotherClientChangedThePlaylist() = assertEquals(
-		PlaylistRemoval.At(0),
-		resolvePlaylistRemoval(listOf("a", "b", "c"), 1, listOf("b", "c"))
-	)
+	private fun removal(stored: List<String>, index: Int, server: List<String>) =
+		resolvePlaylistRemoval(PlaylistEntry(stored, index), server)
 
 	@Test
-	fun removesTheSelectedCopyOfARepeatedSong() = assertEquals(
-		PlaylistRemoval.At(3),
-		resolvePlaylistRemoval(listOf("a", "b", "a"), 2, listOf("x", "a", "b", "a"))
-	)
+	fun findsTheSelectedSongAfterAnotherClientChangedThePlaylist() =
+		assertEquals(PlaylistRemoval.At(0), removal(listOf("a", "b", "c"), 1, listOf("b", "c")))
 
 	@Test
-	fun refusesWhenTheNumberOfCopiesChanged() = assertEquals(
-		PlaylistRemoval.Ambiguous,
-		resolvePlaylistRemoval(listOf("a", "b", "a"), 2, listOf("a", "b"))
-	)
+	fun removesTheSelectedCopyOfARepeatedSong() =
+		assertEquals(PlaylistRemoval.At(2), removal(listOf("a", "b", "a"), 2, listOf("a", "b", "a")))
 
 	@Test
-	fun aSortedViewStillRemovesTheSongTheUserPicked() {
-		assertEquals(2, storedPlaylistIndex(listOf("c", "b", "a"), "a", shownIndex = 0))
-		assertEquals(2, storedPlaylistIndex(listOf("a", "b", "a"), "a", shownIndex = 2))
-		assertEquals(null, storedPlaylistIndex(listOf("c", "b"), "a", shownIndex = 0))
+	fun refusesARepeatedSongInAChangedPlaylist() {
+		assertEquals(PlaylistRemoval.Ambiguous, removal(listOf("a", "b", "a"), 2, listOf("a", "b")))
+		assertEquals(PlaylistRemoval.Ambiguous, removal(listOf("a", "b", "a"), 2, listOf("x", "a", "b", "a")))
 	}
 
 	@Test
-	fun doesNothingWhenTheSongIsAlreadyGone() = assertEquals(
-		PlaylistRemoval.AlreadyGone,
-		resolvePlaylistRemoval(listOf("a", "b"), 1, listOf("a"))
-	)
+	fun doesNothingWhenTheSongIsAlreadyGone() =
+		assertEquals(PlaylistRemoval.AlreadyGone, removal(listOf("a", "b"), 1, listOf("a")))
 }

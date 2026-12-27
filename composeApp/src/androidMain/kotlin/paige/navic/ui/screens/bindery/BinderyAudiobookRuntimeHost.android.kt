@@ -11,7 +11,6 @@ import paige.navic.reader.ReaderReadaloudPlaybackCommand
 import paige.navic.reader.ReaderReadaloudPlaybackUiState
 import paige.navic.reader.ReadaloudPlaybackPlan
 import paige.navic.reader.ReadaloudPlaybackLogTag
-import paige.navic.reader.ReadaloudPlaybackPosition
 import paige.navic.ui.core.AudiobookMiniPlayerUiState
 import paige.navic.util.core.Logger
 
@@ -27,13 +26,11 @@ actual fun BinderyAudiobookRuntimeHost(
 	playbackCommand: ReaderReadaloudPlaybackCommand?,
 	playbackCommandKey: Long,
 	onPlaybackState: (ReaderReadaloudPlaybackUiState) -> Unit,
-	onPlaybackPosition: (paige.navic.reader.ReadaloudPlaybackPosition) -> Unit,
 	onError: (String) -> Unit
 ) {
 	val playbackManager = koinInject<AudiobookPlaybackManager>()
 	val miniPlayerState by playbackManager.uiState.collectAsState()
 	val currentOnPlaybackState = rememberUpdatedState(onPlaybackState)
-	val currentOnPlaybackPosition = rememberUpdatedState(onPlaybackPosition)
 	val currentOnError = rememberUpdatedState(onError)
 
 	LaunchedEffect(playbackPlan, bookId, bookTitle, versionRowId, coverUrl, coverCacheKey, imageRequestHeaders) {
@@ -68,9 +65,6 @@ actual fun BinderyAudiobookRuntimeHost(
 
 	LaunchedEffect(miniPlayerState) {
 		currentOnPlaybackState.value(miniPlayerState.toReaderReadaloudPlaybackUiState())
-		if (miniPlayerState.isAvailable) {
-			currentOnPlaybackPosition.value(miniPlayerState.toReadaloudPlaybackPosition())
-		}
 	}
 }
 
@@ -83,15 +77,4 @@ private fun AudiobookMiniPlayerUiState.toReaderReadaloudPlaybackUiState(): Reade
 		durationMs = durationMs,
 		playbackSpeed = playbackSpeed,
 		activeAudioMetadata = activeAudioMetadata
-	)
-
-private fun AudiobookMiniPlayerUiState.toReadaloudPlaybackPosition(): ReadaloudPlaybackPosition =
-	ReadaloudPlaybackPosition(
-		sessionId = bookId,
-		trackIndex = trackIndex,
-		mediaId = mediaId,
-		positionMs = positionMs,
-		durationMs = durationMs,
-		isPlaying = isPlaying,
-		playbackSpeed = playbackSpeed
 	)

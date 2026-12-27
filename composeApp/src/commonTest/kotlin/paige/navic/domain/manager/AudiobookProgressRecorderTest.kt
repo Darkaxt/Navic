@@ -5,6 +5,7 @@ import paige.navic.reader.ReadaloudMediaItemDescriptor
 import paige.navic.reader.ReadaloudPlaybackPlan
 import paige.navic.reader.ReadaloudPlaybackPosition
 import paige.navic.reader.ReaderPublicationKind
+import paige.navic.reader.resumedAt
 import paige.navic.ui.screens.bindery.binderyAudiobookSavedProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,6 +52,26 @@ class AudiobookProgressRecorderTest {
 		recorder.reset()
 		report(0, playing = false)
 		assertEquals(10_000, saved())
+	}
+
+	@Test
+	fun bufferingIsNotListening() {
+		recorder.onPosition("book", "version", plan, ReadaloudPlaybackPosition(
+			sessionId = "session", trackIndex = 0, mediaId = "readaloud:one", positionMs = 5_000,
+			durationMs = 600_000, isPlaying = true, playbackSpeed = 1f, isAdvancing = false
+		))
+		assertNull(saved())
+	}
+
+	@Test
+	fun aReconnectedPlayerStartsAtTheLastPlaceOfTheSamePlan() {
+		val position = ReadaloudPlaybackPosition(
+			sessionId = "session", trackIndex = 0, mediaId = "readaloud:one", positionMs = 90_000,
+			durationMs = 600_000, isPlaying = false, playbackSpeed = 1f
+		)
+		assertEquals(90_000, plan.resumedAt(position).startPositionMs)
+		assertEquals(plan, plan.resumedAt(position.copy(mediaId = "readaloud:other")))
+		assertEquals(plan, plan.resumedAt(null))
 	}
 
 	@Test

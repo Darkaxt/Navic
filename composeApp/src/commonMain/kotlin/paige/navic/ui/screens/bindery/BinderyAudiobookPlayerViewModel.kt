@@ -7,12 +7,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 import paige.navic.domain.manager.PreferenceManager
 import paige.navic.domain.repositories.BinderyAudiobookVersion
 import paige.navic.domain.repositories.BinderyManifest
 import paige.navic.domain.repositories.BinderyRepository
-import paige.navic.reader.ReadaloudPlaybackPosition
 import paige.navic.ui.core.UiState
 
 class BinderyAudiobookPlayerViewModel(
@@ -27,7 +25,6 @@ class BinderyAudiobookPlayerViewModel(
 	val detailState = _detailState.asStateFlow()
 
 	private var manifestJob: Job? = null
-	private var lastSavedProgress: BinderyAudiobookPlaybackProgress? = null
 
 	fun refreshManifest(fullRefresh: Boolean = false) {
 		manifestJob?.cancel()
@@ -121,27 +118,6 @@ class BinderyAudiobookPlayerViewModel(
 		return binderyAudiobookBestResumeProgress(
 			direct = direct,
 			companion = companion
-		).also { progress ->
-			lastSavedProgress = progress
-		}
-	}
-
-	fun savePlaybackProgress(
-		versionRowId: String,
-		position: ReadaloudPlaybackPosition,
-		updatedAtMs: Long = Clock.System.now().toEpochMilliseconds()
-	) {
-		val next = binderyAudiobookProgressForPosition(
-			bookId = bookId,
-			versionRowId = versionRowId,
-			position = position,
-			updatedAtMs = updatedAtMs
-		) ?: return
-		if (!shouldAutosaveBinderyAudiobookProgress(lastSavedProgress, next)) return
-		preferenceManager.binderyAudiobookProgressJson = binderyAudiobookProgressJsonWithUpdate(
-			json = preferenceManager.binderyAudiobookProgressJson,
-			progress = next
 		)
-		lastSavedProgress = next
 	}
 }

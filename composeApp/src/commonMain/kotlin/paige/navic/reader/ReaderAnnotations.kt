@@ -47,11 +47,9 @@ data class ReaderAnnotationState(
 		annotations = annotations.filterNot { it.isAtSamePlaceAs(annotation) } + annotation
 	)
 
-	/** An old mark without an edition may come from another one: only the same passage is the same place. */
+	/** An old mark without an edition may come from any of them, so a new mark never replaces it. */
 	private fun ReaderAnnotation.isAtSamePlaceAs(other: ReaderAnnotation): Boolean =
-		bookId == other.bookId && cfi == other.cfi &&
-			(edition == other.edition ||
-				readerMarkBelongsToEdition(edition, other.edition) && text == other.text)
+		bookId == other.bookId && cfi == other.cfi && edition == other.edition
 
 	fun addSelectionHighlight(
 		bookId: String,

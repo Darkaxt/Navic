@@ -9,8 +9,8 @@ import paige.navic.ui.screens.bindery.shouldAutosaveBinderyAudiobookProgress
 import kotlin.time.Clock
 
 /**
- * Saves the listening position for the playback owner, so narration started in the reader resumes
- * where it stopped even when no audiobook screen was open.
+ * The only writer of the listening position. It belongs to the playback owner, so narration started
+ * in the reader resumes where it stopped even when no audiobook screen was open.
  */
 class AudiobookProgressRecorder(
 	private val preferenceManager: PreferenceManager,
@@ -31,7 +31,7 @@ class AudiobookProgressRecorder(
 		plan: ReadaloudPlaybackPlan?,
 		position: ReadaloudPlaybackPosition
 	) {
-		if (position.isPlaying) listened = true
+		if (position.isAdvancing) listened = true
 		if (!listened || bookId == null || versionRowId == null) return
 		// The player is shared: another book's audio must not be saved as this one's position.
 		if (plan == null || plan.mediaItems.none { it.mediaId == position.mediaId }) return

@@ -98,6 +98,14 @@ internal class CacheDatabaseMigration24To25(private val signedInOwnerId: String?
 			statement.bindText(1, signedInOwnerId.orEmpty())
 			statement.step()
 		}
+		// Keep only the last change of each kind per item: a waiting older one would undo it later.
+		fun kind(row: String) = "CASE WHEN $row.actionType IN ('STAR', 'UNSTAR') THEN 'star' " +
+			"WHEN $row.actionType LIKE 'STAR~_%' ESCAPE '~' THEN 'rating' ELSE $row.actionType END"
+		connection.execute(
+			"DELETE FROM SyncActionEntity WHERE actionType <> 'SCROBBLE' AND EXISTS (" +
+				"SELECT 1 FROM SyncActionEntity AS newer WHERE newer.itemId = SyncActionEntity.itemId " +
+				"AND newer.id > SyncActionEntity.id AND ${kind("newer")} = ${kind("SyncActionEntity")})"
+		)
 	}
 }
 

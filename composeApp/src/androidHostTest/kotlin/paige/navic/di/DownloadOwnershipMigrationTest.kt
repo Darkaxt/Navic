@@ -269,14 +269,24 @@ class DownloadOwnershipMigrationTest {
 		runBlocking {
 			val file = temporaryDatabaseFile()
 			JdbcSQLiteDriver().open(file.absolutePath).use { connection ->
-				connection.execute("CREATE TABLE SyncActionEntity (id INTEGER PRIMARY KEY, itemId TEXT NOT NULL)")
-				connection.execute("INSERT INTO SyncActionEntity VALUES (1, 'song')")
+				connection.execute(
+					"CREATE TABLE SyncActionEntity (id INTEGER PRIMARY KEY, actionType TEXT NOT NULL, itemId TEXT NOT NULL)"
+				)
+				connection.execute(
+					"INSERT INTO SyncActionEntity VALUES (1, 'STAR', 'song'), (2, 'STAR_3', 'song'), " +
+						"(3, 'SCROBBLE', 'song'), (4, 'UNSTAR', 'song'), (5, 'STAR', 'other'), " +
+						"(6, 'SCROBBLE', 'song'), (7, 'STAR_5', 'song')"
+				)
 
 				CacheDatabaseMigration24To25("alice").migrate(connection)
 
-				connection.prepare("SELECT ownerId FROM SyncActionEntity").use { statement ->
+				connection.prepare(
+					"SELECT group_concat(id), min(ownerId), max(ownerId) FROM (SELECT * FROM SyncActionEntity ORDER BY id)"
+				).use { statement ->
 					assertTrue(statement.step())
-					assertEquals("alice", statement.getText(0))
+					assertEquals("3,4,5,6,7", statement.getText(0))
+					assertEquals("alice", statement.getText(1))
+					assertEquals("alice", statement.getText(2))
 				}
 			}
 			file.delete()

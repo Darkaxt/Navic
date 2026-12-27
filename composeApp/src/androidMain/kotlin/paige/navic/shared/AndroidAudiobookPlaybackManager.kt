@@ -182,7 +182,7 @@ class AndroidAudiobookPlaybackManager(
 	private fun checkpoint() {
 		controller.currentPosition()?.let { position ->
 			progressRecorder.onPosition(
-				activeBookId, activeVersionRowId, activePlan, position.copy(isPlaying = false)
+				activeBookId, activeVersionRowId, activePlan, position.copy(isPlaying = false, isAdvancing = false)
 			)
 		}
 	}

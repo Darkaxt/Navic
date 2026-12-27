@@ -45,6 +45,21 @@ class PlaylistSongSortPolicyTest {
 	}
 
 	@Test
+	fun displayOrderPointsToTheStoredCopyOfARepeatedSong() {
+		val songs = listOf("a", "b", "a", "c").map { song(id = it, title = it) }
+
+		assertEquals(
+			listOf(3, 2, 1, 0),
+			songs.playlistDetailOrder(DomainPlaylistSongSortType.ManualOrder, reversed = true)
+		)
+		assertEquals(
+			listOf(0, 2, 1, 3),
+			songs.playlistDetailOrder(DomainPlaylistSongSortType.Title, reversed = false)
+		)
+		assertEquals(listOf("a", "b", "a#2", "c"), occurrenceKeys(songs.map { it.id }))
+	}
+
+	@Test
 	fun textSortsAreCaseInsensitiveAndStable() {
 		val songs = listOf(
 			song(id = "3", title = "beta", artistName = "Zed", albumTitle = "Second"),
