@@ -65,13 +65,45 @@ class ReaderPageRasterCacheTest {
 			"PNG encoding and fsync must precede the cache state commit."
 		)
 		assertTrue(
-			"synchronized(this)" in commit,
-			"The atomic cache commit must own the cache state monitor."
+			"synchronized(disk)" in commit,
+			"The atomic cache commit must own the disk state monitor."
 		)
 		assertFalse(
 			source.contains("@Synchronized\n\tfun write("),
 			"The whole raster write must not be synchronized."
 		)
+	}
+
+	@Test
+	fun overlappingReaderFramesKeepBothPagesInTheDurableManifest() {
+		val root = createTempDirectory("overlapping-reader-rasters").toFile()
+		fun open() = ReaderPageRasterCache(root, ByteArrayRasterCodec(), shareFrameDisk = true)
+		val a = key(chapterPageIndex = 0)
+		val b = key(chapterPageIndex = 1)
+		val c = key(chapterPageIndex = 2)
+		val first = open()
+		val second = open()
+		try {
+			assertTrue(first.write(a, metadata(), pngBytes("first")))
+			assertTrue(second.write(b, metadata(), pngBytes("second")))
+			assertTrue(first.write(c, metadata(), pngBytes("third")))
+			assertTrue(second.write(a, metadata(), pngBytes("updated")))
+			assertContentEquals(pngBytes("updated"), first.read(a)?.value)
+			first.close()
+			second.close()
+			val reopened = open()
+			try {
+				assertTrue(reopened.pathFor(a).isFile)
+				assertContentEquals(pngBytes("second"), reopened.read(b)?.value)
+				assertContentEquals(pngBytes("third"), reopened.read(c)?.value)
+			} finally {
+				reopened.close()
+			}
+		} finally {
+			first.close()
+			second.close()
+			root.deleteRecursively()
+		}
 	}
 
 	@Test

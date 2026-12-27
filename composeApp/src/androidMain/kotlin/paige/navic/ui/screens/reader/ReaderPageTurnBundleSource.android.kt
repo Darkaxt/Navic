@@ -4284,7 +4284,8 @@ internal class ReaderPageTurnBundleSource(
 						onDiagnostic = { diagnostic ->
 							Logger.w(ReaderPageTurnBundleSourceTag, "Page raster cache $diagnostic")
 						},
-						onOwnershipMutated = onOwnershipMutated
+						onOwnershipMutated = onOwnershipMutated,
+						shareFrameDisk = true
 					).also { created -> cache = created }
 				}
 				requireRasterInitializationOpen()
