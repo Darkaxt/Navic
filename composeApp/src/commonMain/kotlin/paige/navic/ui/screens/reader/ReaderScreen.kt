@@ -292,6 +292,9 @@ fun ReaderScreen(reader: Screen.Reader) {
 	}
 	val livingPlatesEnabled = readerLivingPlatesEnabled(settings.dragAnimationMode, settings.animationLevel)
 	val livingAdvancedEnabled = readerLivingAdvancedEnabled(settings.dragAnimationMode, settings.animationLevel)
+	val livingAtOpen = remember(reader.bookId) { livingPlatesEnabled to livingAdvancedEnabled }
+	val illustrationsChangedHere =
+		illustrationsTurnedOnHere || livingAtOpen != (livingPlatesEnabled to livingAdvancedEnabled)
 	LaunchedEffect(reader.bookId, illustrationsEnabled, livingPlatesEnabled, livingAdvancedEnabled) {
 		illustrationSet = withContext(Dispatchers.IO) {
 			runCatching {
@@ -714,6 +717,19 @@ fun ReaderScreen(reader: Screen.Reader) {
 			applyCoordinatorStep(coordinator.dispatch {
 				applySettings(current.copy(paperStock = paperResolution.stock, paperPlan = paperResolution.plan))
 			})
+		}
+	}
+
+	// The same for plates the user turned on (or made living) here; plates that only finished
+	// downloading wait for the next open, because they change the page count.
+	LaunchedEffect(illustrationSet, illustrationsEnabled) {
+		val plates = illustrationSet ?: return@LaunchedEffect
+		val state = coordinator.controller.state
+		val current = state.chrome.settings
+		if (illustrationsChangedHere && illustrationsEnabled && state.publication != null &&
+			current.illustrations != plates
+		) {
+			applyCoordinatorStep(coordinator.dispatch { applySettings(current.copy(illustrations = plates)) })
 		}
 	}
 
