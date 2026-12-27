@@ -3,8 +3,10 @@ package paige.navic.ui.screens.library
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration
 import kotlin.time.Instant
 import paige.navic.domain.models.DomainMostPlayedShortcut
+import paige.navic.domain.models.DomainPlaylist
 import paige.navic.domain.models.PlaybackOriginType
 import paige.navic.domain.models.settings.ArtworkSourcePriority
 import paige.navic.ui.screens.library.components.mostPlayedShortcutArtwork
@@ -35,7 +37,8 @@ class MostPlayedShortcutArtworkPolicyTest {
 				id = "chill-mix",
 				title = "Chill Mix",
 				coverArtId = "internal-album-collage"
-			)
+			),
+			verifiedPlaylist("chill-mix", "Chill Mix", "Last curated: 2026-11-18 03:15:02 UTC; unique mood assignment")
 		)
 
 		assertNull(presentation.artwork.coverArtId)
@@ -53,7 +56,9 @@ class MostPlayedShortcutArtworkPolicyTest {
 				id = "genre-mix",
 				title = "Electronic_Pop_Rock_Medium_automatic",
 				coverArtId = "internal-album-collage"
-			)
+			),
+			verifiedPlaylist("genre-mix", "Electronic_Pop_Rock_Medium_automatic",
+				"Auto-imported from 'Electronic_Pop_Rock_Medium_automatic.nsp'")
 		)
 
 		assertNull(presentation.artwork.coverArtId)
@@ -68,16 +73,23 @@ class MostPlayedShortcutArtworkPolicyTest {
 			mostPlayedShortcut(
 				type = PlaybackOriginType.Playlist,
 				id = "road-trip",
-				title = "Road Trip",
+				title = "Road Trip Mix",
 				coverArtId = "road-trip-cover"
 			)
 		)
 
 		assertEquals("road-trip-cover", presentation.artwork.coverArtId)
 		assertEquals("Playlist", presentation.kindLabel)
-		assertEquals("Road Trip", presentation.primaryLabel)
+		assertEquals("Road Trip Mix", presentation.primaryLabel)
 		assertEquals("Playlist-road-trip", presentation.seed)
 	}
+
+	private fun verifiedPlaylist(id: String, name: String, comment: String) = DomainPlaylist(
+		id = id, name = name, owner = "fixture-owner", comment = comment,
+		coverArtId = "internal-album-collage", songCount = 1, duration = Duration.ZERO,
+		createdAt = Instant.DISTANT_PAST, modifiedAt = Instant.DISTANT_PAST, public = null,
+		readOnly = null, allowedUsers = emptyList(), validUntil = null, songs = emptyList()
+	)
 
 	@Test
 	fun artistShortcutsPreferCachedExternalPhotoWhenAurralIsFirst() {
