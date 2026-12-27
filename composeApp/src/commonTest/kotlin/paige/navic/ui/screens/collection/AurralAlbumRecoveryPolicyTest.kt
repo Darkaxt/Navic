@@ -2,6 +2,7 @@ package paige.navic.ui.screens.collection
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -13,6 +14,11 @@ import paige.navic.domain.models.DomainSong
 import paige.navic.domain.repositories.AurralAlbumSearchItem
 
 class AurralAlbumRecoveryPolicyTest {
+	@Test
+	fun refreshRetriesTheSameAlbumButARepeatedBackgroundEmissionDoesNot() {
+		assertFalse(shouldLookupAurralAlbum("unavailable-album", "unavailable-album", userRefresh = false))
+		assertTrue(shouldLookupAurralAlbum("unavailable-album", "unavailable-album", userRefresh = true))
+	}
 	@Test
 	fun recoveryCandidateMatchesCompoundAlbumArtistByTitleAndContainedArtist() {
 		val album = album(

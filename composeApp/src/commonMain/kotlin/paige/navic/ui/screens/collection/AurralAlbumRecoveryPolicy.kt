@@ -66,6 +66,12 @@ data class AurralAlbumHeaderProjection(
 	val detail: String
 )
 
+internal fun shouldLookupAurralAlbum(
+	previousKey: String?,
+	albumKey: String,
+	userRefresh: Boolean
+): Boolean = userRefresh || previousKey != albumKey
+
 fun aurralAlbumPageState(
 	aurralEnabled: Boolean,
 	loading: Boolean,
