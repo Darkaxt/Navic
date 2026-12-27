@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,18 +27,13 @@ import navic.composeapp.generated.resources.action_cancel
 import navic.composeapp.generated.resources.action_delete
 import navic.composeapp.generated.resources.info_action_is_permanent
 import navic.composeapp.generated.resources.info_error
-import navic.composeapp.generated.resources.notice_deleted_playlist
+import navic.composeapp.generated.resources.notice_playlist_deletion_queued
 import navic.composeapp.generated.resources.notice_deleted_share
 import navic.composeapp.generated.resources.title_delete_playlist
 import navic.composeapp.generated.resources.title_delete_share
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import paige.navic.data.database.dao.PlaylistDao
-import paige.navic.data.database.entities.SyncActionType
-import paige.navic.domain.manager.SessionManager
-import paige.navic.domain.manager.SnackBarManager
-import paige.navic.domain.manager.SyncManager
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Delete
 import paige.navic.ui.components.common.FormButton
@@ -45,17 +41,15 @@ import paige.navic.ui.core.UiState
 
 enum class DeletionEndpoint(
 	val questionText: StringResource,
-	val deletedText: StringResource
+	val submittedText: StringResource
 ) {
-	PLAYLIST(Res.string.title_delete_playlist, Res.string.notice_deleted_playlist),
+	PLAYLIST(Res.string.title_delete_playlist, Res.string.notice_playlist_deletion_queued),
 	SHARE(Res.string.title_delete_share, Res.string.notice_deleted_share)
 }
 
 class DeletionViewModel(
-	private val syncManager: SyncManager,
-	private val playlistDao: PlaylistDao,
-	private val sessionManager: SessionManager,
-	private val snackBarManager: SnackBarManager
+	private val submitDeletion: suspend (DeletionEndpoint, String) -> Unit,
+	private val notify: (StringResource) -> Unit
 ) : ViewModel() {
 	val state: StateFlow<UiState<Nothing?>>
 		field = MutableStateFlow<UiState<Nothing?>>(UiState.Success(null))
@@ -67,21 +61,16 @@ class DeletionViewModel(
 		endpoint: DeletionEndpoint,
 		id: String
 	) {
+		if (state.value is UiState.Loading) return
 		viewModelScope.launch {
 			state.value = UiState.Loading()
 			try {
-				if (endpoint == DeletionEndpoint.SHARE) {
-					sessionManager.withApi { it.deleteShare(id) }
-				} else {
-					syncManager.enqueueAction(
-						actionType = SyncActionType.DELETE_PLAYLIST,
-						itemId = id
-					)
-					playlistDao.deletePlaylist(id)
-				}
+				submitDeletion(endpoint, id)
 				state.value = UiState.Success(null)
-				snackBarManager.notify(endpoint.deletedText)
+				notify(endpoint.submittedText)
 				_events.send(Event.Dismiss)
+			} catch (cancelled: CancellationException) {
+				throw cancelled
 			} catch (error: Exception) {
 				state.value = UiState.Error(error = error)
 			}
@@ -127,14 +116,15 @@ fun DeletionDialog(
 			buttons = {
 				FormButton(
 					onClick = { viewModel.delete(endpoint, id) },
-					color = MaterialTheme.colorScheme.error
+					color = MaterialTheme.colorScheme.error,
+					enabled = state !is UiState.Loading
 				) {
 					if (state is UiState.Loading) {
 						CircularProgressIndicator(Modifier.size(20.dp))
 					}
 					Text(stringResource(Res.string.action_delete))
 				}
-				FormButton(onClick = onIdClear) {
+				FormButton(onClick = onIdClear, enabled = state !is UiState.Loading) {
 					Text(stringResource(Res.string.action_cancel))
 				}
 			},

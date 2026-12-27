@@ -1106,6 +1106,7 @@
 	<string name="subtitle_rebuild_database">Wipes all local metadata and forces a fresh sync</string>
 
 	<string name="notice_deleted_playlist">Deleted playlist.</string>
+	<string name="notice_playlist_deletion_queued">Playlist deletion queued.</string>
 	<string name="notice_deleted_share">Deleted share.</string>
 	<string name="notice_created_playlist">Created playlist %1$s.</string>
 	<string name="notice_deleted_download">Deleted download.</string>

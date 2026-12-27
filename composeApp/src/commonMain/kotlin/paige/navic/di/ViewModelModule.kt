@@ -3,8 +3,12 @@ package paige.navic.di
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import paige.navic.domain.manager.SessionManager
+import paige.navic.domain.manager.SnackBarManager
+import paige.navic.domain.manager.SyncManager
 import paige.navic.domain.models.DomainSong
 import paige.navic.reader.ReaderProcessStateViewModel
+import paige.navic.ui.components.dialogs.DeletionEndpoint
 import paige.navic.ui.components.dialogs.DeletionViewModel
 import paige.navic.ui.components.sheets.ChangelogViewModel
 import paige.navic.ui.screens.activity.ActivityViewModel
@@ -88,7 +92,20 @@ val viewModelModule = module {
 	viewModelOf(::LoginViewModel)
 	viewModelOf(::QueueViewModel)
 	viewModelOf(::ShareListViewModel)
-	viewModelOf(::DeletionViewModel)
+	viewModel {
+		val syncManager = get<SyncManager>()
+		val sessionManager = get<SessionManager>()
+		val snackBarManager = get<SnackBarManager>()
+		DeletionViewModel(
+			submitDeletion = { endpoint, id ->
+				when (endpoint) {
+					DeletionEndpoint.PLAYLIST -> syncManager.queuePlaylistDeletion(id)
+					DeletionEndpoint.SHARE -> sessionManager.withApi { it.deleteShare(id) }
+				}
+			},
+			notify = { snackBarManager.notify(it) }
+		)
+	}
 	viewModelOf(::ShareDialogViewModel)
 	viewModel { (songs: List<DomainSong>) ->
 		PlaylistCreateDialogViewModel(
