@@ -8,6 +8,8 @@ import paige.navic.data.remote.bindery.binderyIllustrationsIndexUrl
 import paige.navic.data.remote.bindery.binderyIllustrationsReadinessUrl
 import paige.navic.domain.manager.BinderyReaderPrefetcher
 import paige.navic.domain.manager.ReaderPublicationPrefetch
+import paige.navic.domain.repositories.BinderyMetadataCacheRecord
+import paige.navic.domain.repositories.BinderyMetadataPayloadType
 import paige.navic.domain.repositories.FakeBinderyApiClient
 import paige.navic.domain.repositories.RecordingBinderyMetadataCache
 import paige.navic.domain.repositories.configuredBinderyRepository
@@ -324,6 +326,38 @@ class ReaderIllustrationsTest {
 	}
 
 	@Test
+	fun retirementKeepsSharedFilesUntilOtherIndexesProveTheyAreUnreferenced() = runTest {
+		val storage = MemoryIllustrationStorage().apply {
+			images[shaA] = imageA
+			retired[7L] = setOf("$shaA.webp")
+		}
+		val cache = RecordingBinderyMetadataCache()
+		val other = BinderyMetadataCacheRecord(
+			"other-edition", "https://bindery.example.com/opds", BinderyMetadataPayloadType.IllustrationsIndex,
+			"book:8|ebook:11", indexJson(placement("shared", shaA)).replace("\"bookId\":7", "\"bookId\":8"), 1L
+		)
+		val repository = configuredBinderyRepository(
+			FakeBinderyApiClient(
+				illustrationsReadinessJson = ReadinessJson,
+				illustrationsIndexJson = indexJson(placement("new", shaB))
+			), cache
+		) { 10_000L }
+
+		cache.put(other)
+		prefetchReaderIllustrations(repository, storage, "7")
+		assertEquals(setOf(shaA), storage.images.keys)
+		cache.put(other.copy(payloadJson = "{unreadable"))
+		prefetchReaderIllustrations(repository, storage, "7")
+		assertEquals(setOf(shaA), storage.images.keys)
+		assertEquals(setOf("$shaA.webp"), storage.retired[7L])
+
+		cache.put(other.copy(payloadJson = indexJson()))
+		prefetchReaderIllustrations(repository, storage, "7")
+		assertEquals(emptySet(), storage.images.keys)
+		assertEquals(null, storage.retired[7L])
+	}
+
+	@Test
 	fun noIndexAtAllDeletesNothing() = runTest {
 		val storage = MemoryIllustrationStorage().apply {
 			images[shaA] = imageA
@@ -450,6 +484,7 @@ private class MemoryIllustrationStorage : ReaderIllustrationStorage {
 	}
 
 	override fun readFixtureIndexJson(bookId: Long): String? = fixtures[bookId]
+	override suspend fun readFixtureIndexes(): List<String> = fixtures.values.toList()
 
 	override fun imageUrl(sha256: String): String = "asset://$sha256"
 

@@ -38,6 +38,14 @@ class AndroidReaderIllustrationStorage internal constructor(
 		return if (file.isFile) file.readText() else null
 	}
 
+	override suspend fun readFixtureIndexes(): List<String> = withContext(Dispatchers.IO) {
+		val directory = root().resolve(ReaderIllustrationFixtureDirectoryName)
+		if (!directory.exists()) return@withContext emptyList()
+		checkNotNull(directory.listFiles()) { "Could not list illustration fixture indexes." }
+			.filter { it.extension == "json" && it.nameWithoutExtension.toLongOrNull() != null }
+			.map(File::readText)
+	}
+
 	override fun imageUrl(sha256: String): String =
 		readerPublicationAssetUrl("$ReaderIllustrationStorageDirectoryName/$sha256.webp")
 

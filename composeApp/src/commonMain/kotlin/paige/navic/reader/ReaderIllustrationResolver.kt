@@ -38,6 +38,9 @@ interface ReaderIllustrationStorage {
 	 */
 	fun readFixtureIndexJson(bookId: Long): String?
 
+	/** Raw durable fixture indexes used to protect shared files from retirement. */
+	suspend fun readFixtureIndexes(): List<String> = emptyList()
+
 	/** WebView URL of a stored image. */
 	fun imageUrl(sha256: String): String
 
@@ -246,7 +249,7 @@ suspend fun prefetchReaderIllustrations(
 				stored += 1
 			}
 		}
-		if (complete) retireSupersededIllustrations(storage, numericBookId, dropped = previous - current, current = current)
+		if (complete) retireSupersededIllustrations(repository, storage, numericBookId, dropped = previous - current, current = current)
 	} catch (cancellation: CancellationException) {
 		throw cancellation
 	} catch (error: Throwable) {
@@ -272,17 +275,37 @@ internal fun ReaderIllustrationIndex.storedFileNames(): Set<String> = buildSet {
  * recorded: an open reader may still show them (a slow refresh resolves the old index). They are
  * deleted at the book's next complete refresh, unless the index by then uses them again.
  */
-internal suspend fun retireSupersededIllustrations(
+private suspend fun retireSupersededIllustrations(
+	repository: BinderyRepository,
 	storage: ReaderIllustrationStorage,
 	bookId: Long,
 	dropped: Set<String>,
 	current: Set<String>
 ) {
 	val due = storage.retiredFileNames(bookId) - current
-	val deleted = if (due.isEmpty()) 0 else storage.deleteStoredFiles(due)
-	storage.setRetiredFileNames(bookId, dropped - due)
-	if (deleted > 0 || dropped.isNotEmpty()) {
-		Logger.i(ReaderIllustrationResolverTag, "Illustrations retired book=$bookId deleted=$deleted pending=${(dropped - due).size}")
+	if (due.isEmpty()) {
+		storage.setRetiredFileNames(bookId, dropped)
+		return
+	}
+	repository.withCachedIllustrationIndexes { cached ->
+		val referenced = try {
+			cached?.let { indexes ->
+				(indexes.asSequence() + storage.readFixtureIndexes().asSequence())
+					.flatMap { readerIllustrationIndexReferences(it).asSequence() }.toSet()
+			}
+		} catch (error: CancellationException) {
+			throw error
+		} catch (error: Exception) {
+			Logger.w(ReaderIllustrationResolverTag, "Keeping retired illustrations because an index is unreadable", error)
+			null
+		}
+		val deletable = if (referenced == null) emptySet() else due - referenced
+		val deleted = if (deletable.isEmpty()) 0 else storage.deleteStoredFiles(deletable)
+		val pending = (dropped + due) - deletable
+		storage.setRetiredFileNames(bookId, pending)
+		if (deleted > 0) {
+			Logger.i(ReaderIllustrationResolverTag, "Illustrations retired book=$bookId deleted=$deleted pending=${pending.size}")
+		}
 	}
 }
 

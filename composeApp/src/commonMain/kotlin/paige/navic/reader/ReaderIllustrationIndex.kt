@@ -2,6 +2,7 @@ package paige.navic.reader
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -191,6 +192,28 @@ fun decodeReaderIllustrationIndex(
 		spineProofs = proofs,
 		rejectedPlacementCount = wirePlacements.size - placements.size
 	)
+}
+
+/** Scan asset ownership without skipping a placement the display decoder cannot use. */
+internal fun readerIllustrationIndexReferences(json: String): Set<String> = buildSet {
+	val root = ReaderIllustrationJson.parseToJsonElement(json).jsonObject
+	require(root.string("schema") == ReaderIllustrationIndexSchema)
+	for (entry in root["placements"] as JsonArray) {
+		val placement = entry.jsonObject
+		add(placement.requireIllustrationFile("sha256", "webp"))
+		placement["living"]?.takeUnless { it is JsonNull }?.jsonObject?.let {
+			add(it.requireIllustrationFile("loopSha256", "mp4"))
+			add(it.requireIllustrationFile("revealSha256", "png"))
+		}
+		placement["livingAdvanced"]?.takeUnless { it is JsonNull }?.jsonObject?.let {
+			add(it.requireIllustrationFile("loopSha256", "mp4"))
+		}
+	}
+}
+
+private fun JsonObject.requireIllustrationFile(field: String, extension: String): String {
+	val hash = requireNotNull(string(field)?.takeIf(String::isReaderIllustrationSha256))
+	return "$hash.$extension"
 }
 
 private fun JsonObject.decodePlacementOrNull(): ReaderIllustrationIndexPlacement? {

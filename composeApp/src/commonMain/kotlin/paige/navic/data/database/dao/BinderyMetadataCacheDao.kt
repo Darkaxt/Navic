@@ -11,6 +11,9 @@ interface BinderyMetadataCacheDao {
 	@Query("SELECT * FROM BinderyMetadataCacheEntity WHERE cacheKey = :cacheKey LIMIT 1")
 	suspend fun get(cacheKey: String): BinderyMetadataCacheEntity?
 
+	@Query("SELECT payloadJson FROM BinderyMetadataCacheEntity WHERE payloadType = :payloadType")
+	suspend fun getPayloadsOfType(payloadType: String): List<String>
+
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun upsert(entity: BinderyMetadataCacheEntity)
 

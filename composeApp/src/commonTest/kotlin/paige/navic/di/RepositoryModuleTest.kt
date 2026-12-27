@@ -74,6 +74,7 @@ class RepositoryModuleTest {
 
 private class FakeBinderyMetadataCacheDao : BinderyMetadataCacheDao {
 	override suspend fun get(cacheKey: String): BinderyMetadataCacheEntity? = null
+	override suspend fun getPayloadsOfType(payloadType: String): List<String> = emptyList()
 
 	override suspend fun upsert(entity: BinderyMetadataCacheEntity) = Unit
 
