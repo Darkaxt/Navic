@@ -40,7 +40,7 @@ class LidaClipCacheManager(
 		requestHeaders: Map<String, String>,
 		songId: String? = null,
 		persistOffline: Boolean = false,
-		onProgress: (Float) -> Unit = {}
+		onProgress: suspend (Float) -> Unit = {}
 	): Result<DomainLidaClip?> {
 		val extension = lidaClipCacheFileExtension(
 			mimeType = clip.mimeType,
@@ -129,7 +129,7 @@ class LidaClipCacheManager(
 		clip: DomainLidaClip,
 		requestHeaders: Map<String, String>,
 		extension: String,
-		onProgress: (Float) -> Unit
+		onProgress: suspend (Float) -> Unit
 	): Result<DomainLidaClip?> {
 		val offlinePath = storageManager.getLidaClipOfflinePath(songId, clip.id, extension)
 		offlineClipOrNull(songId, clip, extension)?.let {
@@ -214,7 +214,7 @@ class LidaClipCacheManager(
 		clip: DomainLidaClip,
 		requestHeaders: Map<String, String>,
 		tempPath: String,
-		onProgress: (Float) -> Unit
+		onProgress: suspend (Float) -> Unit
 	) {
 		val request = client.prepareRequest(clip.streamUrl) {
 			method = HttpMethod.Get

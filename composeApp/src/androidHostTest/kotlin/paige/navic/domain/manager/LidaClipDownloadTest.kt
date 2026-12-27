@@ -14,6 +14,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import paige.navic.data.database.DownloadDatabase
 import paige.navic.data.database.entities.DownloadStatus
+import paige.navic.data.database.entities.LidaClipDownloadEntity
 import paige.navic.data.remote.NetworkClientFactory
 import paige.navic.domain.models.DomainLidaClip
 import java.io.File
@@ -21,11 +22,38 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [28])
 class LidaClipDownloadTest {
+	@Test
+	fun lateProgressCannotReplaceACompletedClipOrRecreateACancelledOne() = runBlocking {
+		val database = Room.inMemoryDatabaseBuilder<DownloadDatabase>(RuntimeEnvironment.getApplication())
+			.setDriver(AndroidSQLiteDriver()).build()
+		try {
+			val dao = database.lidaClipDownloadDao()
+			val active = LidaClipDownloadEntity("song", 7, "Clip", null, null, null, null,
+				"video/mp4", null, "clip.mp4", "https://example.test/clip.mp4", DownloadStatus.DOWNLOADING)
+			dao.insertDownload(active)
+			assertEquals(1, dao.updateWorkingProgress("song", .25f, 10L))
+			assertEquals(.25f, dao.getDownloadBySongId("song")?.progress)
+
+			val finished = active.copy(status = DownloadStatus.DOWNLOADED, progress = 1f, filePath = "offline.mp4")
+			dao.insertDownload(finished)
+			assertEquals(0, dao.updateWorkingProgress("song", .50f, 20L))
+			assertEquals(finished, dao.getDownloadBySongId("song"))
+
+			dao.insertDownload(active)
+			dao.deleteDownload("song")
+			assertEquals(0, dao.updateWorkingProgress("song", .75f, 30L))
+			assertNull(dao.getDownloadBySongId("song"))
+		} finally {
+			database.close()
+		}
+	}
+
 	@Test
 	fun savingAnAlreadyCachedClipPublishesASeparateOfflineFile() = runBlocking {
 		val application = RuntimeEnvironment.getApplication()
