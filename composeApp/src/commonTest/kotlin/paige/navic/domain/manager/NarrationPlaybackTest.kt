@@ -1,10 +1,13 @@
 package paige.navic.domain.manager
 
 import com.russhwolf.settings.MapSettings
+import paige.navic.domain.repositories.BinderyManifest
+import paige.navic.domain.repositories.BinderyReadingOrderItem
 import paige.navic.reader.ReadaloudMediaItemDescriptor
 import paige.navic.reader.ReadaloudPlaybackPlan
 import paige.navic.reader.ReadaloudPlaybackPosition
 import paige.navic.reader.ReaderPublicationKind
+import paige.navic.ui.screens.bindery.binderyAudiobookPlaybackPlan
 import paige.navic.ui.screens.bindery.binderyAudiobookSavedProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,7 +17,7 @@ class NarrationPlaybackTest {
 	@Test
 	fun backgroundCheckpointsSurviveReopenButCannotRestoreRemovedHistory() {
 		val settings = MapSettings()
-		val preferences = PreferenceManager(settings).apply { binderyOpdsBaseUrl = firstLibrary }
+		val preferences = PreferenceManager(settings)
 		val recorder = AudiobookProgressRecorder(preferences) { 1_000L }
 		val plan = ReadaloudPlaybackPlan(
 			sessionId = "plan", title = "Book", kind = ReaderPublicationKind.Ebook,
@@ -55,38 +58,33 @@ class NarrationPlaybackTest {
 	}
 
 	@Test
-	fun switchingLibrariesDoesNotMixPositionsForTheSameBookAndVersionIds() {
-		val preferences = PreferenceManager(MapSettings()).apply { binderyOpdsBaseUrl = firstLibrary }
-		val recorder = AudiobookProgressRecorder(preferences) { 1_000L }
-		val plan = ReadaloudPlaybackPlan(
-			sessionId = "plan", title = "Book", kind = ReaderPublicationKind.Ebook,
-			mediaItems = listOf(ReadaloudMediaItemDescriptor(
-				mediaId = "readaloud:one", uri = "https://example.test/one.mp3", title = "One", subtitle = null,
-				artist = null, albumTitle = "Book", albumArtist = null, trackNumber = 1, discNumber = null,
-				requestHeaders = emptyMap()
-			)),
-			startTrackIndex = 0, startPositionMs = 0, playbackSpeed = 1f
-		)
-		fun report(positionMs: Long) = recorder.onPosition("book", "version", plan, ReadaloudPlaybackPosition(
-			sessionId = "plan", trackIndex = 0, mediaId = "readaloud:one", positionMs = positionMs,
-			durationMs = 600_000, isPlaying = true, playbackSpeed = 1f
+	fun theOriginalProgressKeyStillResumesAndStoresTheNextCheckpoint() {
+		val settings = MapSettings().apply {
+			putString("binderyAudiobookProgressJson", """
+				{"entries":[{"bookId":"book","versionRowId":"version","trackIndex":0,"positionMs":40000,"updatedAtMs":1000}]}
+			""".trimIndent())
+		}
+		val preferences = PreferenceManager(settings).apply { binderyOpdsBaseUrl = "https://example.test/opds" }
+		val recorder = AudiobookProgressRecorder(preferences) { 2_000L }
+		val manifest = BinderyManifest(id = "book", title = "Book", readingOrder = listOf(
+			BinderyReadingOrderItem(href = "/one.mp3", title = "One", type = "audio/mpeg", durationSeconds = 600.0)
 		))
-		fun saved() = binderyAudiobookSavedProgress(preferences.binderyAudiobookProgressJson, "book", "version")?.positionMs
-
-		recorder.beginSession("book")
-		report(40_000L)
+		fun plan() = binderyAudiobookPlaybackPlan(
+			manifest, "version", preferences.binderyOpdsBaseUrl, emptyMap(),
+			resumeProgress = binderyAudiobookSavedProgress(preferences.binderyAudiobookProgressJson, "book", "version")
+		)
+		assertEquals(40_000L, plan().startPositionMs)
 		preferences.binderyOpdsBaseUrl = "https://another.example.test/opds"
-		assertNull(saved())
-		report(60_000L) // Last progress pulse from the outgoing playback session.
-		assertNull(saved())
-		recorder.beginSession("book")
-		report(20_000L)
-		assertEquals(20_000L, saved())
-		preferences.binderyOpdsBaseUrl = firstLibrary
-		assertEquals(60_000L, saved())
-	}
+		val resumed = plan()
+		assertEquals(40_000L, resumed.startPositionMs)
 
-	private companion object {
-		const val firstLibrary = "https://example.test/opds"
+		recorder.beginSession("book")
+		recorder.onPosition("book", "version", resumed, ReadaloudPlaybackPosition(
+			sessionId = resumed.sessionId, trackIndex = 0, mediaId = resumed.mediaItems.single().mediaId,
+			positionMs = 42_000L, durationMs = 600_000L, isPlaying = true, playbackSpeed = 1f, isAdvancing = true
+		))
+		assertEquals(42_000L, binderyAudiobookSavedProgress(
+			settings.getString("binderyAudiobookProgressJson", ""), "book", "version"
+		)?.positionMs)
 	}
 }

@@ -20,25 +20,20 @@ class AudiobookProgressRecorder(
 	private var lastSaved: BinderyAudiobookPlaybackProgress? = null
 	private var listened = false
 	private var activeBookId: String? = null
-	private var activeLibraryId: String? = null
 	private var historyRemoved = false
-
-	fun belongsToConfiguredLibrary(): Boolean = activeLibraryId == preferenceManager.binderyPlaybackLibraryId
 
 	fun beginSession(bookId: String) {
 		reset()
 		activeBookId = bookId.trim()
-		activeLibraryId = preferenceManager.binderyPlaybackLibraryId
 		historyRemoved = false
 	}
 
 	/** Forget this book and ignore any later checkpoint from the same listening session. */
 	fun removeFromHistory(bookId: String) {
-		val libraryId = preferenceManager.binderyPlaybackLibraryId ?: return
-		if (activeLibraryId == libraryId && activeBookId == bookId.trim()) historyRemoved = true
-		preferenceManager.writeBinderyAudiobookProgress(libraryId, binderyAudiobookProgressJsonWithoutBook(
-			preferenceManager.readBinderyAudiobookProgress(libraryId), bookId
-		))
+		if (activeBookId == bookId.trim()) historyRemoved = true
+		preferenceManager.binderyAudiobookProgressJson = binderyAudiobookProgressJsonWithoutBook(
+			preferenceManager.binderyAudiobookProgressJson, bookId
+		)
 	}
 
 	/** Loading, stopping or resetting moves the player without the user having listened. */
@@ -53,7 +48,6 @@ class AudiobookProgressRecorder(
 		plan: ReadaloudPlaybackPlan?,
 		position: ReadaloudPlaybackPosition
 	) {
-		val libraryId = activeLibraryId ?: return
 		if (historyRemoved || bookId == null || bookId.trim() != activeBookId || versionRowId == null) return
 		// Validate the installed media before accepting an advancement as listening.
 		if (plan == null || plan.mediaItems.none { it.mediaId == position.mediaId }) return
@@ -69,10 +63,10 @@ class AudiobookProgressRecorder(
 		val moved = previous?.positionMs != next.positionMs || previous.mediaId != next.mediaId
 		val due = if (position.isPlaying) shouldAutosaveBinderyAudiobookProgress(previous, next) else moved
 		if (!due) return
-		preferenceManager.writeBinderyAudiobookProgress(libraryId, binderyAudiobookProgressJsonWithUpdate(
-			json = preferenceManager.readBinderyAudiobookProgress(libraryId),
+		preferenceManager.binderyAudiobookProgressJson = binderyAudiobookProgressJsonWithUpdate(
+			json = preferenceManager.binderyAudiobookProgressJson,
 			progress = next
-		))
+		)
 		lastSaved = next
 	}
 }
