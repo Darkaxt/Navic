@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.onStart
 import paige.navic.data.database.dao.DownloadDao
 import paige.navic.data.database.entities.DownloadEntity
 import paige.navic.data.database.entities.DownloadStatus
+import kotlin.time.Clock
 
 /** Account boundary for all runtime consumers; only migrations access the raw registry. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -41,17 +42,32 @@ class AccountDownloadRegistry(
 		dao.getDownloadById(owner, songId)?.takeIf { it.ownerId == owner }
 	}
 
-	suspend fun enqueueFreshIntent(songId: String, queuedAtEpochMs: Long): Long = scopedMutation(0L) { owner ->
-		dao.enqueueFreshIntent(owner, songId, queuedAtEpochMs)
-	}
+	suspend fun enqueueFreshIntent(songId: String, queuedAtEpochMs: Long, expectedOwner: String? = null): Long =
+		scopedMutation(0L) { owner ->
+			if (expectedOwner == null || owner == expectedOwner) dao.enqueueFreshIntent(owner, songId, queuedAtEpochMs)
+			else 0L
+		}
 
 	// Admission must not expose an outgoing claim; startup recovery requeues any hidden claim.
-	suspend fun claimNextQueuedDownload(excludedSongIds: Set<String> = emptySet()): DownloadEntity? =
-		scopedRead(null) { owner -> dao.claimNextQueuedDownload(owner, excludedSongIds) }
+	suspend fun claimNextQueuedDownload(
+		excludedSongIds: Set<String> = emptySet(),
+		now: Long = Clock.System.now().toEpochMilliseconds()
+	): DownloadEntity? = scopedRead(null) { owner -> dao.claimNextQueuedDownload(owner, excludedSongIds, now) }
+
+	suspend fun nextDeferredDownload(now: Long): Long? = scopedRead(null) { owner ->
+		dao.nextDeferredDownload(owner, now)
+	}
 
 	suspend fun recoverInterruptedDownloads(): Int = scopedMutation(0) { dao.recoverInterruptedDownloads(it) }
 
 	suspend fun cancelPendingIntent(songId: String): Int = scopedMutation(0) { dao.cancelPendingIntent(it, songId) }
+
+	internal suspend fun cancelLibraryIntents(owner: String, intents: Map<String, Long>): List<String> {
+		if (ownerId.value != owner) return emptyList()
+		return intents.mapNotNull { (songId, generation) ->
+			songId.takeIf { dao.cancelPendingIntentIfCurrent(owner, songId, generation) == 1 }
+		}
+	}
 
 	suspend fun retryFailedIntent(songId: String, generation: Long, queuedAtEpochMs: Long): Int = scopedMutation(0) {
 		dao.retryFailedIntent(it, songId, generation, queuedAtEpochMs)
@@ -65,8 +81,8 @@ class AccountDownloadRegistry(
 		songId: String, generation: Long, status: DownloadStatus, progress: Float, filePath: String?
 	): Int = scopedMutation(0) { dao.completeIfCurrent(it, songId, generation, status, progress, filePath) }
 
-	suspend fun requeueIfCurrent(songId: String, generation: Long): Int = scopedMutation(0) {
-		dao.requeueIfCurrent(it, songId, generation)
+	suspend fun requeueIfCurrent(songId: String, generation: Long, nextAttemptAt: Long? = null): Int = scopedMutation(0) {
+		dao.requeueIfCurrent(it, songId, generation, nextAttemptAt)
 	}
 
 	suspend fun deleteDownload(songId: String): Unit = scopedMutation(Unit) { dao.deleteDownload(it, songId) }

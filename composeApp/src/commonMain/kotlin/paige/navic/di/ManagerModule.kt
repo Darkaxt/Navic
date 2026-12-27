@@ -10,6 +10,7 @@ import paige.navic.domain.manager.PlaybackAccountBoundary
 import paige.navic.domain.manager.ArtworkColorManager
 import paige.navic.domain.manager.AuthenticatedSessionLifetime
 import paige.navic.domain.manager.AudioPlaybackOwnershipCoordinator
+import paige.navic.domain.manager.AudiobookProgressRecorder
 import paige.navic.domain.manager.DownloadManager
 import paige.navic.domain.manager.DownloadQueueNotificationCoordinator
 import paige.navic.domain.manager.AppLogManager
@@ -35,6 +36,7 @@ val managerModule = module {
 	single { AccountDownloadRegistry(get<DownloadDatabase>().downloadDao(), get<DownloadAccountIdentity>().ownerId) }
 	single { ArtistPhotoSnapshotStore(get()) }
 	singleOf(::AudioPlaybackOwnershipCoordinator)
+	single { AudiobookProgressRecorder(get()) }
 	singleOf(::AuthenticatedSessionLifetime)
 	single { NetworkClientFactory() }
 	singleOf(::SubsonicClientFactory)

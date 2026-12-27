@@ -124,7 +124,7 @@ class AndroidAudiobookPlaybackManager(
 		playbackSessionGeneration += 1L
 		invalidateTimeline()
 		checkpoint()
-		progressRecorder.reset()
+		progressRecorder.beginSession(bookId)
 		activePlan = playbackPlan
 		activeBookId = bookId
 		activeBookTitle = bookTitle
@@ -179,7 +179,7 @@ class AndroidAudiobookPlaybackManager(
 		controller.stopAndReset()
 	}
 
-	private fun checkpoint() {
+	override fun checkpoint() {
 		controller.currentPosition()?.let { position ->
 			progressRecorder.onPosition(
 				activeBookId, activeVersionRowId, activePlan, position.copy(isPlaying = false, isAdvancing = false)

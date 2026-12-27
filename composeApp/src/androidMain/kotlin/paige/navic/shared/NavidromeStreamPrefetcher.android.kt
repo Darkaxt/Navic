@@ -16,6 +16,7 @@ import java.io.InterruptedIOException
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import paige.navic.domain.models.playbackErrorCauseDetails
 
 /**
@@ -60,7 +61,7 @@ internal class NavidromeStreamPrefetcher(
 	private val deferred = LinkedHashMap<String, Uri>()
 	private val upcoming = mutableListOf<Uri>()
 
-	@Volatile
+	private val writerLock = Any()
 	private var activeWriter: CacheWriter? = null
 
 	@Volatile
@@ -154,20 +155,29 @@ internal class NavidromeStreamPrefetcher(
 	}
 
 	fun close() {
-		closed = true
-		activeWriter?.cancel()
+		synchronized(writerLock) {
+			closed = true
+			activeWriter?.cancel()
+		}
+		synchronized(upcoming) { upcoming.clear() }
+		synchronized(deferred) { deferred.clear() }
 		(executor as? ExecutorService)?.shutdownNow()
 	}
 
 	private fun submit(key: NavidromeStreamCacheKey, work: () -> Unit) {
 		if (closed) return
 		synchronized(pending) { if (!pending.add(key.value)) return }
-		executor.execute {
-			try {
-				if (!closed) work()
-			} finally {
-				synchronized(pending) { pending.remove(key.value) }
+		try {
+			executor.execute {
+				try {
+					if (!closed) work()
+				} finally {
+					synchronized(pending) { pending.remove(key.value) }
+				}
 			}
+		} catch (error: RejectedExecutionException) {
+			synchronized(pending) { pending.remove(key.value) }
+			if (!closed) throw error
 		}
 	}
 
@@ -183,10 +193,14 @@ internal class NavidromeStreamPrefetcher(
 			transfer.bytes = bytesCached
 			if (requestLength > 0) transfer.length = requestLength
 		}
-		activeWriter = writer
-		running = transfer
+		synchronized(writerLock) {
+			if (closed) return false
+			activeWriter = writer
+			running = transfer
+		}
 		return try {
 			writer.cache()
+			if (closed) return false
 			failedKeys.remove(key.value)
 			onTransfer(event, key, "complete")
 			true
@@ -199,8 +213,10 @@ internal class NavidromeStreamPrefetcher(
 			onTransfer(event, key, "failed:${error.javaClass.simpleName}:${error.message.orEmpty().take(120)}<-${playbackErrorCauseDetails(error).take(240)}")
 			false
 		} finally {
-			activeWriter = null
-			running = null
+			synchronized(writerLock) {
+				activeWriter = null
+				running = null
+			}
 		}
 	}
 }

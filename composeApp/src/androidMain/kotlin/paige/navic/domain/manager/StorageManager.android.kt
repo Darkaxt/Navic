@@ -48,6 +48,10 @@ actual class StorageManager(
 		return File(path).isFile
 	}
 
+	internal actual fun copyFile(sourcePath: String, destinationPath: String) {
+		File(sourcePath).copyTo(File(destinationPath))
+	}
+
 	actual fun moveFile(sourcePath: String, destinationPath: String): Boolean {
 		val source = File(sourcePath)
 		val destination = File(destinationPath)

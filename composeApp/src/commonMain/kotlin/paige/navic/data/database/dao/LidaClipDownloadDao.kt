@@ -13,6 +13,9 @@ interface LidaClipDownloadDao {
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun insertDownload(download: LidaClipDownloadEntity)
 
+	@Query("UPDATE LidaClipDownloadEntity SET progress = :progress, updatedAtMillis = :updatedAt WHERE songId = :songId AND status = 'DOWNLOADING'")
+	suspend fun updateWorkingProgress(songId: String, progress: Float, updatedAt: Long): Int
+
 	@Query("SELECT * FROM LidaClipDownloadEntity WHERE songId = :songId")
 	suspend fun getDownloadBySongId(songId: String): LidaClipDownloadEntity?
 

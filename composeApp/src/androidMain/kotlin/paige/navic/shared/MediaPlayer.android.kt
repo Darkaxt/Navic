@@ -248,29 +248,33 @@ class PlaybackService : MediaSessionService(), KoinComponent {
 			}
 		)
 		val dataSourceFactory = DefaultDataSource.Factory(this, cachedStreamDataSourceFactory)
-		val prefetcher = NavidromeStreamPrefetcher(
-			cache = playbackCache,
-			upstreamFactory = streamDataSourceFactory,
-			isUnmetered = ::isOnUnmeteredNetwork,
-			originalUriForSong = { songId ->
-				runCatching { NavidromeStreamCacheKey.originalUri(sessionManager.getStreamUrl(songId).toUri()) }.getOrNull()
-			},
-			isDownloaded = { songId -> downloadManager.getDownloadedFilePath(songId) != null },
-			isInUse = cachedStreamDataSourceFactory::isInUse,
-			onTransfer = { event, key, outcome ->
-				Logger.i(PlaybackDiagnosticsLogTag, playbackDiagnosticMessage(
-					"stream-cache-$event", "songId" to key.songId, "quality" to key.quality, "outcome" to outcome))
-			}
-		)
-		streamPrefetcher = prefetcher
+		fun prefetcherForActiveAccount(): NavidromeStreamPrefetcher? {
+			if (playbackAccountBoundary.capture().ownerId == null) return null
+			return streamPrefetcher ?: NavidromeStreamPrefetcher(
+				cache = playbackCache,
+				upstreamFactory = streamDataSourceFactory,
+				isUnmetered = ::isOnUnmeteredNetwork,
+				originalUriForSong = { songId ->
+					runCatching { NavidromeStreamCacheKey.originalUri(sessionManager.getStreamUrl(songId).toUri()) }.getOrNull()
+				},
+				isDownloaded = { songId -> downloadManager.getDownloadedFilePath(songId) != null },
+				isInUse = cachedStreamDataSourceFactory::isInUse,
+				onTransfer = { event, key, outcome ->
+					Logger.i(PlaybackDiagnosticsLogTag, playbackDiagnosticMessage(
+						"stream-cache-$event", "songId" to key.songId, "quality" to key.quality, "outcome" to outcome))
+				}
+			).also { streamPrefetcher = it }
+		}
 		serviceScope.launch {
-			connectivityManager.isCellular.collect { prefetcher.upgradeCachedTranscodes() }
+			connectivityManager.isCellular.collect { prefetcherForActiveAccount()?.upgradeCachedTranscodes() }
 		}
 		// A new or recovered connection retries the songs that could not be cached ahead (or were skipped).
 		serviceScope.launch {
 			combine(connectivityManager.isOnline, connectivityManager.isCellular, navidromeAvailabilityManager.state) { online, cellular, availability ->
 				Triple(online, cellular, availability is NavidromeAvailability.Unavailable)
-			}.distinctUntilChanged().collect { (online, _, unavailable) -> if (online && !unavailable) prefetcher.retry() }
+			}.distinctUntilChanged().collect { (online, _, unavailable) ->
+				if (online && !unavailable) prefetcherForActiveAccount()?.retry()
+			}
 		}
 		val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
@@ -350,16 +354,17 @@ class PlaybackService : MediaSessionService(), KoinComponent {
 		player.addListener(object : Player.Listener {
 			override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
 				deferredTranscodeSeek.cancel()
-				if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && skipUnreadyStreams(player, prefetcher)) return
+				val prefetcher = prefetcherForActiveAccount()
+				if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && prefetcher != null && skipUnreadyStreams(player, prefetcher)) return
 				releaseStreamPins()
 				transcodeWarmer.warmUpcoming(player)
-				prefetcher.prefetchNext(player)
-				prefetcher.upgradeCachedTranscodes()
+				prefetcher?.prefetchNext(player)
+				prefetcher?.upgradeCachedTranscodes()
 			}
 			override fun onTimelineChanged(timeline: Timeline, reason: Int) {
 				releaseStreamPins()
 				transcodeWarmer.warmUpcoming(player)
-				prefetcher.prefetchNext(player)
+				prefetcherForActiveAccount()?.prefetchNext(player)
 			}
 			override fun onEvents(player: Player, events: Player.Events) {
 				if (player.playWhenReady && player.playbackState in listOf(Player.STATE_BUFFERING, Player.STATE_READY) ||
@@ -372,7 +377,11 @@ class PlaybackService : MediaSessionService(), KoinComponent {
 					finishMediaButtonPreparation()
 			}
 		})
-		unregisterPlaybackAccount = bindPlaybackAccount(playbackAccountBoundary, player, ::invalidateAutomaticResume)
+		unregisterPlaybackAccount = bindPlaybackAccount(playbackAccountBoundary, player) {
+			streamPrefetcher?.close()
+			streamPrefetcher = null
+			invalidateAutomaticResume()
+		}
 
 		registerAudioEffectsListener(player)
 		registerPauseBetweenSongsListener(player)
@@ -405,7 +414,7 @@ class PlaybackService : MediaSessionService(), KoinComponent {
 				downloadManager.allDownloads.first()
 				artworkResolver.updateArtistPhotoCache(artistPhotoCacheDao.observeArtistPhotoCache().first())
 				playerStateRepository.loadState()
-			}, itemFactory::toMediaItem)
+			}, itemFactory::toMediaItem, playerStateRepository::saveResumedState)
 		playbackResumption = resumption
 		mediaSession = MediaSession.Builder(this, stablePlaybackSessionPlayer(player,
 			resumption::allowsFrameworkPlaybackMutation, resumption::onPlaylistInstalled, ::allowsPlaybackStart,

@@ -130,6 +130,27 @@ class NavidromePlaybackCacheTest {
 	}
 
 	@Test
+	fun closingAnAccountPrefetcherCancelsBothTheUnpublishedWriterAndQueuedRequests() {
+		val fake = FakeServer()
+		val queued = mutableListOf<Runnable>()
+		lateinit var outgoing: NavidromeStreamPrefetcher
+		outgoing = NavidromeStreamPrefetcher(cache, DataSource.Factory {
+			// Simulate revocation after dispatch but before the task registers its cache writer.
+			outgoing.close()
+			fake.createDataSource()
+		}, { false }, { null }, { false }, executor = Executor { queued += it })
+		outgoing.defer(transcoded("old-first"))
+		outgoing.defer(transcoded("old-next"))
+		assertEquals(2, queued.size)
+		queued.forEach(Runnable::run)
+		outgoing.retry()
+		assertEquals(emptyList(), fake.opened)
+
+		prefetcher(fake, unmetered = false).prefetch(transcoded("new"))
+		assertEquals(listOf("new:transcode@0"), fake.opened)
+	}
+
+	@Test
 	fun completeOriginalIsPlayedInsteadOfTheTranscode() {
 		val fake = FakeServer()
 		prefetcher(fake, unmetered = true).prefetch(transcoded("song"))
@@ -287,10 +308,10 @@ class NavidromePlaybackCacheTest {
 	fun playbackServiceReadsStreamsThroughTheCacheAndPrefetchesTheNextSong() {
 		val player = File("src/androidMain/kotlin/paige/navic/shared/MediaPlayer.android.kt").readText()
 		assertTrue(player.contains("DefaultDataSource.Factory(this, cachedStreamDataSourceFactory)"))
-		assertTrue(player.contains("prefetcher.prefetchNext(player)"))
+		assertTrue(player.contains("prefetcher?.prefetchNext(player)"))
 		assertTrue(player.contains("skipUnreadyStreams(player, prefetcher)"))
-		assertTrue(player.contains("prefetcher.retry()"))
-		assertTrue(player.contains("prefetcher.upgradeCachedTranscodes()"))
+		assertTrue(player.contains("prefetcherForActiveAccount()?.retry()"))
+		assertTrue(player.contains("prefetcher?.upgradeCachedTranscodes()"))
 		assertTrue(player.contains("isInUse = cachedStreamDataSourceFactory::isInUse"))
 		assertEquals(2, Regex("""\n\s*releaseStreamPins\(\)""").findAll(player).count(), "pins released on transitions and queue changes")
 		assertTrue(player.contains("streamPrefetcher?.close()"))

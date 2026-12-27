@@ -12,6 +12,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import paige.navic.data.database.entities.DownloadStatus
@@ -56,9 +58,12 @@ class LidaClipsRepository(
 		val requestHeaders = preferenceManager.lidaClipsRequestHeadersMap()
 
 		return try {
-			apiClient.testConnection(baseUrl, requestHeaders)
-				.recordLidaClipsAvailability()
+			val result = apiClient.testConnection(baseUrl, requestHeaders)
+			currentCoroutineContext().ensureActive()
+			result.recordLidaClipsAvailability()
 		} catch (e: Exception) {
+			if (e is CancellationException) throw e
+			currentCoroutineContext().ensureActive()
 			Logger.w(TAG, "LidaClips connection test failed", e)
 			preferenceManager.markIntegrationServiceDown(IntegrationService.LidaClips)
 			LidaClipsConnectionResult.Failed(e.message ?: e::class.simpleName ?: "Unknown error")

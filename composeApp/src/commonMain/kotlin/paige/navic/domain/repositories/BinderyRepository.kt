@@ -2,6 +2,9 @@ package paige.navic.domain.repositories
 
 import paige.navic.data.remote.bindery.*
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -64,6 +67,7 @@ class BinderyRepository(
 			apiClient.fetchRootCatalog(baseUrl, binderyApiKeyHeaders(apiKey))
 		}.fold(
 			onSuccess = { catalog ->
+				currentCoroutineContext().ensureActive()
 				preferenceManager.markIntegrationServiceAvailable(IntegrationService.Bindery)
 				BinderyConnectionResult.Connected(
 					navigationCount = catalog.navigation.size,
@@ -71,6 +75,8 @@ class BinderyRepository(
 				)
 			},
 			onFailure = { error ->
+				if (error is CancellationException) throw error
+				currentCoroutineContext().ensureActive()
 				when ((error as? OptionalIntegrationHttpFailure)?.statusCode) {
 					401 -> {
 						preferenceManager.markIntegrationServiceAvailable(IntegrationService.Bindery)

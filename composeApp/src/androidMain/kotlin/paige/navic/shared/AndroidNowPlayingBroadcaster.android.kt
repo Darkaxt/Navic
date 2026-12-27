@@ -5,6 +5,7 @@ import android.content.Intent
 import paige.navic.domain.manager.SessionManager
 import paige.navic.domain.models.DomainSong
 import paige.navic.domain.models.PlaybackArtworkResolution
+import paige.navic.domain.models.nowPlayingWidgetUpdateAction
 import paige.navic.domain.models.shouldSendNowPlayingWidgetUpdate
 
 internal class AndroidNowPlayingBroadcaster(
@@ -38,7 +39,7 @@ internal class AndroidNowPlayingBroadcaster(
 		lastSongId = currentSongId
 		lastIsPlaying = isPlaying
 
-		val intent = Intent("${application.packageName}.NOW_PLAYING_UPDATED").apply {
+		val intent = Intent(nowPlayingWidgetUpdateAction(application.packageName)).apply {
 			setPackage(application.packageName)
 			putExtra("isPlaying", isPlaying)
 			putExtra("title", currentSong?.title ?: "Unknown song")

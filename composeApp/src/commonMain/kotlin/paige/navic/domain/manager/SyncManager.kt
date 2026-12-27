@@ -164,6 +164,19 @@ class SyncManager(
 		}
 	}
 
+	/** Wait for the account-scoped outbox write before reporting a queued deletion. */
+	suspend fun queuePlaylistDeletion(playlistId: String) {
+		val owner = sessionManager.ownerId.value ?: error("Sign in before deleting a playlist")
+		val action = SyncActionEntity(
+			actionType = SyncActionType.DELETE_PLAYLIST,
+			itemId = playlistId,
+			createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
+			ownerId = owner
+		)
+		enqueueMutex.withLock { syncDao.enqueue(action) }
+		requestSync()
+	}
+
 	private fun requestSync(
 		forceFull: Boolean = false,
 		completion: CompletableDeferred<Result<Unit>>? = null
@@ -257,7 +270,11 @@ class SyncManager(
 				} }
 			},
 			onSuccess = { action ->
-				syncDao.removeAction(action.id)
+				if (action.actionType == SyncActionType.DELETE_PLAYLIST) {
+					syncDao.finishPlaylistDeletion(action.id, action.itemId)
+				} else {
+					syncDao.removeAction(action.id)
+				}
 				Logger.i(
 					"SyncManager",
 					"Successfully synced ${action.actionType} for ${action.itemId}"

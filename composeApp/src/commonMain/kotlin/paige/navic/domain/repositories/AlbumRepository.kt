@@ -121,11 +121,9 @@ class AlbumRepository(
 	suspend fun getAlbumRating(album: DomainAlbum) = albumDao.getAlbumRating(album.id) ?: 0
 
 	suspend fun starAlbum(album: DomainAlbum) {
-		val starredEntity = album.toEntity().copy(
-			starredAt = Clock.System.now()
-		)
+		val starredAt = Clock.System.now()
 		syncManager.enqueueAction(SyncActionType.STAR, album.id)
-		albumDao.insertAlbum(starredEntity)
+		albumDao.setStarredAt(album.toEntity(), starredAt)
 		if (shouldAutoDownloadStarredAlbum(
 				autoDownloadStarredAlbums = preferenceManager.autoDownloadStarredAlbums,
 				isStarring = true,
@@ -138,17 +136,11 @@ class AlbumRepository(
 	}
 
 	suspend fun unstarAlbum(album: DomainAlbum) {
-		val unstarredEntity = album.toEntity().copy(
-			starredAt = null
-		)
 		syncManager.enqueueAction(SyncActionType.UNSTAR, album.id)
-		albumDao.insertAlbum(unstarredEntity)
+		albumDao.setStarredAt(album.toEntity(), null)
 	}
 
 	suspend fun rateAlbum(album: DomainAlbum, rating: Int) {
-		val ratedEntity = album.toEntity().copy(
-			userRating = rating
-		)
 		when (rating) {
 			0 -> syncManager.enqueueAction(SyncActionType.STAR_0, album.id)
 			1 -> syncManager.enqueueAction(SyncActionType.STAR_1, album.id)
@@ -157,6 +149,6 @@ class AlbumRepository(
 			4 -> syncManager.enqueueAction(SyncActionType.STAR_4, album.id)
 			5 -> syncManager.enqueueAction(SyncActionType.STAR_5, album.id)
 		}
-		albumDao.insertAlbum(ratedEntity)
+		albumDao.setRating(album.toEntity(), rating)
 	}
 }

@@ -22,12 +22,14 @@ fun collectionDownloadStatus(
 
 fun collectionSongIdsToQueue(
 	songIds: List<String>,
-	downloads: List<DownloadEntity>
+	downloads: List<DownloadEntity>,
+	isDownloadedAudioAvailable: (DownloadEntity) -> Boolean
 ): List<String> {
 	val downloadsBySongId = downloads.associateBy { it.songId }
 	return songIds.filter { songId ->
-		when (downloadsBySongId[songId]?.status) {
-			DownloadStatus.DOWNLOADED,
+		val download = downloadsBySongId[songId]
+		when (download?.status) {
+			DownloadStatus.DOWNLOADED -> !isDownloadedAudioAvailable(download)
 			DownloadStatus.DOWNLOADING,
 			DownloadStatus.QUEUED -> false
 

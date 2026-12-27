@@ -12,6 +12,7 @@ expect class StorageManager {
 	fun getLidaClipOfflineTempPath(songId: String, clipId: Int, extension: String): String
 	fun deleteFile(path: String): Boolean
 	fun fileExists(path: String): Boolean
+	internal fun copyFile(sourcePath: String, destinationPath: String)
 	fun moveFile(sourcePath: String, destinationPath: String): Boolean
 	fun fileUri(path: String): String
 	fun getFileSize(path: String): Long

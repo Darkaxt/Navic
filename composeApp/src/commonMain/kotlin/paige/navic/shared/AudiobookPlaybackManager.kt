@@ -25,6 +25,9 @@ interface AudiobookPlaybackManager {
 
 	fun currentPlaybackTimelineSnapshot(): AudiobookPlaybackTimelineSnapshot?
 
+	/** Saves the current position if this session has actually listened. */
+	fun checkpoint() {}
+
 	fun load(
 		playbackPlan: ReadaloudPlaybackPlan?,
 		bookId: String,

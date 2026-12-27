@@ -51,6 +51,15 @@ interface SyncActionDao {
 	)
 	suspend fun getNextRetryEpochMs(ownerId: String, nowEpochMs: Long): Long?
 
+	@Transaction
+	suspend fun finishPlaylistDeletion(actionId: Int, playlistId: String) {
+		deleteAcknowledgedPlaylist(playlistId)
+		removeAction(actionId)
+	}
+
+	@Query("DELETE FROM PlaylistEntity WHERE playlistId = :playlistId")
+	suspend fun deleteAcknowledgedPlaylist(playlistId: String)
+
 	@Query("DELETE FROM SyncActionEntity WHERE id = :id")
 	suspend fun removeAction(id: Int)
 

@@ -12,6 +12,7 @@ import kotlinx.cinterop.reinterpret
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import okio.IOException
 import paige.navic.domain.models.LidaClipCacheFileInfo
 import paige.navic.domain.models.lidaClipOfflineFileName
 import paige.navic.domain.models.lidaClipOfflineFilePrefix
@@ -63,6 +64,12 @@ actual class StorageManager {
 
 	actual fun fileExists(path: String): Boolean {
 		return NSFileManager.defaultManager.fileExistsAtPath(path)
+	}
+
+	internal actual fun copyFile(sourcePath: String, destinationPath: String) {
+		if (!NSFileManager.defaultManager.copyItemAtPath(sourcePath, destinationPath, null)) {
+			throw IOException("Could not copy the cached video")
+		}
 	}
 
 	actual fun moveFile(sourcePath: String, destinationPath: String): Boolean {

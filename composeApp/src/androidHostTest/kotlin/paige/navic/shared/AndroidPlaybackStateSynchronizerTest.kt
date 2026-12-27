@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import paige.navic.domain.interactors.DefaultPlaybackQueueStateReducer
 import paige.navic.domain.models.DomainSong
 import paige.navic.domain.models.DomainExplicitStatus
 import paige.navic.ui.core.PlayerUiState
@@ -122,6 +123,30 @@ class AndroidPlaybackStateSynchronizerTest {
 			assertTrue(pending.await())
 			assertEquals("live", player.currentMediaItem?.mediaId)
 			assertEquals(17_000L, player.currentPosition)
+		} finally { player.release() }
+	}
+
+	@Test
+	fun observeQueueAppendWhileInitialSavedQueueIsStillBeingMapped() = runTest {
+		val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
+		try {
+			val mapper = PausedMappingDispatcher()
+			val saved = snapshot(2).copy(currentIndex = 1, progress = .5f)
+			val synchronizer = DefaultAndroidPlaybackStateSynchronizer(this, { player }, ::item, {}, mapper)
+			synchronizer.sync(saved)
+			runCurrent()
+			assertEquals(0, player.mediaItemCount)
+
+			val appended = song("appended")
+			// The two operations used by addToQueue; do not model timeline callbacks or controller IPC here.
+			player.addMediaItems(listOf(item(appended)))
+			val logical = DefaultPlaybackQueueStateReducer.append(saved, listOf(appended)).queue.map { it.id }
+			mapper.runCurrent()
+			runCurrent()
+			val engine = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+			assertEquals(listOf("song-0", "song-1", "appended"), logical)
+			assertTrue("appended" in engine)
+			println("Startup queue probe: logical=$logical engine=$engine positionMs=${player.currentPosition}")
 		} finally { player.release() }
 	}
 
