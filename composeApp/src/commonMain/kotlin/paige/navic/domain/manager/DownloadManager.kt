@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import paige.navic.data.database.dao.AlbumDao
 import paige.navic.data.database.dao.LyricDao
 import paige.navic.data.database.dao.SongDao
@@ -89,6 +90,7 @@ class DownloadManager(
 		get() = sessionLifetime.currentScope() ?: inactiveSessionScope
 	private val client = networkClientFactory.create()
 	private val downloadWork = DownloadWorkCoordinator()
+	private val streamRetries = StreamDownloadRetries()
 	private val downloadWakeups = Channel<Unit>(capacity = 1)
 
 	val allDownloads = downloadDao.getAllDownloads().map { it.toImmutableList() }
@@ -365,6 +367,7 @@ class DownloadManager(
 
 	private suspend fun cleanupSessionWork() {
 		resetLibraryDownloadState()
+		downloadWork.serialized { streamRetries.clear() }
 	}
 
 	private suspend fun deleteCapturedDownload(download: DownloadEntity) = deletePublishedAudio(
@@ -394,6 +397,7 @@ class DownloadManager(
 	private suspend fun cancelDownloadWork(songIds: Collection<String>): List<DownloadEntity> {
 		return downloadWork.cancel(songIds) { ids ->
 			ids.mapNotNull { id ->
+				streamRetries.forget(id)
 				downloadDao.cancelPendingIntent(id)
 				downloadDao.getDownloadById(id)
 			}
@@ -401,22 +405,30 @@ class DownloadManager(
 	}
 
 	private suspend fun processSongDownloadQueueWorker() {
-		for (ignored in downloadWakeups) {
-			while (true) {
-				connectivityManager.isOnline.first { it }
-				val processed = downloadWork.runNext(claim = ::claimNextDownloadSlot) { intent ->
-					downloadWakeups.trySend(Unit)
-					val song = songDao.getSongsByIds(listOf(intent.songId))
-						.firstOrNull()
-						?.toDomainModel()
-					if (song == null) {
-						downloadDao.completeIfCurrent(intent.songId, intent.intentGeneration, DownloadStatus.FAILED, 0f, null)
-					} else if (isCurrentDownloadIntent(song.id, intent.intentGeneration)) {
-						executeDownloadProcess(song, intent.intentGeneration)
-					}
-				}
-				if (!processed) break
+		while (true) {
+			connectivityManager.isOnline.first { it }
+			val now = Clock.System.now().toEpochMilliseconds()
+			val processed = downloadWork.runNext(claim = { claimNextDownloadSlot(it, now) }) { intent ->
 				downloadWakeups.trySend(Unit)
+				val song = songDao.getSongsByIds(listOf(intent.songId))
+					.firstOrNull()
+					?.toDomainModel()
+				if (song == null) {
+					markAudioDownloadFailed(intent.songId, intent.intentGeneration)
+				} else if (isCurrentDownloadIntent(song.id, intent.intentGeneration)) {
+					executeDownloadProcess(song, intent.intentGeneration)
+				}
+			}
+			if (processed) {
+				downloadWakeups.trySend(Unit)
+				continue
+			}
+			val nextAttempt = downloadDao.nextDeferredDownload(now)
+			if (nextAttempt == null) {
+				downloadWakeups.receive()
+			} else {
+				val remaining = (nextAttempt - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(1L)
+				withTimeoutOrNull(remaining) { downloadWakeups.receive() }
 			}
 		}
 	}
@@ -471,7 +483,7 @@ class DownloadManager(
 		}
 	}
 
-	private suspend fun claimNextDownloadSlot(runningSongIds: Set<String>): DownloadEntity? {
+	private suspend fun claimNextDownloadSlot(runningSongIds: Set<String>, now: Long): DownloadEntity? {
 		if (!connectivityManager.isOnline.value) return null
 		if (runningSongIds.size >= paige.navic.domain.models.downloadConcurrencyLimit(
 				preferenceManager.maxConcurrentDownloads
@@ -479,7 +491,7 @@ class DownloadManager(
 		) {
 			return null
 		}
-		return downloadDao.claimNextQueuedDownload(runningSongIds)
+		return downloadDao.claimNextQueuedDownload(runningSongIds, now)
 	}
 
 	private suspend fun isCurrentDownloadIntent(songId: String, generation: Long): Boolean {
@@ -507,6 +519,7 @@ class DownloadManager(
 				delete = { storageManager.deleteFile(it) }
 			)
 			if (!published) return
+			downloadWork.serialized { streamRetries.forget(song.id) }
 			cacheSongCoverArt(song.coverArtId)
 			cacheAlbumCoverArt(song.albumId)
 			cacheLyrics(song)
@@ -514,25 +527,51 @@ class DownloadManager(
 		} catch (e: Exception) {
 			if (e is CancellationException) throw e
 			when (hostedDownloadFailureAction(e)) {
-				HostedDownloadFailureAction.WaitForService -> withContext(NonCancellable) {
-					Logger.w("DownloadManager", "Navidrome unavailable while downloading ${song.id}; preserving queued intent", e)
-					navidromeAvailabilityManager.reportUnavailable(NavidromeOutageTrigger.Download, e)
-					downloadDao.requeueIfCurrent(song.id, generation)
+				HostedDownloadFailureAction.WaitForService -> {
+					if (servicePingSucceeds()) {
+						downloadWork.serialized {
+							if (!isCurrentDownloadIntent(song.id, generation)) return@serialized
+							val nextAttempt = streamRetries.nextAttemptAt(song.id, generation, Clock.System.now().toEpochMilliseconds())
+							if (nextAttempt == null) {
+								Logger.w("DownloadManager", "Stream retries exhausted for ${song.id}", e)
+								downloadDao.completeIfCurrent(song.id, generation, DownloadStatus.FAILED, 0f, null)
+							} else {
+								downloadDao.requeueIfCurrent(song.id, generation, nextAttempt)
+							}
+						}
+					} else withContext(NonCancellable) {
+						if (downloadDao.requeueIfCurrent(song.id, generation) == 1) {
+							Logger.w("DownloadManager", "Navidrome unavailable while downloading ${song.id}; preserving queued intent", e)
+							navidromeAvailabilityManager.reportUnavailable(NavidromeOutageTrigger.Download, e)
+						}
+					}
 				}
 
 				HostedDownloadFailureAction.Fail -> {
 					Logger.e("DownloadManager", "Terminal download failure for ${song.id}", e)
-					downloadDao.completeIfCurrent(
-						song.id,
-						generation,
-						DownloadStatus.FAILED,
-						0f,
-						null
-					)
+					markAudioDownloadFailed(song.id, generation)
 				}
 			}
 		}
 	}
+
+	private suspend fun markAudioDownloadFailed(songId: String, generation: Long) {
+		downloadWork.serialized {
+			streamRetries.forget(songId)
+			downloadDao.completeIfCurrent(songId, generation, DownloadStatus.FAILED, 0f, null)
+		}
+	}
+
+	private suspend fun servicePingSucceeds(): Boolean = withTimeoutOrNull(5_000L) {
+		try {
+			sessionManager.ping()
+			true
+		} catch (cancelled: CancellationException) {
+			throw cancelled
+		} catch (_: Exception) {
+			false
+		}
+	} == true
 
 	private suspend fun cacheSongCoverArt(coverId: String?) {
 		try {

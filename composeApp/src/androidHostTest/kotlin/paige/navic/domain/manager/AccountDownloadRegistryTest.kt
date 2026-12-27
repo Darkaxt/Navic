@@ -65,6 +65,23 @@ class AccountDownloadRegistryTest {
 	fun tearDown() { database.close() }
 
 	@Test
+	fun aRepeatedlyFailingStreamBacksOffAndDoesNotBlockTheNextSong(): Unit = runBlocking {
+		val retries = StreamDownloadRetries()
+		val failedGeneration = registry.enqueueFreshIntent("failing", 1L)
+		registry.enqueueFreshIntent("healthy", 2L)
+		assertEquals("failing", registry.claimNextQueuedDownload(now = 100L)?.songId)
+		val firstRetry = assertNotNull(retries.nextAttemptAt("failing", failedGeneration, 100L))
+		assertEquals(1, registry.requeueIfCurrent("failing", failedGeneration, firstRetry))
+		assertEquals("healthy", registry.claimNextQueuedDownload(now = 101L)?.songId)
+		assertNull(registry.claimNextQueuedDownload(now = 102L))
+		assertEquals(2_100L, registry.nextDeferredDownload(now = 102L))
+		assertEquals("failing", registry.claimNextQueuedDownload(now = 2_100L)?.songId)
+		assertEquals(12_100L, retries.nextAttemptAt("failing", failedGeneration, 2_100L))
+		assertEquals(42_100L, retries.nextAttemptAt("failing", failedGeneration, 12_100L))
+		assertNull(retries.nextAttemptAt("failing", failedGeneration, 42_100L))
+	}
+
+	@Test
 	fun roomValidatesUpgradeAndReopenKeepsUnownedLegacyInaccessible(): Unit = runBlocking {
 		val file = File.createTempFile("navic-account-upgrade-", ".db")
 		val schemaFile = listOf(

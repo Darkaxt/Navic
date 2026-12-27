@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.onStart
 import paige.navic.data.database.dao.DownloadDao
 import paige.navic.data.database.entities.DownloadEntity
 import paige.navic.data.database.entities.DownloadStatus
+import kotlin.time.Clock
 
 /** Account boundary for all runtime consumers; only migrations access the raw registry. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,8 +47,14 @@ class AccountDownloadRegistry(
 	}
 
 	// Admission must not expose an outgoing claim; startup recovery requeues any hidden claim.
-	suspend fun claimNextQueuedDownload(excludedSongIds: Set<String> = emptySet()): DownloadEntity? =
-		scopedRead(null) { owner -> dao.claimNextQueuedDownload(owner, excludedSongIds) }
+	suspend fun claimNextQueuedDownload(
+		excludedSongIds: Set<String> = emptySet(),
+		now: Long = Clock.System.now().toEpochMilliseconds()
+	): DownloadEntity? = scopedRead(null) { owner -> dao.claimNextQueuedDownload(owner, excludedSongIds, now) }
+
+	suspend fun nextDeferredDownload(now: Long): Long? = scopedRead(null) { owner ->
+		dao.nextDeferredDownload(owner, now)
+	}
 
 	suspend fun recoverInterruptedDownloads(): Int = scopedMutation(0) { dao.recoverInterruptedDownloads(it) }
 
@@ -65,8 +72,8 @@ class AccountDownloadRegistry(
 		songId: String, generation: Long, status: DownloadStatus, progress: Float, filePath: String?
 	): Int = scopedMutation(0) { dao.completeIfCurrent(it, songId, generation, status, progress, filePath) }
 
-	suspend fun requeueIfCurrent(songId: String, generation: Long): Int = scopedMutation(0) {
-		dao.requeueIfCurrent(it, songId, generation)
+	suspend fun requeueIfCurrent(songId: String, generation: Long, nextAttemptAt: Long? = null): Int = scopedMutation(0) {
+		dao.requeueIfCurrent(it, songId, generation, nextAttemptAt)
 	}
 
 	suspend fun deleteDownload(songId: String): Unit = scopedMutation(Unit) { dao.deleteDownload(it, songId) }

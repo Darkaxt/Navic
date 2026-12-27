@@ -45,12 +45,15 @@ interface DownloadDao {
 		"""
 		SELECT * FROM DownloadEntity
 		WHERE ownerId = :ownerId AND status = 'QUEUED' AND cancelled = 0
-			AND songId NOT IN (:excludedSongIds)
+			AND queuedAtEpochMs <= :now AND songId NOT IN (:excludedSongIds)
 		ORDER BY queuedAtEpochMs ASC, songId ASC
 		LIMIT 1
 		"""
 	)
-	suspend fun getNextQueuedDownload(ownerId: String, excludedSongIds: Set<String>): DownloadEntity?
+	suspend fun getNextQueuedDownload(ownerId: String, excludedSongIds: Set<String>, now: Long): DownloadEntity?
+
+	@Query("SELECT MIN(queuedAtEpochMs) FROM DownloadEntity WHERE ownerId = :ownerId AND status = 'QUEUED' AND cancelled = 0 AND queuedAtEpochMs > :now")
+	suspend fun nextDeferredDownload(ownerId: String, now: Long): Long?
 
 	@Query(
 		"""
@@ -63,9 +66,9 @@ interface DownloadDao {
 	suspend fun claimQueuedDownload(ownerId: String, songId: String, generation: Long): Int
 
 	@Transaction
-	suspend fun claimNextQueuedDownload(ownerId: String, excludedSongIds: Set<String> = emptySet()): DownloadEntity? {
+	suspend fun claimNextQueuedDownload(ownerId: String, excludedSongIds: Set<String>, now: Long): DownloadEntity? {
 		while (true) {
-			val next = getNextQueuedDownload(ownerId, excludedSongIds) ?: return null
+			val next = getNextQueuedDownload(ownerId, excludedSongIds, now) ?: return null
 			if (claimQueuedDownload(ownerId, next.songId, next.intentGeneration) == 1) {
 				return next.copy(status = DownloadStatus.DOWNLOADING, progress = 0f)
 			}
@@ -104,12 +107,12 @@ interface DownloadDao {
 	@Query(
 		"""
 		UPDATE DownloadEntity
-		SET status = 'QUEUED', progress = 0
+		SET status = 'QUEUED', progress = 0, queuedAtEpochMs = COALESCE(:nextAttemptAt, queuedAtEpochMs)
 		WHERE ownerId = :ownerId AND songId = :songId AND intentGeneration = :generation
 			AND status = 'DOWNLOADING' AND cancelled = 0
 		"""
 	)
-	suspend fun requeueIfCurrent(ownerId: String, songId: String, generation: Long): Int
+	suspend fun requeueIfCurrent(ownerId: String, songId: String, generation: Long, nextAttemptAt: Long?): Int
 
 	@Query(
 		"""
