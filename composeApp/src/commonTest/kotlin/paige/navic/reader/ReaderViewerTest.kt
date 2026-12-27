@@ -199,8 +199,8 @@ class ReaderViewerTest {
 			"Saved mark rows must route through explicit controller callbacks."
 		)
 		assertTrue(
-			rootSource.contains("controllerState.bookmarks.bookmarksForBook(bookId)") &&
-				rootSource.contains("controllerState.annotations.annotationsForBook(bookId)"),
+			rootSource.contains("controllerState.bookmarks.bookmarksForEdition(bookId, controllerState.publication.markEdition)") &&
+				rootSource.contains("controllerState.annotations.annotationsForEdition(bookId, controllerState.publication.markEdition)"),
 			"ReaderRoot must filter saved marks to the current book before showing them in the contents sheet."
 		)
 		assertTrue(

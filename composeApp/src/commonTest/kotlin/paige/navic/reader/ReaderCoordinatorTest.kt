@@ -498,14 +498,15 @@ class ReaderCoordinatorTest {
 		val step = selected.addSelectionHighlight(color = "#ffcc66")
 		val viewState = assertIs<ReaderEngineViewState.WebViewPublication>(step.coordinator.viewState)
 		val annotation = ReaderAnnotation(
-			id = "book-1|epubcfi(/6/8!/4/1:12)",
+			id = "book-1|publication.epub|epubcfi(/6/8!/4/1:12)",
 			bookId = "book-1",
 			bookTitle = "The Hobbit",
 			cfi = "epubcfi(/6/8!/4/1:12)",
 			text = "The highlighted sentence",
 			href = "chapter-01.xhtml",
 			color = "#ffcc66",
-			sectionTitle = "Chapter 1"
+			sectionTitle = "Chapter 1",
+			edition = "publication.epub"
 		)
 
 		assertEquals(ReaderAnnotationState(listOf(annotation)), step.coordinator.controller.state.annotations)

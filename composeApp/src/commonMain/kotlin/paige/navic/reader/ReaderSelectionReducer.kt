@@ -31,7 +31,8 @@ data class ReaderSelectionNoteDraft(
 	val cfi: String,
 	val href: String? = null,
 	val sectionTitle: String? = null,
-	val note: String = ""
+	val note: String = "",
+	val edition: String? = null
 )
 
 internal fun String?.normalizedReaderSelectionValue(): String? =
@@ -90,7 +91,8 @@ internal object ReaderSelectionReducer {
 			selectionCfi = selection.cfi,
 			selectionHref = selection.href,
 			sectionTitle = state.chrome.currentSectionTitle,
-			color = color
+			color = color,
+			edition = publication.markEdition
 		)
 		if (nextAnnotations == state.annotations) return ReaderControllerStep(controller)
 		return ReaderControllerStep(
@@ -98,7 +100,7 @@ internal object ReaderSelectionReducer {
 				state = state.copy(annotations = nextAnnotations, selection = null)
 			),
 			engineCommands = listOf(
-				ReaderEngineCommand.ApplyAnnotations(nextAnnotations.annotationsForBook(publication.bookId))
+				ReaderEngineCommand.ApplyAnnotations(nextAnnotations.annotationsForEdition(publication.bookId, publication.markEdition))
 			)
 		)
 	}
@@ -119,7 +121,8 @@ internal object ReaderSelectionReducer {
 						text = selectedText,
 						cfi = selectedCfi,
 						href = selectionActions.selectedHref,
-						sectionTitle = state.chrome.currentSectionTitle?.trim()?.takeIf { it.isNotEmpty() }
+						sectionTitle = state.chrome.currentSectionTitle?.trim()?.takeIf { it.isNotEmpty() },
+						edition = publication.markEdition
 					)
 				)
 			)
@@ -141,7 +144,7 @@ internal object ReaderSelectionReducer {
 				)
 			),
 			engineCommands = listOf(
-				ReaderEngineCommand.ApplyAnnotations(nextAnnotations.annotationsForBook(publication.bookId))
+				ReaderEngineCommand.ApplyAnnotations(nextAnnotations.annotationsForEdition(publication.bookId, publication.markEdition))
 			)
 		)
 	}

@@ -22,6 +22,7 @@ import paige.navic.reader.ReaderPaperChoice
 import paige.navic.reader.ReaderPaperOverride
 import paige.navic.reader.DefaultReaderWhispersyncHighlightColorArgb
 import paige.navic.reader.ReaderAnnotation
+import paige.navic.reader.markEdition
 import paige.navic.reader.readerPagedLayoutShowsTwoPages
 import paige.navic.reader.ReaderBookmark
 import paige.navic.reader.ReaderWordSyncFlowClock
@@ -581,12 +582,12 @@ private fun KomikkuComposeOverlay(
 	val bookmarks = if (bookId == null) {
 		emptyList()
 	} else {
-		controllerState.bookmarks.bookmarksForBook(bookId)
+		controllerState.bookmarks.bookmarksForEdition(bookId, controllerState.publication.markEdition)
 	}
 	val annotations = if (bookId == null) {
 		emptyList()
 	} else {
-		controllerState.annotations.annotationsForBook(bookId)
+		controllerState.annotations.annotationsForEdition(bookId, controllerState.publication.markEdition)
 	}
 
 	BoxWithConstraints(modifier = modifier) {

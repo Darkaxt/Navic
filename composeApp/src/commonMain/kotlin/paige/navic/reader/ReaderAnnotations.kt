@@ -22,7 +22,9 @@ data class ReaderAnnotation(
 	val href: String? = null,
 	val color: String = DefaultReaderHighlightColor,
 	val note: String? = null,
-	val sectionTitle: String? = null
+	val sectionTitle: String? = null,
+	/** Edition the mark was made in; null for marks saved before editions were recorded. */
+	val edition: String? = null
 ) {
 	val displayTitle: String
 		get() = sectionTitle ?: text
@@ -37,15 +39,24 @@ data class ReaderAnnotation(
 data class ReaderAnnotationState(
 	val annotations: List<ReaderAnnotation> = emptyList()
 ) {
-	fun annotationsForBook(bookId: String): List<ReaderAnnotation> =
-		annotations.filter { it.bookId == bookId }
+	fun annotationsForEdition(bookId: String, edition: String?): List<ReaderAnnotation> =
+		annotations.filter { it.bookId == bookId && readerMarkBelongsToEdition(it.edition, edition) }
+
+	/** Replaces the mark at the same place in the same edition; marks of other editions stay. */
+	private fun withAnnotation(annotation: ReaderAnnotation): ReaderAnnotationState = copy(
+		annotations = annotations.filterNot { it.isAtSamePlaceAs(annotation) } + annotation
+	)
+
+	private fun ReaderAnnotation.isAtSamePlaceAs(other: ReaderAnnotation): Boolean =
+		bookId == other.bookId && cfi == other.cfi && readerMarkBelongsToEdition(edition, other.edition)
 
 	fun addSelectionHighlight(
 		bookId: String,
 		bookTitle: String,
 		selection: ReaderBridgeEvent.SelectionChanged?,
 		sectionTitle: String?,
-		color: String = DefaultReaderHighlightColor
+		color: String = DefaultReaderHighlightColor,
+		edition: String? = null
 	): ReaderAnnotationState =
 		addSelectionHighlight(
 			bookId = bookId,
@@ -54,7 +65,8 @@ data class ReaderAnnotationState(
 			selectionCfi = selection?.cfi,
 			selectionHref = selection?.href,
 			sectionTitle = sectionTitle,
-			color = color
+			color = color,
+			edition = edition
 		)
 
 	fun addSelectionHighlight(
@@ -64,21 +76,25 @@ data class ReaderAnnotationState(
 		selectionCfi: String?,
 		selectionHref: String?,
 		sectionTitle: String?,
-		color: String = DefaultReaderHighlightColor
+		color: String = DefaultReaderHighlightColor,
+		edition: String? = null
 	): ReaderAnnotationState {
 		val cfi = selectionCfi?.trim()?.takeIf { it.isNotEmpty() } ?: return this
 		val text = selectionText?.trim()?.takeIf { it.isNotEmpty() } ?: return this
 		val annotation = ReaderAnnotation(
-			id = "$bookId|$cfi",
+			id = readerMarkId(bookId, edition, cfi),
 			bookId = bookId,
 			bookTitle = bookTitle,
 			cfi = cfi,
 			text = text,
 			href = selectionHref?.trim()?.takeIf { it.isNotEmpty() },
 			color = color,
-			sectionTitle = sectionTitle?.trim()?.takeIf { it.isNotEmpty() }
+			sectionTitle = sectionTitle?.trim()?.takeIf { it.isNotEmpty() },
+			edition = edition
 		)
-		return copy(annotations = annotations.filterNot { it.id == annotation.id } + annotation)
+		// Highlighting a passage again must not drop the note written on it.
+		val note = annotations.firstOrNull { it.isAtSamePlaceAs(annotation) }?.note
+		return withAnnotation(annotation.copy(note = note))
 	}
 
 	fun addSelectionNote(
@@ -88,7 +104,7 @@ data class ReaderAnnotationState(
 	): ReaderAnnotationState {
 		val normalizedNote = note.trim().takeIf { it.isNotEmpty() } ?: return this
 		val annotation = ReaderAnnotation(
-			id = "${draft.bookId}|${draft.cfi}",
+			id = readerMarkId(draft.bookId, draft.edition, draft.cfi),
 			bookId = draft.bookId,
 			bookTitle = draft.bookTitle,
 			cfi = draft.cfi,
@@ -96,9 +112,10 @@ data class ReaderAnnotationState(
 			href = draft.href,
 			color = color,
 			note = normalizedNote,
-			sectionTitle = draft.sectionTitle
+			sectionTitle = draft.sectionTitle,
+			edition = draft.edition
 		)
-		return copy(annotations = annotations.filterNot { it.id == annotation.id } + annotation)
+		return withAnnotation(annotation)
 	}
 }
 

@@ -4682,14 +4682,15 @@ class ReaderControllerTest {
 
 		val step = controller.addSelectionHighlight(color = "#ffcc66")
 		val annotation = ReaderAnnotation(
-			id = "book-1|epubcfi(/6/8!/4/1:12)",
+			id = "book-1|publication.epub|epubcfi(/6/8!/4/1:12)",
 			bookId = "book-1",
 			bookTitle = "The Hobbit",
 			cfi = "epubcfi(/6/8!/4/1:12)",
 			text = "The highlighted sentence",
 			href = "chapter-01.xhtml",
 			color = "#ffcc66",
-			sectionTitle = "Chapter 1"
+			sectionTitle = "Chapter 1",
+			edition = "publication.epub"
 		)
 		val duplicate = step.controller.addSelectionHighlight(color = "#ffcc66")
 
@@ -4722,13 +4723,14 @@ class ReaderControllerTest {
 
 		val added = controller.toggleCurrentBookmark()
 		val bookmark = ReaderBookmark(
-			id = "book-1|epubcfi(/6/8!/4/1:0)",
+			id = "book-1|publication.epub|epubcfi(/6/8!/4/1:0)",
 			bookId = "book-1",
 			bookTitle = "The Hobbit",
 			href = "chapter-01.xhtml",
 			cfi = "epubcfi(/6/8!/4/1:0)",
 			progress = 0.24,
-			sectionTitle = "Chapter 1"
+			sectionTitle = "Chapter 1",
+			edition = "publication.epub"
 		)
 		val movedAway = added.controller.onEngineEvent(
 			ReaderEngineEvent.Relocated(

@@ -399,7 +399,8 @@ data class ReaderController(
 			bookId = publication.bookId,
 			bookTitle = publication.title,
 			locator = state.chrome.currentLocator,
-			sectionTitle = state.chrome.currentSectionTitle
+			sectionTitle = state.chrome.currentSectionTitle,
+			edition = publication.markEdition
 		)
 		return if (nextBookmarks == state.bookmarks) {
 			ReaderControllerStep(this)

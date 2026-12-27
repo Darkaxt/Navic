@@ -90,7 +90,11 @@ data class ReaderControllerState(
 	val currentLocationBookmarked: Boolean
 		get() {
 			val currentPublication = publication ?: return false
-			return bookmarks.isBookmarked(currentPublication.bookId, chrome.currentLocator)
+			return bookmarks.isBookmarked(
+				currentPublication.bookId,
+				chrome.currentLocator,
+				currentPublication.markEdition
+			)
 		}
 
 	val canNavigateToPreviousChapter: Boolean
