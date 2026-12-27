@@ -861,7 +861,7 @@ class AurralHubDisplayPolicyTest {
 	}
 
 	@Test
-	fun localArtistAurralIdentityCandidatesPreferLocalMbidBeforeDiscoveryNameMatch() {
+	fun sameNameNeverOverridesKnownArtistIdentity() {
 		val localArtist = DomainArtist(
 			id = "local-bond",
 			name = "BOND",
@@ -886,27 +886,22 @@ class AurralHubDisplayPolicyTest {
 		)
 
 		assertEquals(
-			listOf(
-				AurralArtistIdentity(mbid = "local-stale-mbid", name = "BOND"),
-				AurralArtistIdentity(
-					mbid = "aurral-bond-mbid",
-					name = "Bond",
-					imageUrl = "https://assets.example.com/bond.jpg"
-				)
-			),
+			listOf(AurralArtistIdentity(mbid = "local-stale-mbid", name = "BOND")),
 			aurralArtistIdentityCandidatesForLocalArtist(discovery, localArtist)
 		)
 		assertEquals(
 			AurralArtistIdentity(mbid = "local-stale-mbid", name = "BOND"),
 			aurralArtistIdentityForLocalArtist(discovery, localArtist)
 		)
-		assertEquals(
-			listOf("Recommended Bond Album"),
-			aurralRecommendedAlbumsForLocalArtist(
-				discovery = discovery,
-				artist = localArtist
-			).map { it.title }
-		)
+		assertTrue(aurralRecommendedAlbumsForLocalArtist(discovery, localArtist).isEmpty())
+		val unrelated = discovery.recommendations.single().copy(monitored = false)
+		val exact = AurralDiscoverArtist(id = "local-stale-mbid", name = "Bond", monitored = true)
+		assertEquals(AurralMonitorActionState.Monitored, aurralMonitorStateForLocalArtist(localArtist, listOf(unrelated, exact)))
+		assertNull(aurralMonitorStateForLocalArtist(localArtist, listOf(unrelated)))
+		assertNull(aurralMonitorStateForLocalArtist(localArtist.copy(musicBrainzId = null), listOf(unrelated, exact)))
+		val wrongLocal = localArtist.copy(id = "wrong-local", musicBrainzId = unrelated.id)
+		assertEquals(Screen.ArtistDetail(localArtist.id), aurralArtistRecommendationRoute(exact, listOf(wrongLocal, localArtist)))
+		assertEquals(aurralArtistRoute(exact), aurralArtistRecommendationRoute(exact, listOf(wrongLocal)))
 	}
 
 	@Test

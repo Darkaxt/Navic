@@ -49,12 +49,11 @@ fun aurralMonitorStateForLocalArtist(
 ): AurralMonitorActionState? {
 	if (libraryArtists.isEmpty()) return null
 	val artistKey = artist.musicBrainzId.normalizedAurralKey()
-	val fallbackArtistKey = artist.id.normalizedAurralKey()
 	val nameKey = artist.name.normalizedAurralName()
-	val match = libraryArtists.firstOrNull { candidate ->
-		(artistKey != null && candidate.id.normalizedAurralKey() == artistKey) ||
-			(fallbackArtistKey != null && candidate.id.normalizedAurralKey() == fallbackArtistKey) ||
-			(nameKey != null && candidate.name.normalizedAurralName() == nameKey)
+	val match = if (artistKey != null) {
+		libraryArtists.firstOrNull { it.id.normalizedAurralKey() == artistKey }
+	} else {
+		libraryArtists.singleOrNull { nameKey != null && it.name.normalizedAurralName() == nameKey }
 	}
 	return match?.let(::aurralDiscoverArtistMonitorActionState)
 }
@@ -86,13 +85,16 @@ fun aurralRecommendedAlbumsForArtist(
 	artistName: String?,
 	limit: Int = 8
 ): List<AurralAlbumSearchItem> {
-	val artistKey = artistMbid.normalizedAurralKey()
+	val discovered = discovery.recommendations + discovery.globalTop + discovery.basedOn
 	val nameKey = artistName.normalizedAurralName()
+	val artistKey = artistMbid.normalizedAurralKey() ?: (
+		discovered.filter { nameKey != null && it.name.normalizedAurralName() == nameKey }.map { it.id } +
+			discovery.recentReleases.filter { nameKey != null && it.artistName.normalizedAurralName() == nameKey }
+				.map { it.artistMbid }
+		).mapNotNull { it.normalizedAurralKey() }.distinct().singleOrNull() ?: return emptyList()
 	return (
-		(discovery.recommendations + discovery.globalTop + discovery.basedOn)
-			.filter { artist -> artist.matchesArtist(artistKey, nameKey) }
-			.flatMap { it.recommendedAlbums } +
-			discovery.recentReleases.filter { album -> album.matchesArtist(artistKey, nameKey) }
+		discovered.filter { it.id.normalizedAurralKey() == artistKey }.flatMap { it.recommendedAlbums } +
+			discovery.recentReleases.filter { it.artistMbid.normalizedAurralKey() == artistKey }
 		)
 		.filter { album ->
 			album.id.isNotBlank() &&
@@ -116,47 +118,17 @@ fun aurralArtistIdentityCandidatesForLocalArtist(
 ): List<AurralArtistIdentity> {
 	val localMbid = artist.musicBrainzId?.trim()?.takeIf { it.isNotEmpty() }
 	val localName = artist.name.trim().takeIf { it.isNotEmpty() }
-	val localMbidKey = localMbid.normalizedAurralKey()
 	val localNameKey = localName.normalizedAurralName()
-	val discoveredArtists = aurralDiscoverArtistsForLocalArtist(discovery)
-	val candidates = mutableListOf<AurralArtistIdentity>()
-
+	val discovered = aurralDiscoverArtistsForLocalArtist(discovery)
 	if (localMbid != null) {
-		candidates += AurralArtistIdentity(
-			mbid = localMbid,
-			name = localName ?: localMbid
-		)
+		val match = discovered.firstOrNull { it.id.normalizedAurralKey() == localMbid.normalizedAurralKey() }
+		return listOf(AurralArtistIdentity(localMbid, localName ?: localMbid, match?.imageUrl))
 	}
-
-	listOfNotNull(
-		discoveredArtists.firstOrNull { discoveredArtist ->
-			localMbidKey != null &&
-				discoveredArtist.id.normalizedAurralKey() == localMbidKey
-		},
-		discoveredArtists.firstOrNull { discoveredArtist ->
-			localNameKey != null &&
-				discoveredArtist.name.normalizedAurralName() == localNameKey
-		}
-	).forEach { discoveredArtist ->
-		val mbid = discoveredArtist.id.trim().takeIf { it.isNotEmpty() } ?: return@forEach
-		val name = discoveredArtist.name.trim().takeIf { it.isNotEmpty() } ?: localName ?: mbid
-		val imageUrl = discoveredArtist.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
-		val existingIndex = candidates.indexOfFirst { it.mbid.normalizedAurralKey() == mbid.normalizedAurralKey() }
-		if (existingIndex >= 0) {
-			val existing = candidates[existingIndex]
-			if (existing.imageUrl.isNullOrBlank() && imageUrl != null) {
-				candidates[existingIndex] = existing.copy(imageUrl = imageUrl)
-			}
-		} else {
-			candidates += AurralArtistIdentity(
-				mbid = mbid,
-				name = name,
-				imageUrl = imageUrl
-			)
-		}
-	}
-
-	return candidates
+	val match = discovered.singleOrNull {
+		localNameKey != null && it.name.normalizedAurralName() == localNameKey
+	} ?: return emptyList()
+	val mbid = match.id.trim().takeIf { it.isNotEmpty() } ?: return emptyList()
+	return listOf(AurralArtistIdentity(mbid, match.name.trim().ifEmpty { localName ?: mbid }, match.imageUrl))
 }
 
 fun aurralRecommendedAlbumsForLocalArtist(
@@ -180,16 +152,3 @@ private fun aurralDiscoverArtistsForLocalArtist(
 			discovery.globalTop +
 			discovery.basedOn
 	).withLibraryArtistMonitoring(discovery.libraryArtists)
-private fun AurralDiscoverArtist.matchesArtist(
-	artistKey: String?,
-	nameKey: String?
-): Boolean =
-	(artistKey != null && id.normalizedAurralKey() == artistKey) ||
-		(nameKey != null && name.normalizedAurralName() == nameKey)
-
-private fun AurralAlbumSearchItem.matchesArtist(
-	artistKey: String?,
-	nameKey: String?
-): Boolean =
-	(artistKey != null && artistMbid.normalizedAurralKey() == artistKey) ||
-		(nameKey != null && artistName.normalizedAurralName() == nameKey)

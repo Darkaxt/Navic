@@ -47,14 +47,7 @@ fun aurralArtistRecommendationRoute(
 	artist: AurralDiscoverArtist,
 	localArtists: List<DomainArtist>
 ): Screen? {
-	val artistKey = artist.id.normalizedAurralKey()
-	val nameKey = artist.name.normalizedAurralName()
-	val localArtist = localArtists.firstOrNull { local ->
-		val localMbidKey = local.musicBrainzId.normalizedAurralKey()
-		val localNameKey = local.name.normalizedAurralName()
-		(artistKey != null && localMbidKey != null && artistKey == localMbidKey) ||
-			(nameKey != null && localNameKey != null && nameKey == localNameKey)
-	}
+	val localArtist = localArtists.findAurralLocalArtist(artist.id, artist.name)
 	return localArtist?.let { Screen.ArtistDetail(it.id) } ?: aurralArtistRoute(artist)
 }
 

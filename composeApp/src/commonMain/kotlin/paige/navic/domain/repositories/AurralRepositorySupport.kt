@@ -141,11 +141,9 @@ internal fun List<AurralDiscoverArtist>.findAurralLibraryArtist(
 	artistName: String
 ): AurralDiscoverArtist? {
 	val artistKey = artistMbid.normalizedAurralCacheKey()
-	val artistNameKey = artistName.normalizedAurralImageLookupName()
-	return firstOrNull { artist ->
-		(artistKey != null && artist.id.normalizedAurralCacheKey() == artistKey) ||
-			(artistNameKey != null && artist.name.normalizedAurralImageLookupName() == artistNameKey)
-	}
+	if (artistKey != null) return firstOrNull { it.id.normalizedAurralCacheKey() == artistKey }
+	val artistNameKey = artistName.normalizedAurralImageLookupName() ?: return null
+	return singleOrNull { it.name.normalizedAurralImageLookupName() == artistNameKey }
 }
 
 /** True when several results carry exactly [artistName] (seven MusicBrainz artists are called "Cherish"). */
@@ -177,34 +175,16 @@ internal fun List<AurralDiscoverArtist>.updateAurralLibraryArtistMonitoring(
 	artistName: String,
 	monitored: Boolean
 ): List<AurralDiscoverArtist> {
-	var matched = false
-	val updated = map { artist ->
-		if (artist.matchesAurralLibraryArtist(artistMbid, artistName)) {
-			matched = true
-			artist.copy(monitored = monitored)
-		} else {
-			artist
-		}
-	}
-	return if (matched) {
-		updated
+	val match = findAurralLibraryArtist(artistMbid, artistName)
+	return if (match != null) {
+		map { artist -> if (artist === match) artist.copy(monitored = monitored) else artist }
 	} else {
-		updated + AurralDiscoverArtist(
+		this + AurralDiscoverArtist(
 			id = artistMbid,
 			name = artistName,
 			monitored = monitored
 		)
 	}
-}
-
-internal fun AurralDiscoverArtist.matchesAurralLibraryArtist(
-	artistMbid: String,
-	artistName: String
-): Boolean {
-	val artistKey = artistMbid.normalizedAurralCacheKey()
-	val artistNameKey = artistName.normalizedAurralImageLookupName()
-	return (artistKey != null && id.normalizedAurralCacheKey() == artistKey) ||
-		(artistNameKey != null && name.normalizedAurralImageLookupName() == artistNameKey)
 }
 
 internal fun String?.normalizedAurralCacheKey(): String? =
