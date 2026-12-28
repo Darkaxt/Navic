@@ -2872,7 +2872,9 @@ class ReaderPlayLikeCurlFoliateControllerSourceTest {
 			hostWiring,
 			"onRasterProofReady = playLikeCurlController::onRasterProofReady"
 		)
-		assertContains(proofHandler, "retryPreparationInProgress")
+		// A retry the Retry button did not start must reach the deck too, or the book never opens.
+		assertContains(proofHandler, "retryPreparationInProgress = true")
+		assertFalse(proofHandler.contains("!retryPreparationInProgress"))
 		assertContains(
 			proofHandler,
 			"preparationGeneration != this@ReaderPlayLikeCurlFoliateController.preparationGeneration"

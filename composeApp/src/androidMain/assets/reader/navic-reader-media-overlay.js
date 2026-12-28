@@ -1,5 +1,7 @@
 import {
   post,
+  readerContentIsChapter,
+  readerHrefComparable,
   readerHrefMatches,
   readerMediaOverlayClampRangeBeforeNextCue,
   readerMediaOverlayNormalizedTextMap,
@@ -7,7 +9,7 @@ import {
   readerMediaOverlayResolvedTextRange,
   readerMediaOverlayTextEntries,
   readerMediaOverlayTextPoint,
-  readerSectionHref,
+  readerSectionIndexForHref,
   stableHash,
 } from './navic-reader-helpers.js'
 import { readerTrace } from './navic-reader-bridge-core.js'
@@ -228,11 +230,7 @@ function isSmilFragmentIdOverlay(fragment) {
 
 function resolveMediaOverlayFragmentElement(content, fragment) {
   if (!isSmilFragmentIdOverlay(fragment) || !content?.doc) return null
-  const section = Number.isFinite(Number(content?.index))
-    ? this.view?.book?.sections?.[Math.floor(Number(content.index))]
-    : null
-  const sectionHref = readerSectionHref(section) || content?.href || ''
-  if (fragment.textHref && sectionHref && !readerHrefMatches(sectionHref, fragment.textHref)) return null
+  if (!readerContentIsChapter(this.view?.book?.sections, content, fragment.textHref)) return null
   const element = content.doc.getElementById?.(fragment.fragmentId)
   if (!element) return { chapterMatched: true, element: null }
   const entries = readerMediaOverlayTextEntries(content.doc)
@@ -284,7 +282,7 @@ function mediaOverlayFragmentElementStatus(fragment) {
 // The ids with text of a chapter that isn't open, as the page would show it. Null: not in the book.
 function mediaOverlayClosedChapterIds(textHref) {
   const view = this.view
-  const section = view?.book?.sections?.find?.(entry => readerHrefMatches(readerSectionHref(entry), textHref))
+  const section = view?.book?.sections?.[readerSectionIndexForHref(view.book.sections, textHref) ?? -1]
   if (typeof section?.createDocument !== 'function') return Promise.resolve(null)
   if (this.mediaOverlayClosedChapter?.section !== section) {
     const ids = Promise.resolve()
@@ -343,16 +341,43 @@ function mediaOverlayFragmentProgressAlreadyVisible(fragment) {
   return this.mediaOverlayFragmentAlreadyVisible(fragment)
 }
 
+function mediaOverlayFragmentsShareChapter(left, right) {
+  const sections = this.view?.book?.sections
+  const leftIndex = readerSectionIndexForHref(sections, left?.textHref)
+  const rightIndex = readerSectionIndexForHref(sections, right?.textHref)
+  if (leftIndex == null || rightIndex == null) return readerHrefMatches(left?.textHref, right?.textHref)
+  return leftIndex >= 0 && leftIndex === rightIndex
+}
+
+function mediaOverlayTextStartOf(fragment) {
+  if (this.mediaOverlayFragmentHasTextRange(fragment)) return Number(fragment.textStart)
+  const status = this.mediaOverlayFragmentElementStatus(fragment)
+  return status?.status === 'found' ? status.textStart : NaN
+}
+
+// Whether [played] is [current] or a sentence after it, in the order of the book. Clip times only
+// compare within one audio file: the next chapter, or the next file of this one, starts at 0 again.
+function mediaOverlayFragmentLiesAtOrAfter(played, current) {
+  if (!mediaOverlayFragmentsShareChapter.call(this, played, current)) {
+    const sections = this.view?.book?.sections
+    const playedIndex = readerSectionIndexForHref(sections, played?.textHref) ?? -1
+    const currentIndex = readerSectionIndexForHref(sections, current?.textHref) ?? -1
+    return playedIndex >= 0 && currentIndex >= 0 && playedIndex > currentIndex
+  }
+  const playedClip = Number(played?.clipBeginSeconds ?? NaN)
+  const currentClip = Number(current?.clipBeginSeconds ?? NaN)
+  if (
+    readerHrefComparable(played?.resourceHref) === readerHrefComparable(current?.resourceHref) &&
+    Number.isFinite(playedClip) && Number.isFinite(currentClip)
+  ) return playedClip >= currentClip
+  return mediaOverlayTextStartOf.call(this, played) >= mediaOverlayTextStartOf.call(this, current)
+}
+
 function rememberPlayedMediaOverlayFragment(previousFragment, nextFragment) {
   if (!this.readerMediaOverlayPersistentPlayed()) return
   if (!previousFragment) return
   if (!this.mediaOverlayFragmentHasTextRange(previousFragment) && !isSmilFragmentIdOverlay(previousFragment)) return
-  const previousStart = Number(previousFragment.clipBeginSeconds)
-  const nextStart = Number(nextFragment?.clipBeginSeconds)
-  if (Number.isFinite(previousStart) && Number.isFinite(nextStart) && nextStart < previousStart) return
-  const previousHref = previousFragment.textHref || ''
-  const nextHref = nextFragment?.textHref || ''
-  if (previousHref && nextHref && !readerHrefMatches(previousHref, nextHref)) return
+  if (nextFragment && mediaOverlayFragmentLiesAtOrAfter.call(this, previousFragment, nextFragment)) return
   const key = this.mediaOverlayPlayedKeyForFragment(previousFragment)
   this.mediaOverlayPlayedFragments.set(key, {
     ...previousFragment,
@@ -362,16 +387,11 @@ function rememberPlayedMediaOverlayFragment(previousFragment, nextFragment) {
 }
 
 function prunePlayedMediaOverlayFragments(fragment) {
-  const currentStart = Number(fragment?.clipBeginSeconds)
-  const currentHref = fragment?.textHref || ''
-  if (!Number.isFinite(currentStart) || !currentHref) return
+  if (!fragment?.textHref) return
   for (const [key, played] of Array.from(this.mediaOverlayPlayedFragments.entries())) {
-    const playedStart = Number(played?.clipBeginSeconds)
-    const playedHref = played?.textHref || ''
-    if (Number.isFinite(playedStart) && playedStart >= currentStart && readerHrefMatches(playedHref, currentHref)) {
-      this.mediaOverlayPlayedFragments.delete(key)
-      for (const content of this.contentEntries()) content.overlayer?.remove?.(key)
-    }
+    if (!mediaOverlayFragmentLiesAtOrAfter.call(this, played, fragment)) continue
+    this.mediaOverlayPlayedFragments.delete(key)
+    for (const content of this.contentEntries()) content.overlayer?.remove?.(key)
   }
 }
 
@@ -442,11 +462,7 @@ function resolveMediaOverlayTextRange(content, fragment, paintEnd = fragment?.te
       return null
     }
   }
-  const section = Number.isFinite(Number(content?.index))
-    ? this.view?.book?.sections?.[Math.floor(Number(content.index))]
-    : null
-  const sectionHref = readerSectionHref(section) || content?.href || ''
-  if (fragment.textHref && sectionHref && !readerHrefMatches(sectionHref, fragment.textHref)) return null
+  if (!readerContentIsChapter(this.view?.book?.sections, content, fragment.textHref)) return null
   const entries = readerMediaOverlayTextEntries(content?.doc)
   if (!entries.length) return null
   const normalizedMap = readerMediaOverlayNormalizedTextMap(entries)
@@ -461,7 +477,8 @@ function resolveMediaOverlayTextRange(content, fragment, paintEnd = fragment?.te
     Number.isFinite(Number(fragment.nextTextEnd)) &&
     Number(fragment.nextTextEnd) > Number(fragment.nextTextStart)
   const nextRange = hasNextTextRange &&
-    (!fragment.nextTextHref || !fragment.textHref || readerHrefMatches(fragment.nextTextHref, fragment.textHref))
+    (!fragment.nextTextHref || !fragment.textHref ||
+      mediaOverlayFragmentsShareChapter.call(this, fragment, { textHref: fragment.nextTextHref }))
     ? readerMediaOverlayResolvedTextRange(
       normalizedMap,
       fragment.nextTextStart,

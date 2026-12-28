@@ -1997,6 +1997,9 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		playLikeCurlController.setHostLayoutMutationInFlight(false)
 		regeneratingReadableLayout = false
 		playLikeCurlController.invalidate("viewer-replaced")
+		// Another reading mode builds a new page: no layout can be read before it reports its place.
+		playLikeCurlController.onEngineWebViewReplaced()
+		observedEngineWebView = java.lang.ref.WeakReference(null)
 		pageRasterPreparationController.invalidate(
 			reason = "viewer-replaced",
 			clearVisualPageIndex = true

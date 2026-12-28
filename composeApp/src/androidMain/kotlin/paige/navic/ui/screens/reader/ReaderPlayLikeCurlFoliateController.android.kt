@@ -2068,14 +2068,16 @@ internal class ReaderPlayLikeCurlFoliateController(
 		refreshPreparedDeck()
 	}
 
+	// Only a retry asks for the deck this way. Not every retry comes from the Retry button: a move
+	// after a failure and a memory failure start one without telling this controller first.
 	fun onRasterProofReady(preparationGeneration: Long) {
 		if (
 			destroyed ||
-				!retryPreparationInProgress ||
 				preparationGeneration != this@ReaderPlayLikeCurlFoliateController.preparationGeneration ||
 				preparationGeneration == failedPreparationGeneration ||
 				activeDeckPreparationGeneration == preparationGeneration
 		) return
+		retryPreparationInProgress = true
 		preparationPhase = ReaderPagePreparationPhase.Preparing
 		refreshPreparedDeck()
 	}

@@ -181,3 +181,32 @@ test('aTapInAStripModeScrollsThePageAndTurnsTheChapterOnlyAtItsEdge', async () =
   await scroll('up')
   assert.deepEqual(calls, [['next', 675], ['prev', 675], ['nextPage'], ['previousPage']])
 })
+
+test('aTurnThatMovesNothingAtTheEndOfTheBookLeavesLaterScrollsTheirPlace', async () => {
+  const { NavicReaderLocationMethods } =
+    await import('../../composeApp/src/androidMain/assets/reader/navic-reader-location.js')
+  const at = current => ({ section: 'c1', cfi: `cfi-${current}`, location: { current } })
+  const committed = []
+  const runtime = {
+    ...NavicReaderLocationMethods,
+    detailSectionKey: detail => detail?.section,
+    sectionHrefForDetail: detail => detail?.section,
+    readerPagePosition: detail => ({ pageIndex: detail.location.current }),
+    beginExactWordSyncOverlayRelocation() {},
+    dropDeferredExactWordSyncOverlayFragment() {},
+    attachSurfacePaperTextureScrollSync() {},
+    updateReaderPageNumberLayer() {},
+    scheduleCommittedRelocation: (detail, reason = 'relocate-committed') => committed.push([detail.cfi, reason]),
+    currentPagePosition: { pageIndex: 5 },
+    pageTurnTargetPageIndex: 6,
+    relocateSequence: 1,
+    committedRelocateDetail: at(5),
+    lastRelocateDetail: at(5),
+    pendingUserNavigationCausalSequence: 7,
+  }
+  runtime.beginControlledRelocation('page-turn:next')
+  runtime.scheduleSettledControlledPageTurnRelocation('next')
+  assert.deepEqual(committed, [['cfi-5', 'relocate-committed']], 'the app hears where the turn ended')
+  runtime.onRelocate(at(4))
+  assert.deepEqual(committed.at(-1), ['cfi-4', 'relocate-committed'], 'scrolling back is reported')
+})

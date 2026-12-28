@@ -207,6 +207,9 @@ class ReaderPageRasterProductionEventSourceTest {
 		assertContains(observe, "webView?.let(pageTurnBundleSource::bindForegroundWebView)")
 		assertContains(observe, "webViewAttachmentChanged(webView?.isAttachedToWindow == true)")
 		assertEquals(3, host.split("observeEngineWebView(webView)").size)
+		val replace = host.substringAfter("fun replaceViewerContent(viewerView: View) {").substringBefore("\n\t}")
+		assertContains(replace, "playLikeCurlController.onEngineWebViewReplaced()")
+		assertContains(replace, "observedEngineWebView = java.lang.ref.WeakReference(null)")
 		assertContains(
 			foliate.substringAfter("fun onEngineWebViewReplaced() {").substringBefore("}"),
 			"authoritativeLocationReady = false"

@@ -195,7 +195,9 @@ class SmilMediaOverlayFollowTest {
 	private fun ReaderController.turnedByHand(
 		whileTurning: ReaderController.() -> ReaderController = { this }
 	): ReaderController {
-		val reserved = ReaderWhispersyncReducer.reserveUserNavigation(this).whileTurning()
+		val reserved = ReaderWhispersyncReducer
+			.reserveUserNavigation(this, requiresPageTurnSettlement = false)
+			.whileTurning()
 		val sequence = reserved.state.whispersync.pendingCausalIntent?.sequence
 		val destination = ReaderDestinationCommitIdentity("session-1", 2L)
 		return reserved.onEngineEvent(

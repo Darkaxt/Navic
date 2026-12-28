@@ -15,7 +15,7 @@ const location = readFileSync(
 const reader = readFileSync(
   new URL('../../composeApp/src/androidMain/assets/reader/navic-reader.js', import.meta.url), 'utf8'
 ).replaceAll('\r\n', '\n')
-const { readerHrefMatches, readerSectionHref } =
+const { readerContentIsChapter, readerSectionHref } =
   await import('../../composeApp/src/androidMain/assets/reader/navic-reader-identity.js')
 
 const createFakeDoc = sentences => {
@@ -288,15 +288,21 @@ test('theVisibleTextOfTheOpenChapterIsNeverThatOfAnotherOne', () => {
     location.indexOf('function currentVisibleTextRangeForHref'), location.indexOf('\nfunction beginControlledRelocation')
   )
   const visibleTextRange = new Function(
-    'readerHrefMatches', 'readerSectionHref', 'readerRangeDocument',
+    'readerContentIsChapter', 'readerSectionHref', 'readerRangeDocument',
     'readerVisibleTextRangeForDocument', 'readerVisibleTextRangeForDomRange', `${body}; return currentVisibleTextRangeForHref`
-  )(readerHrefMatches, readerSectionHref, () => null, () => ({ visibleStart: 0, visibleEnd: 9 }), () => null)
+  )(readerContentIsChapter, readerSectionHref, () => null, () => ({ visibleStart: 0, visibleEnd: 9 }), () => null)
   const runtimeWith = section => ({
     view: { book: { sections: [section] }, renderer: { getContents: () => [{ index: 0, doc: {} }] } },
   })
   const epub = runtimeWith({ id: 'EPUB/c1.xhtml' })
   assert.equal(visibleTextRange.call(epub, 'EPUB/c1.xhtml#s1').textHref, 'EPUB/c1.xhtml')
   assert.equal(visibleTextRange.call(epub, 'EPUB/c2.xhtml'), undefined)
+  const twins = { view: {
+    book: { sections: [{ id: 'notes/body.xhtml' }, { id: 'body.xhtml' }] },
+    renderer: { getContents: () => [{ index: 0, doc: {} }] },
+  } }
+  assert.equal(visibleTextRange.call(twins, 'body.xhtml'), undefined, 'a longer path ending alike is another chapter')
+  assert.equal(visibleTextRange.call(twins, 'notes/body.xhtml').textHref, 'notes/body.xhtml')
   // Formats that number their sections keep answering for the place asked about.
   assert.equal(visibleTextRange.call(runtimeWith({ id: 0 }), 'part').textHref, 'part')
 })
@@ -377,4 +383,40 @@ test('theMarksOnThePageAreThoseOfTheSentencesReadSoFar', async () => {
   assert.deepEqual(marks(), [])
   await runtime.applyOverlayFragment(next)
   assert.deepEqual(marks(), [])
+})
+
+test('aPathThatEndsLikeAnotherOneIsAnotherChapter', async () => {
+  const { runtime } = createRuntime({ visibleStart: 0, visibleEnd: 15, doc: createFakeDoc([{ id: 's1', parts: ['Note one.'] }]) })
+  const closed = id => ({ id, createDocument: async () => ({ querySelectorAll: () => [{ id: 'only', textContent: 'x' }] }) })
+  runtime.view.book.sections = [closed('notes/body.xhtml'), closed('body.xhtml'), closed('OPS/last.xhtml')]
+  // The notes are open, the narration names the body: neither a shared nor its own id is found there.
+  for (const fragmentId of ['s1', 'only']) {
+    assert.equal(runtime.mediaOverlayFragmentElementStatus({ textHref: 'body.xhtml', fragmentId }).status, 'chapter-not-mounted')
+  }
+  assert.equal(runtime.mediaOverlayFragmentElementStatus({ textHref: 'notes/body.xhtml', fragmentId: 's1' }).status, 'found')
+  await runtime.mediaOverlayClosedChapterIds('body.xhtml')
+  assert.equal(runtime.mediaOverlayClosedChapter.section.id, 'body.xhtml')
+  await runtime.mediaOverlayClosedChapterIds('last.xhtml')
+  assert.equal(runtime.mediaOverlayClosedChapter.section.id, 'OPS/last.xhtml', 'a shortened path still names its only chapter')
+})
+
+test('marksFollowTheBookAcrossChaptersAndAudioFiles', async () => {
+  const { runtime, marks } = createDrawingRuntime()
+  runtime.view.book.sections = [{ id: 'EPUB/c1.xhtml' }, { id: 'EPUB/c2.xhtml', createDocument: async () => ({
+    querySelectorAll: () => [{ id: 'a1', textContent: 'x' }],
+  }) }]
+  const s1 = { textHref: 'EPUB/c1.xhtml', resourceHref: 'one.mp3', fragmentId: 's1', clipBeginSeconds: 50, clipEndSeconds: 53 }
+  const s2 = { textHref: 'EPUB/c1.xhtml', resourceHref: 'two.mp3', fragmentId: 's2', clipBeginSeconds: 0, clipEndSeconds: 3 }
+  const next = { textHref: 'EPUB/c2.xhtml', resourceHref: 'three.mp3', fragmentId: 'a1', clipBeginSeconds: 0, clipEndSeconds: 3 }
+  const both = ['now:Second one.', 'played:First sentence.']
+
+  await runtime.applyOverlayFragment(s1)
+  await runtime.applyOverlayFragment(s2)
+  assert.deepEqual(marks(), both, 'the second audio file starts at 0 again')
+  await runtime.applyOverlayFragment(s2)
+  assert.deepEqual(marks(), both, 'the same sentence again is not one read before')
+  await runtime.applyOverlayFragment(next)
+  assert.deepEqual(marks(), ['played:First sentence.', 'played:Second one.'], 'paused at the end of the chapter')
+  await runtime.applyOverlayFragment(s1)
+  assert.deepEqual(marks(), ['now:First sentence.'], 'going back unmarks what comes after')
 })

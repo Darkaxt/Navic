@@ -4,6 +4,7 @@ import {
 import {
   log,
   post,
+  readerContentIsChapter,
   readerHrefMatches,
   readerLocationPostKey,
   readerSectionHref,
@@ -587,7 +588,7 @@ function currentVisibleTextRangeForHref(href = '', preferredDomRange = null) {
     const section = Number.isFinite(index) ? this.view?.book?.sections?.[Math.floor(index)] : null
     const textHref = readerSectionHref(section) || content?.href || targetHref
     if (!content?.doc || !textHref) continue
-    if (targetHref && textHref && !readerHrefMatches(textHref, targetHref)) continue
+    if (!readerContentIsChapter(this.view?.book?.sections, content, targetHref)) continue
     const range = readerVisibleTextRangeForDocument(content.doc) ||
       (content.doc === preferredDocument
         ? readerVisibleTextRangeForDomRange(preferredDomRange)
@@ -755,7 +756,15 @@ function scheduleSettledControlledPageTurnRelocation(direction) {
   if (this.controlledRelocateReason !== reason) return false
   const detail = this.lastRelocateDetail
   if (!detail) return false
-  if (this.pageTurnRelocationDetailIsStale(detail, reason)) return false
+  if (this.pageTurnRelocationDetailIsStale(detail, reason)) {
+    // The turn is over and moved nothing (the end of the book). Left open, it would have every
+    // later scroll the other way ignored as out of date, and the app wait for this turn's place.
+    if (direction !== 'exact') {
+      this.cancelControlledRelocation(this.controlledRelocateOwner)
+      if (this.pendingUserNavigationCausalSequence != null) this.scheduleCommittedRelocation(detail)
+    }
+    return false
+  }
   this.scheduleCommittedRelocation(detail, this.consumeControlledRelocationReason(reason))
   return true
 }
