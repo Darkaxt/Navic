@@ -19,15 +19,21 @@ const listener = between("container.addEventListener('scroll', debounce(() => {"
   .replace(/, 250\)\)$/, '')
 const scrollTo = between('    async #scrollTo(offset, reason, smooth) {', '\n    }\n')
 const afterScroll = between('    #afterScroll(reason) {', '\n    }\n')
-const field = between('    #anchoredPosition', '\n')
+// The older field name lets the same tests show the failures on the code before the fix.
+const fields = source.split('\n')
+  .filter((line) => /^ {4}#(anchoredPosition|justAnchored|userScrollPending) = /.test(line)).join('\n')
+const rawListener = between("container.addEventListener('scroll', () => {", '\n            })')
+  .replace("container.addEventListener('scroll', ", 'this.scrollEvent = ')
+  .replace(/\)$/, '')
+const onExpand = between('onExpand: () => ', '\n').replace('onExpand: ', '').replace(/,\s*$/, '')
 
-const Strip = new Function('CustomEvent', `return class {
+const Strip = new Function('CustomEvent', 'Event', `return class {
   #view = { committed: true }; #index = 0; #anchor = null; #lastVisibleRange; #scrollBounds
   #vertical = false; #header = { style: {} }
-  ${field}
+  ${fields}
   scrolled = true; size = 900; viewSize = 3000; atStart = false; atEnd = false
   position = 0; reports = []
-  constructor() { const scrollTarget = () => true; ${listener} }
+  constructor() { const scrollTarget = () => true; ${rawListener}; ${listener}; this.expand = ${onExpand} }
   get start() { return this.position }
   get containerPosition() { return this.position }
   // As the browser does: past the end stays at the end, and only a real move fires a scroll event.
@@ -37,7 +43,8 @@ const Strip = new Function('CustomEvent', `return class {
     this.position = next
   }
   hasAttribute() { return false }
-  dispatchEvent(event) { this.reports.push([event.detail.reason, this.position]) }
+  dispatchEvent(event) { if (event.detail) this.reports.push([event.detail.reason, this.position]) }
+  async #scrollToAnchor(anchor, reason = 'anchor') { await this.#scrollTo(anchor?.at ?? anchor ?? 0, reason) }
   #invalidateTextPageCommit() {}
   #getVisibleRange() { return { at: this.position } }
   ${scrollTo}
@@ -45,11 +52,12 @@ const Strip = new Function('CustomEvent', `return class {
   async place(offset, reason) {
     this.moved = false
     await this.#scrollTo(offset, reason)
-    if (this.moved) this.settle()
+    if (this.moved) { this.scrollEvent(); this.settle() }
   }
-  scrollByUser(offset) { this.position = offset; this.settle() }
+  startScroll(offset) { this.position = offset; this.scrollEvent() }
+  scrollByUser(offset) { this.startScroll(offset); this.settle() }
   get anchor() { return this.#anchor }
-}`)(class { constructor(type, init) { this.type = type; this.detail = init.detail } })
+}`)(class { constructor(type, init) { this.type = type; this.detail = init.detail } }, class {})
 
 test('theFirstScrollAfterAnEdgeTurnThatMovedNothingIsReported', async () => {
   const strip = new Strip()
@@ -81,4 +89,28 @@ test('scrollingAwayAndBackToThePlaceTheAppChoseIsReportedBothTimes', async () =>
   strip.scrollByUser(1500)
   strip.scrollByUser(900)
   assert.deepEqual(strip.reports, [['navigation', 900], ['scroll', 1500], ['scroll', 900]])
+})
+
+test('aLateImageDoesNotPullThePageBackWhileAScrollSettles', async () => {
+  const strip = new Strip()
+  await strip.place(0, 'anchor')
+  strip.startScroll(600)
+  strip.viewSize = 4000
+  await strip.expand()
+  assert.equal(strip.position, 600)
+  strip.settle()
+  assert.deepEqual(strip.reports, [['anchor', 0], ['scroll', 600]])
+})
+
+test('aLateImageStillRestoresThePlaceOnceNothingIsMoving', async () => {
+  const strip = new Strip()
+  strip.scrollByUser(600)
+  strip.viewSize = 4000
+  strip.position = 580
+  await strip.expand()
+  assert.equal(strip.position, 600)
+  await strip.place(900, 'navigation')
+  strip.position = 880
+  await strip.expand()
+  assert.equal(strip.reports.at(-1)[0], 'anchor')
 })

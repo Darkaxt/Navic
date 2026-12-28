@@ -834,6 +834,7 @@ export class Paginator extends HTMLElement {
     // Navic: where the app itself last put the page; a scroll that ends elsewhere is the user's.
     // A flag stayed set when nothing moved (an edge turn), and swallowed the next real scroll.
     #anchoredPosition = null
+    #userScrollPending = false // a scroll of the user's that the listener below has not reported yet
     #locked = false // while true, prevent any further navigation
     #destroyed = false
     #styles
@@ -966,7 +967,9 @@ export class Paginator extends HTMLElement {
         for (const container of this.#containers) {
             const scrollTarget = () => container === this.#container
             container.addEventListener('scroll', () => {
-                if (scrollTarget()) this.dispatchEvent(new Event('scroll'))
+                if (!scrollTarget()) return
+                this.#userScrollPending = this.scrolled && this.#anchoredPosition !== this.containerPosition
+                this.dispatchEvent(new Event('scroll'))
             })
             container.addEventListener('scroll', debounce(() => {
                 if (!scrollTarget()) return
@@ -1169,7 +1172,9 @@ export class Paginator extends HTMLElement {
                 return !this.#destroyed && view === this.#view &&
                     layoutGeneration === this.#layoutGeneration
             },
-            onExpand: () => this.#scrollToAnchor(this.#anchor),
+            // Navic: a late image must not pull the page back to where the user just scrolled from.
+            // Renders (a turned screen, a setting) still restore the anchor themselves.
+            onExpand: () => this.#userScrollPending || this.#scrollToAnchor(this.#anchor),
         })
         this.#view = view
         this.#container.append(view.element)
@@ -1620,6 +1625,7 @@ export class Paginator extends HTMLElement {
     }
     #afterScroll(reason) {
         if (!this.#view?.committed) return
+        this.#userScrollPending = false
         const range = this.#getVisibleRange()
         this.#lastVisibleRange = range
         // don't set new anchor if relocation was to scroll to anchor
