@@ -400,6 +400,13 @@ test('aPathThatEndsLikeAnotherOneIsAnotherChapter', async () => {
   assert.equal(runtime.mediaOverlayClosedChapter.section.id, 'OPS/last.xhtml', 'a shortened path still names its only chapter')
 })
 
+test('aLongerPathThanAnyOfTheBookNamesNoChapter', async () => {
+  const { runtime } = createRuntime({ visibleStart: 0, visibleEnd: 15, doc: createFakeDoc([{ id: 's1', parts: ['Body.'] }]), href: 'body.xhtml' })
+  const missing = { textHref: 'notes/body.xhtml', fragmentId: 's1' }
+  assert.equal(runtime.mediaOverlayFragmentElementStatus(missing).status, 'chapter-not-mounted')
+  assert.equal(await runtime.mediaOverlayClosedChapterIds(missing.textHref), null)
+})
+
 test('marksFollowTheBookAcrossChaptersAndAudioFiles', async () => {
   const { runtime, marks } = createDrawingRuntime()
   runtime.view.book.sections = [{ id: 'EPUB/c1.xhtml' }, { id: 'EPUB/c2.xhtml', createDocument: async () => ({

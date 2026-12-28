@@ -2250,6 +2250,7 @@ internal class ReaderPlayLikeCurlFoliateController(
 		refillDecodedWorkingSet(center, "prepared-window-current")
 	}
 
+	// The page of another reading mode is a new one too: no layout is read before it reports its place.
 	fun onEngineWebViewReplaced() {
 		authoritativeLocationReady = false
 	}

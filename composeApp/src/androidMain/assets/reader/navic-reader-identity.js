@@ -22,7 +22,8 @@ export const readerSectionHref = section =>
 const sectionIndexes = new WeakMap()
 
 // The one section a path names: the exact path first, else the only one it is a shortened form of.
-// -1: none, or it could be several. Null: this format gives its sections no path.
+// Never the reverse: a longer path names a chapter this book lacks. -1: none, or it could be several.
+// Null: this format gives its sections no path.
 export const readerSectionIndexForHref = (sections, href) => {
   const target = readerHrefComparable(href)
   if (!target || !Array.isArray(sections)) return null
@@ -35,7 +36,7 @@ export const readerSectionIndexForHref = (sections, href) => {
   if (!known.indexes.has(target)) {
     let index = known.paths.indexOf(target)
     if (index < 0) {
-      const similar = known.paths.flatMap((path, at) => readerHrefMatches(path, target) ? [at] : [])
+      const similar = known.paths.flatMap((path, at) => path.endsWith(`/${target}`) ? [at] : [])
       if (similar.length === 1) index = similar[0]
     }
     known.indexes.set(target, index)
