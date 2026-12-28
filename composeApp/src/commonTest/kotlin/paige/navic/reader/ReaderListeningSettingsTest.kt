@@ -56,4 +56,28 @@ class ReaderListeningSettingsTest {
 		assertEquals(ReaderWhispersyncHighlightStyle.Marker, preferences.readerListeningSettings().highlightStyle)
 		assertEquals(-250, preferences.readerBookSettings("book-1")?.whispersyncHighlightLeadMs)
 	}
+
+	@Test
+	fun onlyASpeedChangeOrSwitchingListeningOffReachesTheSharedPlayer() {
+		val off = defaultReaderListeningSettings().copy(listeningEnabled = false, playbackSpeed = 1.5f)
+		listOf(
+			off.copy(highlightMatchPaper = !off.highlightMatchPaper),
+			off.copy(highlightColorArgb = off.highlightColorArgb + 1),
+			off.copy(highlightLoading = ReaderWhispersyncHighlightLoading.entries.first { it != off.highlightLoading }),
+			off.copy(highlightStyle = ReaderWhispersyncHighlightStyle.entries.first { it != off.highlightStyle }),
+			off.copy(pageBoundaryBehavior = ReaderWhispersyncPageBoundaryBehavior.entries.first { it != off.pageBoundaryBehavior }),
+			off.copy(listeningEnabled = true)
+		).forEach { edited ->
+			assertEquals(emptyList(), edited.playbackCommandsAfter(off), "$edited")
+		}
+		val on = off.copy(listeningEnabled = true)
+		assertEquals(
+			listOf<ReaderReadaloudPlaybackCommand>(ReaderReadaloudPlaybackCommand.StopAndReset),
+			off.playbackCommandsAfter(on)
+		)
+		assertEquals(
+			listOf<ReaderReadaloudPlaybackCommand>(ReaderReadaloudPlaybackCommand.SetSpeed(2f)),
+			on.copy(playbackSpeed = 2f).playbackCommandsAfter(on)
+		)
+	}
 }

@@ -183,6 +183,7 @@ class ReaderWebCommandDispatchTest {
 		frame()
 		frame()
 
+		assertEquals(ReaderFlowScrolled, (view as ReaderEngineViewState.WebViewPublication).settings.flowMode, "A rebuilt page opens with it.")
 		assertEquals(3, sent.size)
 		assertEquals(ReaderFlowScrolled, (sent[0] as ReaderBridgeCommand.ApplySettings).settings.flowMode)
 		assertEquals(ReaderBridgeCommand.NextPage, sent[1])

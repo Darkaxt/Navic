@@ -9,6 +9,7 @@ import {
   readerMediaOverlayTextPoint,
   stableHash,
 } from './navic-reader-helpers.js'
+import { readerTrace } from './navic-reader-bridge-core.js'
 import {
   readerMediaOverlayHighlightColorForSettings,
   readerMediaOverlayHighlightDrawForSettings,
@@ -184,6 +185,7 @@ function mediaOverlayFragmentHasTextRange(fragment) {
 function mediaOverlayPlayedKeyForFragment(fragment) {
   return `${this.mediaOverlayPlayedKeyPrefix}${stableHash([
     fragment?.textHref || '',
+    fragment?.fragmentId || '',
     fragment?.clipBeginSeconds ?? '',
     fragment?.clipEndSeconds ?? '',
     fragment?.textStart ?? '',
@@ -278,6 +280,45 @@ function mediaOverlayFragmentElementStatus(fragment) {
   return { status: chapterMatched ? 'missing-element' : 'chapter-not-mounted' }
 }
 
+// The ids with text of a chapter that isn't open, as the page would show it. Null: not in the book.
+function mediaOverlayClosedChapterIds(textHref) {
+  const view = this.view
+  const section = view?.book?.sections?.find?.(entry => entry?.href && readerHrefMatches(entry.href, textHref || ''))
+  if (typeof section?.createDocument !== 'function') return Promise.resolve(null)
+  if (this.mediaOverlayClosedChapter?.section !== section) {
+    const ids = Promise.resolve()
+      .then(() => section.createDocument())
+      .then(doc => new Set(Array.from(doc.querySelectorAll('[id]'))
+        .filter(element => element.textContent?.trim())
+        .map(element => element.id)))
+      .catch(() => null)
+    this.mediaOverlayClosedChapter = { section, ids }
+  }
+  return this.mediaOverlayClosedChapter.ids
+}
+
+// The sentence isn't on the visible page. 'outside-visible-page' makes the app turn the page or
+// pause, so a sentence no chapter has must never be reported that way.
+async function refuseMediaOverlayOutsideVisiblePage(fragment) {
+  const refuse = reason => {
+    readerTrace(`media-overlay-follow:${reason}`, { state: 'rejected', matched: false, reason })
+    this.rememberPlayedMediaOverlayFragment(this.mediaOverlayActiveFragment, fragment)
+    this.rejectOverlayFragment(fragment, reason)
+  }
+  if (this.mediaOverlayFragmentElementStatus(fragment)?.status !== 'chapter-not-mounted') {
+    refuse('outside-visible-page')
+    return
+  }
+  const { mediaOverlayApplyEpoch: epoch, view } = this
+  const ids = await this.mediaOverlayClosedChapterIds(fragment.textHref)
+  if (epoch !== this.mediaOverlayApplyEpoch || view !== this.view) return
+  if (this.mediaOverlayFragmentElementStatus(fragment)?.status !== 'chapter-not-mounted') {
+    await this.applyOverlayFragment(fragment)
+    return
+  }
+  refuse(ids?.has(fragment.fragmentId) ? 'outside-visible-page' : 'missing-fragment-element')
+}
+
 function mediaOverlayFragmentAlreadyVisible(fragment) {
   const coordinateMode = validatedReaderOverlayCoordinateMode(fragment)
   if (!coordinateMode) return false
@@ -303,7 +344,8 @@ function mediaOverlayFragmentProgressAlreadyVisible(fragment) {
 
 function rememberPlayedMediaOverlayFragment(previousFragment, nextFragment) {
   if (!this.readerMediaOverlayPersistentPlayed()) return
-  if (!previousFragment || !this.mediaOverlayFragmentHasTextRange(previousFragment)) return
+  if (!previousFragment) return
+  if (!this.mediaOverlayFragmentHasTextRange(previousFragment) && !isSmilFragmentIdOverlay(previousFragment)) return
   const previousStart = Number(previousFragment.clipBeginSeconds)
   const nextStart = Number(nextFragment?.clipBeginSeconds)
   if (Number.isFinite(previousStart) && Number.isFinite(nextStart) && nextStart < previousStart) return
@@ -474,6 +516,8 @@ export const NavicReaderMediaOverlayMethods = {
   mediaOverlayAnimationKeyForFragment,
   postOverlayFragmentInactive,
   mediaOverlayFragmentElementStatus,
+  mediaOverlayClosedChapterIds,
+  refuseMediaOverlayOutsideVisiblePage,
   mediaOverlayFragmentAlreadyVisible,
   mediaOverlayFragmentProgressAlreadyVisible,
   rememberPlayedMediaOverlayFragment,

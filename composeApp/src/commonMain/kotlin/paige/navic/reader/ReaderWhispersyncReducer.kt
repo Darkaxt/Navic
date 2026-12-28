@@ -1963,6 +1963,11 @@ private fun ReaderController.withWhispersyncCausalIntent(
 	val currentWhispersync = state.whispersync
 	val nextSequence = currentWhispersync.causalIntentSequence + 1L
 	val navigation = provenance == ReaderWhispersyncEventProvenance.UserNavigation
+	val displacedNarration = if (navigation && currentWhispersync.timeline == null) {
+		state.activeMediaOverlay ?: state.unmarkedMediaOverlay
+	} else {
+		null
+	}
 	return copy(
 		state = state.copy(
 			whispersync = currentWhispersync.copy(
@@ -1992,15 +1997,16 @@ private fun ReaderController.withWhispersyncCausalIntent(
 				lastEventProvenance = provenance
 			),
 			activeMediaOverlay = state.activeMediaOverlay.takeUnless { navigation },
-			unmarkedMediaOverlay = if (navigation && currentWhispersync.timeline == null) {
-				state.activeMediaOverlay ?: state.unmarkedMediaOverlay
-			} else {
-				state.unmarkedMediaOverlay
-			},
+			unmarkedMediaOverlay = displacedNarration ?: state.unmarkedMediaOverlay,
 			mediaOverlayMarkedOnPage = state.mediaOverlayMarkedOnPage && !navigation,
 			activeMediaOverlayAnchorReceipt = state.activeMediaOverlayAnchorReceipt.takeUnless { navigation },
 			pendingMediaOverlayFollow = state.pendingMediaOverlayFollow.takeUnless { navigation },
-			followedMediaOverlayRequestId = state.followedMediaOverlayRequestId.takeUnless { navigation },
+			// Play marks the displaced sentence again if it is visible, but never pulls the reader back to it.
+			followedMediaOverlayRequestId = if (navigation) {
+				displacedNarration?.overlayRequestId
+			} else {
+				state.followedMediaOverlayRequestId
+			},
 			audioMetadataLabel = state.audioMetadataLabel.takeUnless { navigation }
 		)
 	)

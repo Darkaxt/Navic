@@ -148,6 +148,30 @@ class SmilMediaOverlayFollowTest {
 	}
 
 	@Test
+	fun playAfterAPageTurnedByHandNeverPullsTheReaderBack() {
+		val turnPages = ReaderWhispersyncPageBoundaryBehavior.TurnPageAutomatically
+		val fragment = smilFragment("s2", requestId = 2L)
+		fun ReaderController.turnedByHand() = ReaderWhispersyncReducer.reserveUserNavigation(this).let { turned ->
+			turned.copy(state = turned.state.copy(whispersync = turned.state.whispersync.copy(pendingCausalIntent = null)))
+		}
+		val marked = openedReadaloudController(pageBoundary = turnPages, isPlaying = false).marked(fragment)
+		val sought = openedReadaloudController(pageBoundary = turnPages, isPlaying = false)
+			.applyMediaOverlay(fragment).controller.refused(fragment).controller
+		listOf(marked, sought).forEach { paused ->
+			val resumed = paused.turnedByHand().playing(true)
+			assertEquals(listOf<ReaderEngineCommand>(ReaderEngineCommand.ApplyMediaOverlay(fragment)), resumed.engineCommands)
+			val refused = resumed.controller.refused(fragment)
+			assertTrue(refused.engineCommands.isEmpty())
+			assertNull(refused.readaloudPlaybackCommand)
+
+			// The next sentence is followed again.
+			val next = smilFragment("s3", requestId = 3L)
+			val follow = refused.controller.applyMediaOverlay(next).controller.refused(next)
+			assertIs<ReaderEngineCommand.NavigateTo>(follow.engineCommands.single())
+		}
+	}
+
+	@Test
 	fun playMarksTheSentenceAPageTurnTookTheMarkFrom() {
 		val fragment = smilFragment("s2", requestId = 2L)
 		val turned = ReaderWhispersyncReducer.reserveUserNavigation(

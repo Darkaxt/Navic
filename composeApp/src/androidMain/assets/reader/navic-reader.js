@@ -1027,6 +1027,7 @@ class NavicReaderRuntime {
 
   async applyOverlayFragment(fragment) {
     if (!this.view || !fragment) return
+    this.mediaOverlayApplyEpoch = (this.mediaOverlayApplyEpoch || 0) + 1
     if (applyReaderWordSyncOverlayFragment(this, fragment)) return
     const targetHref = fragment.textHref && fragment.fragmentId
       ? `${fragment.textHref}#${fragment.fragmentId}`
@@ -1051,12 +1052,7 @@ class NavicReaderRuntime {
           matched: true,
         })
       } else {
-        readerTrace('media-overlay-follow:outside-visible-page', {
-          state: 'rejected',
-          matched: false,
-          reason: 'outside-visible-page',
-        })
-        this.rejectOverlayFragment(fragment, 'outside-visible-page')
+        await this.refuseMediaOverlayOutsideVisiblePage(fragment)
         return
       }
     }

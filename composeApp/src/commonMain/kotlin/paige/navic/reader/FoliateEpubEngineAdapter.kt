@@ -115,9 +115,10 @@ sealed class FoliateWebViewEngineAdapter(
 					causalSequence = command.causalSequence
 				)
 			)
-			is ReaderEngineCommand.ApplySettings -> dispatch(
-				ReaderBridgeCommand.ApplySettings(command.settings.normalizedReaderSettings())
-			)
+			is ReaderEngineCommand.ApplySettings -> command.settings.normalizedReaderSettings().let { settings ->
+				// A page rebuilt after a crash opens the book with these, not with the settings of its first opening.
+				dispatch(ReaderBridgeCommand.ApplySettings(settings), settings)
+			}
 			is ReaderEngineCommand.ApplyAnnotations -> dispatch(
 				ReaderBridgeCommand.ApplyHighlights(command.annotations)
 			)
@@ -408,10 +409,14 @@ sealed class FoliateWebViewEngineAdapter(
 		)
 	}
 
-	private fun dispatch(command: ReaderBridgeCommand): ReaderEngineStep {
+	private fun dispatch(
+		command: ReaderBridgeCommand,
+		settings: ReaderSettings? = currentViewState?.settings
+	): ReaderEngineStep {
 		val nextCommandKey = currentCommandKey + 1L
 		val hostCommand = ReaderEngineHostCommand.FoliateBridge(command)
 		val nextViewState = currentViewState?.copy(
+			settings = settings ?: currentViewState.settings,
 			command = hostCommand,
 			commandKey = nextCommandKey,
 			recentCommands = currentViewState.recentCommands.withRecent(nextCommandKey, hostCommand)

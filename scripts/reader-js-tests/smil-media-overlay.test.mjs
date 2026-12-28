@@ -172,3 +172,91 @@ test('aSentenceThatNamesNoTextIsRefusedInsteadOfLookedForOnAnotherPage', () => {
   assert.equal(status({ textHref: 'EPUB/c1.xhtml', textStart: 0, textEnd: 5 }), null)
   assert.equal(status({ textHref: 'EPUB/c1.xhtml', ebookText: 'First' }), null)
 })
+
+const createFollowRuntime = ({ closed, visibleStart = 0, visibleEnd = 15 }) => {
+  const doc = createFakeDoc([{ id: 's1', parts: ['First sentence.'] }, { id: 's2', parts: ['Second one.'] }])
+  const { runtime, content } = createRuntime({ visibleStart, visibleEnd, doc })
+  let loads = 0
+  runtime.view.book.sections.push({
+    href: 'EPUB/c2.xhtml',
+    async createDocument() {
+      loads += 1
+      if (closed instanceof Error) throw closed
+      return { querySelectorAll: () => closed }
+    },
+  })
+  const refusals = []
+  Object.assign(runtime, {
+    mediaOverlayPlayedFragments: new Map(),
+    mediaOverlayPlayedKeyPrefix: 'played-',
+    readerSettings: { whispersyncHighlightLoading: 'persistent-played-text' },
+    rejectOverlayFragment: (fragment, reason) => refusals.push(`${fragment.fragmentId}:${reason}`),
+  })
+  return { runtime, content, refusals, loads: () => loads }
+}
+
+test('aMissingSentenceOfAChapterThatIsNotOpenNeverTurnsThePage', async () => {
+  const closed = [{ id: 'a1', textContent: 'Text.' }, { id: 'empty', textContent: ' ' }]
+  const { runtime, refusals, loads } = createFollowRuntime({ closed })
+  const refuse = (fragmentId, textHref = 'EPUB/c2.xhtml') =>
+    runtime.refuseMediaOverlayOutsideVisiblePage({ textHref, fragmentId })
+  await refuse('a1')
+  await refuse('gone')
+  await refuse('empty')
+  assert.equal(loads(), 1, 'one look at the chapter serves all its sentences')
+  await refuse('a1', 'EPUB/no-such-chapter.xhtml')
+  await refuse('s2', 'EPUB/c1.xhtml')
+  assert.deepEqual(refusals, [
+    'a1:outside-visible-page',
+    'gone:missing-fragment-element',
+    'empty:missing-fragment-element',
+    'a1:missing-fragment-element',
+    's2:outside-visible-page',
+  ])
+
+  const broken = createFollowRuntime({ closed: new Error('unreadable') })
+  await broken.runtime.refuseMediaOverlayOutsideVisiblePage({ textHref: 'EPUB/c2.xhtml', fragmentId: 'a1' })
+  assert.deepEqual(broken.refusals, ['a1:missing-fragment-element'])
+})
+
+test('aNewerSentenceOrAnOpenedChapterSupersedesTheLookInAClosedOne', async () => {
+  const { runtime, content, refusals } = createFollowRuntime({ closed: [] })
+  const fragment = { textHref: 'EPUB/c2.xhtml', fragmentId: 'a1' }
+  let pending = runtime.refuseMediaOverlayOutsideVisiblePage(fragment)
+  runtime.mediaOverlayApplyEpoch = 7
+  await pending
+  assert.deepEqual(refusals, [], 'a late answer must not clear the newer mark')
+
+  const applied = []
+  runtime.applyOverlayFragment = async next => { applied.push(next.fragmentId) }
+  pending = runtime.refuseMediaOverlayOutsideVisiblePage(fragment)
+  content.index = 1
+  content.href = 'EPUB/c2.xhtml'
+  await pending
+  assert.deepEqual([applied, refusals], [['a1'], []])
+})
+
+test('playedSentencesOfABookWithItsOwnNarrationStayMarked', async () => {
+  const { runtime, content } = createFollowRuntime({ closed: [] })
+  const s1 = { textHref: 'EPUB/c1.xhtml', fragmentId: 's1', clipBeginSeconds: 0, clipEndSeconds: 3 }
+  const s2 = { textHref: 'EPUB/c1.xhtml', fragmentId: 's2', clipBeginSeconds: 3, clipEndSeconds: 6 }
+  const played = () => Array.from(runtime.mediaOverlayPlayedFragments.values(), fragment => fragment.fragmentId)
+
+  runtime.rememberPlayedMediaOverlayFragment(s1, s2)
+  assert.deepEqual(played(), ['s1'])
+  const [kept] = runtime.mediaOverlayPlayedFragments.values()
+  assert.equal(runtime.resolveMediaOverlayTextRange(content, kept).textEnd, 15)
+  assert.notEqual(runtime.mediaOverlayPlayedKeyForFragment(s1), runtime.mediaOverlayPlayedKeyForFragment(s2))
+  runtime.prunePlayedMediaOverlayFragments(s1)
+  assert.deepEqual(played(), [], 'going back takes the later marks away')
+
+  // The last sentence of a page is kept too, although the next one is on another page.
+  runtime.mediaOverlayActiveFragment = s1
+  await runtime.refuseMediaOverlayOutsideVisiblePage(s2)
+  assert.deepEqual(played(), ['s1'])
+
+  runtime.mediaOverlayPlayedFragments.clear()
+  runtime.readerSettings = { whispersyncHighlightLoading: 'current-cue' }
+  runtime.rememberPlayedMediaOverlayFragment(s1, s2)
+  assert.deepEqual(played(), [])
+})

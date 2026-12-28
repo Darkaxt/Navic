@@ -367,7 +367,7 @@ class ReaderWhispersyncProgressHighlightSourceTest {
 			applyOverlay.contains("this.goTo(targetHref, 'media-overlay-follow')"),
 			"Playback-driven Whispersync overlay updates must not relocate the reader; page-end handling is owned by native."
 		)
-		assertContains(applyOverlay, "media-overlay-follow:outside-visible-page")
+		assertContains(applyOverlay, "refuseMediaOverlayOutsideVisiblePage")
 		assertContains(applyOverlay, "rejectOverlayFragment")
 	}
 

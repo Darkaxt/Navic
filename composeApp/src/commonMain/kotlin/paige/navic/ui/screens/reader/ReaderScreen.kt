@@ -111,6 +111,7 @@ import paige.navic.reader.onWordSyncIndexVerified
 import paige.navic.reader.retryTransientWordSyncOnPlay
 import paige.navic.reader.persistReaderMarksIfChanged
 import paige.navic.reader.normalizedReaderListeningSettings
+import paige.navic.reader.playbackCommandsAfter
 import paige.navic.reader.isEmbeddedReadaloudRouteActive
 import paige.navic.reader.readerAnnotationState
 import paige.navic.reader.readerBookmarkState
@@ -753,16 +754,13 @@ fun ReaderScreen(reader: Screen.Reader) {
 
 	fun applyReaderListeningSettings(nextSettings: ReaderListeningSettings) {
 		val normalized = nextSettings.normalizedReaderListeningSettings()
+		val playbackCommands = normalized.playbackCommandsAfter(listeningSettings)
 		listeningSettings = normalized
 		preferenceManager.setReaderListeningSettings(normalized)
 		applyCoordinatorStep(coordinator.dispatch { applySettings(settings.withReaderListeningSettings(normalized)) })
-		audiobookPlaybackManager.dispatch(ReaderReadaloudPlaybackCommand.SetSpeed(normalized.playbackSpeed))
-		if (!normalized.listeningEnabled) {
-			Logger.i(
-				WhispersyncSyncLogTag,
-				"Whispersync playback command source=listening-settings command=${ReaderReadaloudPlaybackCommand.StopAndReset}"
-			)
-			audiobookPlaybackManager.dispatch(ReaderReadaloudPlaybackCommand.StopAndReset)
+		playbackCommands.forEach { command ->
+			Logger.i(WhispersyncSyncLogTag, "Whispersync playback command source=listening-settings command=$command")
+			audiobookPlaybackManager.dispatch(command)
 		}
 	}
 
