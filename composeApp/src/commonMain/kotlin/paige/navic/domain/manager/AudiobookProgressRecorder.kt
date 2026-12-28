@@ -2,6 +2,7 @@ package paige.navic.domain.manager
 
 import paige.navic.reader.ReadaloudPlaybackPlan
 import paige.navic.reader.ReadaloudPlaybackPosition
+import paige.navic.reader.isEmbeddedReadaloudVersionRowId
 import paige.navic.ui.screens.bindery.BinderyAudiobookPlaybackProgress
 import paige.navic.ui.screens.bindery.binderyAudiobookProgressForPosition
 import paige.navic.ui.screens.bindery.binderyAudiobookProgressJsonWithUpdate
@@ -49,6 +50,7 @@ class AudiobookProgressRecorder(
 		position: ReadaloudPlaybackPosition
 	) {
 		if (historyRemoved || bookId == null || bookId.trim() != activeBookId || versionRowId == null) return
+		if (isEmbeddedReadaloudVersionRowId(versionRowId)) return
 		// Validate the installed media before accepting an advancement as listening.
 		if (plan == null || plan.mediaItems.none { it.mediaId == position.mediaId }) return
 		if (position.isAdvancing && (position.positionMs > 0L || position.trackIndex > 0)) listened = true

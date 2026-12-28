@@ -18,8 +18,14 @@ fun isEmbeddedReadaloudRouteActive(
 	mediaOverlayEnabled: Boolean
 ): Boolean = kind == ReaderPublicationKind.Readaloud && mediaOverlayEnabled
 
+private const val EmbeddedReadaloudVersionRowIdPrefix = "embedded-readaloud:"
+
 fun embeddedReadaloudVersionRowId(resourceHref: String): String =
-	"embedded-readaloud:$resourceHref"
+	EmbeddedReadaloudVersionRowIdPrefix + resourceHref
+
+/** Embedded narration follows the reading position; it has no audiobook to continue listening to. */
+fun isEmbeddedReadaloudVersionRowId(versionRowId: String): Boolean =
+	versionRowId.startsWith(EmbeddedReadaloudVersionRowIdPrefix)
 
 fun audiobookUiStateMatchesEmbeddedPlan(
 	uiState: AudiobookMiniPlayerUiState,

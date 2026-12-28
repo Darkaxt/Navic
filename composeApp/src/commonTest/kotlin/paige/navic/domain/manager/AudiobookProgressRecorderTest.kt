@@ -5,7 +5,9 @@ import paige.navic.reader.ReadaloudMediaItemDescriptor
 import paige.navic.reader.ReadaloudPlaybackPlan
 import paige.navic.reader.ReadaloudPlaybackPosition
 import paige.navic.reader.ReaderPublicationKind
+import paige.navic.reader.embeddedReadaloudVersionRowId
 import paige.navic.reader.resumedAt
+import paige.navic.ui.screens.bindery.binderyAudiobookProgressEntries
 import paige.navic.ui.screens.bindery.binderyAudiobookSavedProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +54,18 @@ class AudiobookProgressRecorderTest {
 		recorder.reset()
 		report(0, playing = false)
 		assertEquals(10_000, saved())
+	}
+
+	@Test
+	fun embeddedNarrationSavesNoListeningPositionAndKeepsTheAudiobooksOwn() {
+		report(10_000, playing = true)
+		recorder.beginSession("book")
+		recorder.onPosition("book", embeddedReadaloudVersionRowId("/opds/book"), plan, ReadaloudPlaybackPosition(
+			sessionId = "session", trackIndex = 0, mediaId = "readaloud:one", positionMs = 90_000,
+			durationMs = 600_000, isPlaying = true, playbackSpeed = 1f
+		))
+		assertEquals(10_000, saved())
+		assertEquals(1, binderyAudiobookProgressEntries(preferences.binderyAudiobookProgressJson).size)
 	}
 
 	@Test

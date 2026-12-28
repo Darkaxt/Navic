@@ -91,7 +91,9 @@ class AndroidAudiobookPlaybackManager(
 			playbackSessionGeneration += 1L
 			invalidateTimeline()
 			releasePlaybackClaim()
-			stopAndReset()
+			checkpoint()
+			progressRecorder.reset()
+			controller.unload()
 			_uiState.value = AudiobookMiniPlayerUiState()
 			activePlan = null
 			activeBookId = null

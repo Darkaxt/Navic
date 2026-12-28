@@ -21,6 +21,8 @@ import paige.navic.ui.screens.reader.ReaderPageRasterCodec
 import paige.navic.ui.screens.reader.ReaderPageRasterDescriptor
 import paige.navic.ui.screens.reader.ReaderPageRasterMetadata
 import paige.navic.ui.screens.reader.ReaderPageRasterPreparedBooksFileName
+import paige.navic.ui.screens.reader.purgeReaderPageRastersForPublication
+import paige.navic.ui.screens.reader.readerFrameRasterDisks
 import paige.navic.ui.screens.reader.readerPageRasterHash
 
 @RunWith(RobolectricTestRunner::class)
@@ -74,6 +76,17 @@ class ReaderReplacedPublicationRasterPurgeTest {
 		chapterPageCount = 10,
 		visualPageOrdinal = 0
 	)
+
+	@Test
+	fun purgingWithoutAnOpenCacheLeavesNoUnboundedDiskBehind() {
+		val rasterRoot = createTempDirectory("navic-purge-disk").toFile()
+		try {
+			assertEquals(0, purgeReaderPageRastersForPublication(rasterRoot, "https://bindery.local/a.epub"))
+			assertNull(readerFrameRasterDisks[rasterRoot.absoluteFile])
+		} finally {
+			rasterRoot.deleteRecursively()
+		}
+	}
 
 	@Test
 	fun replacingBookPurgesOnlyThatBooksPagesAndAliasesWhileKeepingOtherBooks() = runBlocking {

@@ -351,4 +351,53 @@ class ReaderPagePaperSplitTest {
 			root.deleteRecursively()
 		}
 	}
+
+	@Test
+	fun pageEncodingWaitsForThePaperSaveOfItsOwnCaptureAndGivesUpAtTheLimit() {
+		val root = kotlin.io.path.createTempDirectory("paper-wait").toFile()
+		val saver = java.util.concurrent.Executors.newSingleThreadExecutor()
+		try {
+			val writeMayFinish = java.util.concurrent.CountDownLatch(1)
+			val store = ReaderPagePaperPersistence<String>(
+				root = root,
+				executor = saver,
+				writePng = { _, output ->
+					writeMayFinish.await()
+					output.write(validPngBytes)
+					true
+				},
+				decodeFile = { "decoded-from-disk" }
+			)
+			assertFalse(store.awaitPersisted(reference.paperKey, 60_000), "nothing pending, nothing to wait for")
+			store.adopt(reference.paperKey, "paper")
+			assertFalse(store.awaitPersisted(reference.paperKey, 20))
+			writeMayFinish.countDown()
+			assertTrue(store.awaitPersisted(reference.paperKey, 60_000))
+			assertEquals("paper", store.loadPersisted(reference.paperKey))
+		} finally {
+			saver.shutdownNow()
+			root.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun aFailedPaperSaveReleasesTheWaitingPage() {
+		val root = kotlin.io.path.createTempDirectory("paper-wait-fail").toFile()
+		val saver = java.util.concurrent.Executors.newSingleThreadExecutor()
+		try {
+			val store = ReaderPagePaperPersistence<String>(
+				root = root,
+				executor = saver,
+				writePng = { _, _ -> error("disk full") },
+				decodeFile = { "decoded" }
+			)
+			store.adopt(reference.paperKey, "paper")
+			val startedAt = System.nanoTime()
+			assertFalse(store.awaitPersisted(reference.paperKey, 60_000))
+			assertTrue(System.nanoTime() - startedAt < 30_000_000_000L)
+		} finally {
+			saver.shutdownNow()
+			root.deleteRecursively()
+		}
+	}
 }

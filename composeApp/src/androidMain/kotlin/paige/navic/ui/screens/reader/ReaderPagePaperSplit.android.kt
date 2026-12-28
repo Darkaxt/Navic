@@ -12,6 +12,8 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.WeakHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
@@ -257,6 +259,9 @@ private const val ReaderPagePaperMaximumStoredPapers = 48
 private const val ReaderPagePaperDecodedPapers = 3
 private const val ReaderPagePaperSavers = 2
 
+// A full page PNG costs about as much as the paper PNG it waits for, and several times the storage.
+private const val ReaderPagePaperSaveWaitMillis = 10_000L
+
 /**
  * Papers [prune] may delete: those no cached split page references, oldest first, never the
  * [keepNewest] most recent. Paper books get a paper per page (its grain and crop follow the page),
@@ -310,6 +315,7 @@ internal class ReaderPagePaperPersistence<T : Any>(
 ) {
 	private val decoded = LinkedHashMap<String, T>(8, 0.75f, true)
 	private val persisted = HashSet<String>()
+	private val pendingSaves = HashMap<String, CountDownLatch>()
 
 	internal fun file(key: String) = File(root, "$key.png")
 
@@ -344,7 +350,11 @@ internal class ReaderPagePaperPersistence<T : Any>(
 
 	/** Keeps [paper] decoded for immediate use and persists it in the background. */
 	fun adopt(key: String, paper: T) {
-		synchronized(this) { remember(key, paper) }
+		val saveFinished = CountDownLatch(1)
+		synchronized(this) {
+			remember(key, paper)
+			pendingSaves[key] = saveFinished
+		}
 		executor.execute {
 			val saved = runCatching { persistToDisk(key, paper) }
 				.onFailure { Logger.w(ReaderPaperSplitTag, "Paper save failed ${it.javaClass.simpleName}") }
@@ -355,7 +365,19 @@ internal class ReaderPagePaperPersistence<T : Any>(
 					persisted.remove(key)
 				}
 			}
+			synchronized(this) { if (pendingSaves[key] === saveFinished) pendingSaves.remove(key) }
+			saveFinished.countDown()
 		}
+	}
+
+	/**
+	 * Waits for a save of [key] that is still running, so a page captured together with its own
+	 * paper can be stored split. Never call it on the main thread.
+	 */
+	fun awaitPersisted(key: String, timeoutMillis: Long): Boolean {
+		val pending = synchronized(this) { pendingSaves[key] }
+		pending?.await(timeoutMillis, TimeUnit.MILLISECONDS)
+		return isPersisted(key)
 	}
 
 	internal fun persistToDisk(key: String, paper: T): Boolean {
@@ -477,6 +499,9 @@ internal class ReaderPagePaperStore(private val root: File) {
 	/** Returns the paper only when its PNG has been written and renamed into place on disk. */
 	fun loadPersisted(key: String): Bitmap? = persistence.loadPersisted(key)
 
+	fun awaitPersisted(key: String): Boolean =
+		persistence.awaitPersisted(key, ReaderPagePaperSaveWaitMillis)
+
 	companion object {
 		private var shared: ReaderPagePaperStore? = null
 
@@ -536,7 +561,9 @@ internal class ReaderSplitPageRasterCodec(
 ) : ReaderPageRasterCodec<Bitmap> {
 	override fun encode(value: Bitmap, target: File): Boolean {
 		val reference = ReaderPagePaperRegistry.referenceFor(value)
-		val paper = reference?.let { papers.loadPersisted(it.paperKey) }
+		val paper = reference
+			?.takeIf { papers.awaitPersisted(it.paperKey) }
+			?.let { papers.loadPersisted(it.paperKey) }
 		if (reference != null && paper != null && paper.width == value.width && paper.height == value.height) {
 			val split = runCatching {
 				BufferedOutputStream(FileOutputStream(target)).use { output ->

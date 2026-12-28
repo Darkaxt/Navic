@@ -167,6 +167,16 @@ class ReadaloudAudioController(
 		positionPulse.update()
 	}
 
+	/** Empties the service's playlist, so nothing can start a file whose owner is gone. */
+	fun unload() {
+		activePlan = null
+		pendingLoad = null
+		lastPosition = null
+		controller?.stop()
+		controller?.clearMediaItems()
+		positionPulse.update()
+	}
+
 	fun seekTo(positionMs: Long) {
 		controller?.seekTo(positionMs.coerceAtLeast(0L))
 		publishPosition()
