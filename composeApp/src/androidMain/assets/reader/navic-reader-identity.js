@@ -15,6 +15,10 @@ export const readerHrefMatches = (left, right) => {
   return first === second || first.endsWith(`/${second}`) || second.endsWith(`/${first}`)
 }
 
+// The path of a chapter. Foliate's EPUB sections carry it in `id`; other formats number their ids.
+export const readerSectionHref = section =>
+  section?.href || (typeof section?.id === 'string' ? section.id : '')
+
 export const readerHrefMatchesSection = (href, section) =>
   Boolean(section) && [
     section.href,

@@ -1022,6 +1022,7 @@ class NavicReaderRuntime {
   rejectOverlayFragment(fragment, reason) {
     if (rejectReaderWordSyncOverlay(this, fragment, reason)) return
     this.clearOverlay({ preservePlayed: this.readerMediaOverlayPersistentPlayed() })
+    if (this.readerMediaOverlayPersistentPlayed()) this.paintPlayedMediaOverlayFragments()
     this.postOverlayFragmentInactive(fragment, reason)
   }
 
@@ -1043,6 +1044,7 @@ class NavicReaderRuntime {
       }
       if (this.mediaOverlayFragmentElementStatus?.(fragment)?.status === 'missing-element') {
         readerTrace('media-overlay-follow:missing-element', { state: 'rejected', matched: false, reason: 'missing-fragment-element' })
+        this.settlePlayedMediaOverlayFragments(fragment)
         this.rejectOverlayFragment(fragment, 'missing-fragment-element')
         return
       }
@@ -1056,8 +1058,7 @@ class NavicReaderRuntime {
         return
       }
     }
-    this.prunePlayedMediaOverlayFragments(fragment)
-    this.rememberPlayedMediaOverlayFragment(this.mediaOverlayActiveFragment, fragment)
+    this.settlePlayedMediaOverlayFragments(fragment)
     const painted = this.paintActiveMediaOverlayFragment(fragment)
     if (!painted) {
       this.rejectOverlayFragment(fragment, 'paint-rejected')

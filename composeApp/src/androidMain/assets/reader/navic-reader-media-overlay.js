@@ -7,6 +7,7 @@ import {
   readerMediaOverlayResolvedTextRange,
   readerMediaOverlayTextEntries,
   readerMediaOverlayTextPoint,
+  readerSectionHref,
   stableHash,
 } from './navic-reader-helpers.js'
 import { readerTrace } from './navic-reader-bridge-core.js'
@@ -230,7 +231,7 @@ function resolveMediaOverlayFragmentElement(content, fragment) {
   const section = Number.isFinite(Number(content?.index))
     ? this.view?.book?.sections?.[Math.floor(Number(content.index))]
     : null
-  const sectionHref = section?.href || content?.href || ''
+  const sectionHref = readerSectionHref(section) || content?.href || ''
   if (fragment.textHref && sectionHref && !readerHrefMatches(sectionHref, fragment.textHref)) return null
   const element = content.doc.getElementById?.(fragment.fragmentId)
   if (!element) return { chapterMatched: true, element: null }
@@ -283,7 +284,7 @@ function mediaOverlayFragmentElementStatus(fragment) {
 // The ids with text of a chapter that isn't open, as the page would show it. Null: not in the book.
 function mediaOverlayClosedChapterIds(textHref) {
   const view = this.view
-  const section = view?.book?.sections?.find?.(entry => entry?.href && readerHrefMatches(entry.href, textHref || ''))
+  const section = view?.book?.sections?.find?.(entry => readerHrefMatches(readerSectionHref(entry), textHref))
   if (typeof section?.createDocument !== 'function') return Promise.resolve(null)
   if (this.mediaOverlayClosedChapter?.section !== section) {
     const ids = Promise.resolve()
@@ -302,7 +303,7 @@ function mediaOverlayClosedChapterIds(textHref) {
 async function refuseMediaOverlayOutsideVisiblePage(fragment) {
   const refuse = reason => {
     readerTrace(`media-overlay-follow:${reason}`, { state: 'rejected', matched: false, reason })
-    this.rememberPlayedMediaOverlayFragment(this.mediaOverlayActiveFragment, fragment)
+    this.settlePlayedMediaOverlayFragments(fragment)
     this.rejectOverlayFragment(fragment, reason)
   }
   if (this.mediaOverlayFragmentElementStatus(fragment)?.status !== 'chapter-not-mounted') {
@@ -369,8 +370,15 @@ function prunePlayedMediaOverlayFragments(fragment) {
     const playedHref = played?.textHref || ''
     if (Number.isFinite(playedStart) && playedStart >= currentStart && readerHrefMatches(playedHref, currentHref)) {
       this.mediaOverlayPlayedFragments.delete(key)
+      for (const content of this.contentEntries()) content.overlayer?.remove?.(key)
     }
   }
+}
+
+// The narration moves to [fragment]: sentences from there on lose their mark, the one it leaves keeps it.
+function settlePlayedMediaOverlayFragments(fragment) {
+  this.prunePlayedMediaOverlayFragments(fragment)
+  this.rememberPlayedMediaOverlayFragment(this.mediaOverlayActiveFragment, fragment)
 }
 
 function paintPlayedMediaOverlayFragments() {
@@ -383,6 +391,7 @@ function paintPlayedMediaOverlayFragments() {
       textProgressFraction: 1,
     })
   }
+  this.mediaOverlayActiveRanges = []
 }
 
 function readerMediaOverlayPersistentPlayed(settings = this.readerSettings) {
@@ -436,7 +445,7 @@ function resolveMediaOverlayTextRange(content, fragment, paintEnd = fragment?.te
   const section = Number.isFinite(Number(content?.index))
     ? this.view?.book?.sections?.[Math.floor(Number(content.index))]
     : null
-  const sectionHref = section?.href || content?.href || ''
+  const sectionHref = readerSectionHref(section) || content?.href || ''
   if (fragment.textHref && sectionHref && !readerHrefMatches(sectionHref, fragment.textHref)) return null
   const entries = readerMediaOverlayTextEntries(content?.doc)
   if (!entries.length) return null
@@ -522,6 +531,7 @@ export const NavicReaderMediaOverlayMethods = {
   mediaOverlayFragmentProgressAlreadyVisible,
   rememberPlayedMediaOverlayFragment,
   prunePlayedMediaOverlayFragments,
+  settlePlayedMediaOverlayFragments,
   paintPlayedMediaOverlayFragments,
   resolveMediaOverlayTextRange,
   readerMediaOverlayPersistentPlayed,

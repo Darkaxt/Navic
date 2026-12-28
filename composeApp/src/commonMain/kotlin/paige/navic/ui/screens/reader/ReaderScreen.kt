@@ -111,7 +111,6 @@ import paige.navic.reader.onWordSyncIndexVerified
 import paige.navic.reader.retryTransientWordSyncOnPlay
 import paige.navic.reader.persistReaderMarksIfChanged
 import paige.navic.reader.normalizedReaderListeningSettings
-import paige.navic.reader.playbackCommandsAfter
 import paige.navic.reader.isEmbeddedReadaloudRouteActive
 import paige.navic.reader.readerAnnotationState
 import paige.navic.reader.readerBookmarkState
@@ -752,16 +751,12 @@ fun ReaderScreen(reader: Screen.Reader) {
 		}
 	}
 
+	// Saves and shows only: the player is shared by every book, and the controls that mean it say so themselves.
 	fun applyReaderListeningSettings(nextSettings: ReaderListeningSettings) {
 		val normalized = nextSettings.normalizedReaderListeningSettings()
-		val playbackCommands = normalized.playbackCommandsAfter(listeningSettings)
 		listeningSettings = normalized
 		preferenceManager.setReaderListeningSettings(normalized)
 		applyCoordinatorStep(coordinator.dispatch { applySettings(settings.withReaderListeningSettings(normalized)) })
-		playbackCommands.forEach { command ->
-			Logger.i(WhispersyncSyncLogTag, "Whispersync playback command source=listening-settings command=$command")
-			audiobookPlaybackManager.dispatch(command)
-		}
 	}
 
 	fun selectReaderSettingsScope(scope: ReaderSettingsScope) {

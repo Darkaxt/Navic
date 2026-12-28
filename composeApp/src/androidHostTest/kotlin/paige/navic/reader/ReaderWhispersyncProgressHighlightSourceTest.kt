@@ -214,7 +214,7 @@ class ReaderWhispersyncProgressHighlightSourceTest {
 
 		assertContains(runtime, "ReaderMediaOverlayActiveRangeKey")
 		assertContains(runtime, "ReaderMediaOverlayPlayedRangeKeyPrefix")
-		assertContains(runtime, "rememberPlayedMediaOverlayFragment")
+		assertContains(runtime, "settlePlayedMediaOverlayFragments")
 		assertContains(runtime, "prunePlayedMediaOverlayFragments")
 
 		val highlighter = runtime

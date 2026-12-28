@@ -1963,11 +1963,7 @@ private fun ReaderController.withWhispersyncCausalIntent(
 	val currentWhispersync = state.whispersync
 	val nextSequence = currentWhispersync.causalIntentSequence + 1L
 	val navigation = provenance == ReaderWhispersyncEventProvenance.UserNavigation
-	val displacedNarration = if (navigation && currentWhispersync.timeline == null) {
-		state.activeMediaOverlay ?: state.unmarkedMediaOverlay
-	} else {
-		null
-	}
+	val displacedNarration = if (navigation) displacedNarration() else null
 	return copy(
 		state = state.copy(
 			whispersync = currentWhispersync.copy(
@@ -2012,6 +2008,10 @@ private fun ReaderController.withWhispersyncCausalIntent(
 	)
 }
 
+/** The sentence of a book's own narration that a page turned by hand takes the mark from. */
+private fun ReaderController.displacedNarration(): ReaderOverlayFragment? =
+	(state.activeMediaOverlay ?: state.unmarkedMediaOverlay).takeIf { state.whispersync.timeline == null }
+
 private fun ReaderController.reduceWhispersyncRelocated(
 	event: ReaderEngineEvent.Relocated
 ): ReaderControllerStep {
@@ -2055,6 +2055,7 @@ private fun ReaderController.reduceWhispersyncRelocated(
 	}
 	val shouldClearOverlay =
 		currentWhispersync.sync.activeOverlayRequestId != null || state.activeMediaOverlay != null
+	val displacedNarration = displacedNarration()
 	return ReaderControllerStep(
 		controller = copy(
 			state = state.copy(
@@ -2076,7 +2077,10 @@ private fun ReaderController.reduceWhispersyncRelocated(
 				activeMediaOverlay = null,
 				activeMediaOverlayAnchorReceipt = null,
 				pendingMediaOverlayFollow = null,
-				followedMediaOverlayRequestId = null,
+				// The turn has settled, but the sentence it left is still not one to go back to.
+				unmarkedMediaOverlay = displacedNarration,
+				mediaOverlayMarkedOnPage = false,
+				followedMediaOverlayRequestId = displacedNarration?.overlayRequestId,
 				audioMetadataLabel = null
 			)
 		),

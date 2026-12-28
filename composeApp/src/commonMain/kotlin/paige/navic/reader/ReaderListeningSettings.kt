@@ -39,17 +39,6 @@ data class ReaderListeningSettings(
 	val highlightMatchPaper: Boolean = true
 )
 
-/**
- * What an edit means for the player, which every book shares: only a changed speed or switching
- * listening off reaches it, never a highlight or page setting.
- */
-internal fun ReaderListeningSettings.playbackCommandsAfter(
-	previous: ReaderListeningSettings
-): List<ReaderReadaloudPlaybackCommand> = listOfNotNull(
-	ReaderReadaloudPlaybackCommand.SetSpeed(playbackSpeed).takeIf { playbackSpeed != previous.playbackSpeed },
-	ReaderReadaloudPlaybackCommand.StopAndReset.takeIf { previous.listeningEnabled && !listeningEnabled }
-)
-
 fun defaultReaderListeningSettings(): ReaderListeningSettings =
 	ReaderListeningSettings(
 		listeningEnabled = true,

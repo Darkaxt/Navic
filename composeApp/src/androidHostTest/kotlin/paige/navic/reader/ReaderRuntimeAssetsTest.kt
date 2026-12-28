@@ -589,7 +589,7 @@ class ReaderRuntimeAssetsTest {
 		assertContains(locationText, "function currentVisibleTextRangeForHref(href = '', preferredDomRange = null)")
 		assertContains(locationText, "readerVisibleTextRangeForDocument(content.doc)")
 		assertContains(locationText, "readerHrefMatches(textHref, targetHref)")
-		assertContains(locationText, "const textHref = section?.href || content?.href || targetHref")
+		assertContains(locationText, "const textHref = readerSectionHref(section) || content?.href || targetHref")
 		assertContains(bridgeText, "mediaOverlayFragmentAlreadyVisible(fragment)")
 		assertContains(applyOverlayFragment, "this.mediaOverlayFragmentAlreadyVisible(fragment)")
 		assertContains(applyOverlayFragment, "media-overlay-follow:visible")

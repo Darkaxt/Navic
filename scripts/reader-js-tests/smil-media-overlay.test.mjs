@@ -1,11 +1,22 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 globalThis.document = { body: {}, getElementById: () => null }
 globalThis.window = { NavicReaderHost: { postMessage() {} } }
 
 const { NavicReaderMediaOverlayMethods } =
   await import('../../composeApp/src/androidMain/assets/reader/navic-reader-media-overlay.js')
+const wordSync =
+  await import('../../composeApp/src/androidMain/assets/reader/navic-reader-wordsync-provenance.js')
+const location = readFileSync(
+  new URL('../../composeApp/src/androidMain/assets/reader/navic-reader-location.js', import.meta.url), 'utf8'
+).replaceAll('\r\n', '\n')
+const reader = readFileSync(
+  new URL('../../composeApp/src/androidMain/assets/reader/navic-reader.js', import.meta.url), 'utf8'
+).replaceAll('\r\n', '\n')
+const { readerHrefMatches, readerSectionHref } =
+  await import('../../composeApp/src/androidMain/assets/reader/navic-reader-identity.js')
 
 const createFakeDoc = sentences => {
   const byId = new Map()
@@ -61,10 +72,11 @@ const createFakeDoc = sentences => {
 }
 
 const createRuntime = ({ visibleStart, visibleEnd, doc, href = 'EPUB/c1.xhtml' }) => {
-  const content = { index: 0, href, doc }
+  // As Foliate's EPUB book and paginator give them: the path is the section's id, contents carry none.
+  const content = { index: 0, doc }
   const runtime = {
     ...NavicReaderMediaOverlayMethods,
-    view: { book: { sections: [{ href }] } },
+    view: { book: { sections: [{ id: href }] } },
     contentEntries: () => [content],
     currentVisibleTextRangeForHref: targetHref =>
       targetHref.endsWith('c1.xhtml') ? { textHref: href, visibleStart, visibleEnd } : null,
@@ -178,7 +190,7 @@ const createFollowRuntime = ({ closed, visibleStart = 0, visibleEnd = 15 }) => {
   const { runtime, content } = createRuntime({ visibleStart, visibleEnd, doc })
   let loads = 0
   runtime.view.book.sections.push({
-    href: 'EPUB/c2.xhtml',
+    id: 'EPUB/c2.xhtml',
     async createDocument() {
       loads += 1
       if (closed instanceof Error) throw closed
@@ -231,7 +243,6 @@ test('aNewerSentenceOrAnOpenedChapterSupersedesTheLookInAClosedOne', async () =>
   runtime.applyOverlayFragment = async next => { applied.push(next.fragmentId) }
   pending = runtime.refuseMediaOverlayOutsideVisiblePage(fragment)
   content.index = 1
-  content.href = 'EPUB/c2.xhtml'
   await pending
   assert.deepEqual([applied, refusals], [['a1'], []])
 })
@@ -259,4 +270,111 @@ test('playedSentencesOfABookWithItsOwnNarrationStayMarked', async () => {
   runtime.readerSettings = { whispersyncHighlightLoading: 'current-cue' }
   runtime.rememberPlayedMediaOverlayFragment(s1, s2)
   assert.deepEqual(played(), [])
+})
+
+test('anIdThatTwoChaptersShareBelongsToTheChapterTheNarrationNames', async () => {
+  const closed = [{ id: 's1', textContent: 'The other first sentence.' }]
+  const { runtime, content, refusals } = createFollowRuntime({ closed })
+  const other = { textHref: 'EPUB/c2.xhtml', fragmentId: 's1' }
+  assert.equal(runtime.mediaOverlayFragmentElementStatus(other).status, 'chapter-not-mounted')
+  assert.equal(runtime.resolveMediaOverlayTextRange(content, other), null)
+  assert.equal(runtime.resolveMediaOverlayTextRange(content, { ...other, textStart: 0, textEnd: 5 }), null)
+  await runtime.refuseMediaOverlayOutsideVisiblePage(other)
+  assert.deepEqual(refusals, ['s1:outside-visible-page'])
+})
+
+test('theVisibleTextOfTheOpenChapterIsNeverThatOfAnotherOne', () => {
+  const body = location.slice(
+    location.indexOf('function currentVisibleTextRangeForHref'), location.indexOf('\nfunction beginControlledRelocation')
+  )
+  const visibleTextRange = new Function(
+    'readerHrefMatches', 'readerSectionHref', 'readerRangeDocument',
+    'readerVisibleTextRangeForDocument', 'readerVisibleTextRangeForDomRange', `${body}; return currentVisibleTextRangeForHref`
+  )(readerHrefMatches, readerSectionHref, () => null, () => ({ visibleStart: 0, visibleEnd: 9 }), () => null)
+  const runtimeWith = section => ({
+    view: { book: { sections: [section] }, renderer: { getContents: () => [{ index: 0, doc: {} }] } },
+  })
+  const epub = runtimeWith({ id: 'EPUB/c1.xhtml' })
+  assert.equal(visibleTextRange.call(epub, 'EPUB/c1.xhtml#s1').textHref, 'EPUB/c1.xhtml')
+  assert.equal(visibleTextRange.call(epub, 'EPUB/c2.xhtml'), undefined)
+  // Formats that number their sections keep answering for the place asked about.
+  assert.equal(visibleTextRange.call(runtimeWith({ id: 0 }), 'part').textHref, 'part')
+})
+
+// The drawing methods of the reader itself, on an overlayer that lists what is drawn.
+const createDrawingRuntime = () => {
+  const method = (name, prefix = '') => {
+    const start = reader.search(new RegExp(`\\n  ${prefix}${name}\\([^\\n]*\\) \\{\\n`))
+    assert.ok(start >= 0, name)
+    return reader.slice(start, reader.indexOf('\n  }\n', start) + 5)
+  }
+  const names = [
+    'paintActiveMediaOverlayFragment', 'rejectOverlayFragment', 'highlightMediaOverlayTextRange',
+    'clampedMediaOverlayProgressEnd', 'clearOverlay',
+  ]
+  const constants = {
+    ...wordSync,
+    ReaderMediaOverlayActiveRangeKey: 'active',
+    ReaderMediaOverlayRangeAttribute: 'data-range',
+    overlayClass: 'overlay',
+    readerTrace() {},
+    readerMediaOverlayUnwrapRangeMarker: () => false,
+    post() {},
+  }
+  const methods = new Function(
+    ...Object.keys(constants),
+    `return { ${[...names.map(name => method(name)), method('applyOverlayFragment', 'async ')].join(',')} }`
+  )(...Object.values(constants))
+  const { runtime, content } = createFollowRuntime({ closed: [], visibleEnd: 26 })
+  const drawn = new Map()
+  content.doc.querySelectorAll = () => []
+  content.overlayer = { add: (key, range) => drawn.set(key, range), remove: key => drawn.delete(key) }
+  const inactive = []
+  delete runtime.rejectOverlayFragment
+  Object.assign(runtime, methods, {
+    readerMediaOverlayHighlightColor: () => 'yellow',
+    readerMediaOverlayHighlightDraw: () => () => {},
+    contentDocuments: () => [content.doc],
+    mediaOverlayActiveFragment: null,
+    mediaOverlayActiveRanges: [],
+    stopMediaOverlayProgressAnimation() {},
+    startMediaOverlayProgressAnimation() {},
+    postMediaOverlayRangeDiagnostic() {},
+    postCueOverlayFragmentActive() {},
+    postOverlayFragmentInactive: (fragment, reason) => inactive.push(`${fragment.fragmentId}:${reason}`),
+  })
+  const marks = () => Array.from(drawn, ([key, range]) =>
+    `${key === 'active' ? 'now' : 'played'}:${range.startContainer.nodeValue}`).sort()
+  return { runtime, marks, inactive }
+}
+
+test('theMarksOnThePageAreThoseOfTheSentencesReadSoFar', async () => {
+  const { runtime, marks, inactive } = createDrawingRuntime()
+  const s1 = { textHref: 'EPUB/c1.xhtml', fragmentId: 's1', clipBeginSeconds: 0, clipEndSeconds: 3 }
+  const s2 = { textHref: 'EPUB/c1.xhtml', fragmentId: 's2', clipBeginSeconds: 3, clipEndSeconds: 6 }
+  const next = { textHref: 'EPUB/c2.xhtml', fragmentId: 'a1', clipBeginSeconds: 0, clipEndSeconds: 3 }
+  const missing = { textHref: 'EPUB/c1.xhtml', fragmentId: 'gone', clipBeginSeconds: 6, clipEndSeconds: 9 }
+
+  await runtime.applyOverlayFragment(s1)
+  await runtime.applyOverlayFragment(s2)
+  assert.deepEqual(marks(), ['now:Second one.', 'played:First sentence.'])
+  await runtime.applyOverlayFragment(missing)
+  assert.deepEqual(marks(), ['played:First sentence.', 'played:Second one.'], 'a sentence without text ends no mark')
+  await runtime.applyOverlayFragment(s1)
+  assert.deepEqual(marks(), ['now:First sentence.'], 'going back removes the later drawings')
+
+  // The next sentence of this chapter is on the next page: the one just read stays marked.
+  await runtime.applyOverlayFragment(s2)
+  runtime.currentVisibleTextRangeForHref = () => ({ visibleStart: 0, visibleEnd: 15 })
+  await runtime.applyOverlayFragment(s1)
+  await runtime.applyOverlayFragment(s2)
+  assert.deepEqual(marks(), ['played:First sentence.'])
+  assert.deepEqual(inactive, ['gone:missing-fragment-element', 's2:outside-visible-page'])
+
+  runtime.readerSettings = { whispersyncHighlightLoading: 'current-cue' }
+  await runtime.applyOverlayFragment(s1)
+  await runtime.applyOverlayFragment(s2)
+  assert.deepEqual(marks(), [])
+  await runtime.applyOverlayFragment(next)
+  assert.deepEqual(marks(), [])
 })

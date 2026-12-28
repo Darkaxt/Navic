@@ -6,6 +6,7 @@ import {
   post,
   readerHrefMatches,
   readerLocationPostKey,
+  readerSectionHref,
   readerTrace,
 } from './navic-reader-helpers.js'
 
@@ -584,7 +585,7 @@ function currentVisibleTextRangeForHref(href = '', preferredDomRange = null) {
   for (const content of contents) {
     const index = Number(content?.index)
     const section = Number.isFinite(index) ? this.view?.book?.sections?.[Math.floor(index)] : null
-    const textHref = section?.href || content?.href || targetHref
+    const textHref = readerSectionHref(section) || content?.href || targetHref
     if (!content?.doc || !textHref) continue
     if (targetHref && textHref && !readerHrefMatches(textHref, targetHref)) continue
     const range = readerVisibleTextRangeForDocument(content.doc) ||

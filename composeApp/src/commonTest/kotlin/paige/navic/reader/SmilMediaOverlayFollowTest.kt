@@ -112,11 +112,7 @@ class SmilMediaOverlayFollowTest {
 			.applyMediaOverlay(fragment).controller
 			.refused(fragment).controller
 			.playing(false).controller
-		val turned = ReaderWhispersyncReducer.reserveUserNavigation(paused)
-
-		val resumed = turned.copy(
-			state = turned.state.copy(whispersync = turned.state.whispersync.copy(pendingCausalIntent = null))
-		).playing(true)
+		val resumed = paused.turnedByHand().playing(true)
 		assertEquals(
 			listOf<ReaderEngineCommand>(ReaderEngineCommand.ApplyMediaOverlay(fragment)),
 			resumed.engineCommands
@@ -151,14 +147,16 @@ class SmilMediaOverlayFollowTest {
 	fun playAfterAPageTurnedByHandNeverPullsTheReaderBack() {
 		val turnPages = ReaderWhispersyncPageBoundaryBehavior.TurnPageAutomatically
 		val fragment = smilFragment("s2", requestId = 2L)
-		fun ReaderController.turnedByHand() = ReaderWhispersyncReducer.reserveUserNavigation(this).let { turned ->
-			turned.copy(state = turned.state.copy(whispersync = turned.state.whispersync.copy(pendingCausalIntent = null)))
-		}
 		val marked = openedReadaloudController(pageBoundary = turnPages, isPlaying = false).marked(fragment)
 		val sought = openedReadaloudController(pageBoundary = turnPages, isPlaying = false)
 			.applyMediaOverlay(fragment).controller.refused(fragment).controller
-		listOf(marked, sought).forEach { paused ->
-			val resumed = paused.turnedByHand().playing(true)
+		listOf(
+			marked.turnedByHand(),
+			sought.turnedByHand(),
+			// The player announced the sentence again while the page was still turning.
+			marked.turnedByHand(whileTurning = { marked(fragment) })
+		).forEach { turned ->
+			val resumed = turned.playing(true)
 			assertEquals(listOf<ReaderEngineCommand>(ReaderEngineCommand.ApplyMediaOverlay(fragment)), resumed.engineCommands)
 			val refused = resumed.controller.refused(fragment)
 			assertTrue(refused.engineCommands.isEmpty())
@@ -166,6 +164,7 @@ class SmilMediaOverlayFollowTest {
 
 			// The next sentence is followed again.
 			val next = smilFragment("s3", requestId = 3L)
+			assertNull(resumed.controller.state.whispersync.pendingCausalIntent, "The turn has settled.")
 			val follow = refused.controller.applyMediaOverlay(next).controller.refused(next)
 			assertIs<ReaderEngineCommand.NavigateTo>(follow.engineCommands.single())
 		}
@@ -190,6 +189,31 @@ class SmilMediaOverlayFollowTest {
 		assertEquals(fragment, waiting.state.unmarkedMediaOverlay)
 		assertTrue(waiting.clearMediaOverlay().controller.playing(true).engineCommands.isEmpty())
 		assertNull(waiting.applyMediaOverlay(smilFragment("s5", requestId = 5L)).controller.state.unmarkedMediaOverlay)
+	}
+
+	/** A page turn as the reader reports it: reserved, relocated, and then its visible text. */
+	private fun ReaderController.turnedByHand(
+		whileTurning: ReaderController.() -> ReaderController = { this }
+	): ReaderController {
+		val reserved = ReaderWhispersyncReducer.reserveUserNavigation(this).whileTurning()
+		val sequence = reserved.state.whispersync.pendingCausalIntent?.sequence
+		val destination = ReaderDestinationCommitIdentity("session-1", 2L)
+		return reserved.onEngineEvent(
+			ReaderEngineEvent.Relocated(
+				locator = ReaderLocator(href = "EPUB/c1.xhtml", pageIndex = 1, pageCount = 2),
+				foliateSessionId = "session-1",
+				causalSequence = sequence,
+				destinationCommitIdentity = destination
+			)
+		).controller.onEngineEvent(
+			ReaderEngineEvent.VisibleTextRange(
+				textHref = "EPUB/c1.xhtml",
+				visibleStart = 100,
+				visibleEnd = 200,
+				causalSequence = sequence,
+				destinationCommitIdentity = destination
+			)
+		).controller
 	}
 
 	private fun ReaderController.marked(fragment: ReaderOverlayFragment): ReaderController =
