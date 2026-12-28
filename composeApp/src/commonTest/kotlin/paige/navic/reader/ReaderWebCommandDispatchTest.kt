@@ -176,7 +176,7 @@ class ReaderWebCommandDispatchTest {
 		sent.clear()
 
 		// The Long strip choice and the drag reset of the switched-off page turn share a frame.
-		send(ReaderEngineCommand.ApplySettings(ReaderSettings(fontSize = 110)))
+		send(ReaderEngineCommand.ApplySettings(ReaderSettings(fontSizePercent = 110)))
 		send(ReaderEngineCommand.ApplySettings(ReaderSettings(flowMode = ReaderFlowScrolled)))
 		send(ReaderEngineCommand.TurnPage(ReaderPageTurnDirection.Next))
 		send(drag(ReaderPageDragPreviewPhase.Cancel))
