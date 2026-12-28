@@ -90,7 +90,12 @@ class ReadaloudPlaybackService : MediaSessionService(), KoinComponent {
 				})
 			}
 		exoPlayer = player
-		val mediaSessionBuilder = MediaSession.Builder(this, player)
+		val sessionPlayer = readaloudSessionPlayer(
+			player = player,
+			isExternalRequest = ::isExternalRequest,
+			onExternalRequest = audiobookPlaybackManager::onExternalRequest
+		)
+		val mediaSessionBuilder = MediaSession.Builder(this, sessionPlayer)
 			.setId(sessionId)
 			.setBitmapLoader(
 				CoilBitmapLoader(this) { uri ->
@@ -122,6 +127,13 @@ class ReadaloudPlaybackService : MediaSessionService(), KoinComponent {
 		exoPlayer?.release()
 		exoPlayer = null
 		super.onDestroy()
+	}
+
+	/** Not asked by the app's own controller. The notification's controller has the app's package too. */
+	private fun isExternalRequest(): Boolean {
+		val session = mediaSession ?: return false
+		val controller = session.controllerForCurrentRequest ?: return false
+		return controller.packageName != packageName || session.isMediaNotificationController(controller)
 	}
 
 	private fun sessionPendingIntent(): PendingIntent? {

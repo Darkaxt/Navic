@@ -1,8 +1,10 @@
 package paige.navic.shared
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import paige.navic.reader.ReaderReadaloudPlaybackCommand
 import paige.navic.reader.ReadaloudPlaybackPlan
 import paige.navic.reader.ReadaloudPlaybackPosition
@@ -22,6 +24,11 @@ data class AudiobookPlaybackTimelineSnapshot(
 interface AudiobookPlaybackManager {
 	val uiState: StateFlow<AudiobookMiniPlayerUiState>
 	val playbackTimelineRevision: StateFlow<Long>
+
+	/** Play, Pause and Stop pressed outside the app: in the notification or on a headset. */
+	val externalRequests: Flow<ReaderReadaloudPlaybackCommand> get() = emptyFlow()
+
+	fun onExternalRequest(command: ReaderReadaloudPlaybackCommand) {}
 
 	fun currentPlaybackTimelineSnapshot(): AudiobookPlaybackTimelineSnapshot?
 

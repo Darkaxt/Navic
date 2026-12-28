@@ -26,22 +26,25 @@ fun ReaderPagePreparationState.readAlongHoldReason(): String? = when {
 internal val ReaderControllerState.narratesItself: Boolean
 	get() = publication?.kind == ReaderPublicationKind.Readaloud && whispersync.timeline == null
 
-/** Pause or Stop pressed while the page hold has a book's own narration: the release leaves it so. */
-internal fun ReaderController.onOwnNarrationCommand(command: ReaderReadaloudPlaybackCommand): ReaderControllerStep =
-	if (
-		state.whispersync.pageHoldReason == null || !state.narratesItself ||
-		(command != ReaderReadaloudPlaybackCommand.Pause && command != ReaderReadaloudPlaybackCommand.StopAndReset)
-	) {
-		ReaderControllerStep(this)
-	} else {
-		ReaderControllerStep(
-			copy(
-				state = state.copy(
-					whispersync = state.whispersync.copy(userPaused = true, pageHoldResumePending = false)
-				)
-			)
-		)
+/**
+ * What the user asks of the player itself: with the buttons of a book that narrates itself, or for any
+ * book from the notification or a headset. The player only reports that it stopped, which the hold's own
+ * pause does too. A pause, a stop or switching the sync off during a hold is kept when the page is ready.
+ */
+internal fun ReaderController.onNarrationRequest(command: ReaderReadaloudPlaybackCommand): ReaderControllerStep {
+	val current = state.whispersync
+	val stops = command == ReaderReadaloudPlaybackCommand.Pause ||
+		command == ReaderReadaloudPlaybackCommand.StopAndReset ||
+		command == ReaderReadaloudPlaybackCommand.SetSyncEnabled(false)
+	val next = when {
+		stops && current.pageHoldReason != null ->
+			current.copy(userPaused = true, pageHoldResumePending = false)
+		command == ReaderReadaloudPlaybackCommand.Play && current.userPaused ->
+			current.copy(userPaused = false, userPausedDestinationCommitIdentity = null)
+		else -> return ReaderControllerStep(this)
 	}
+	return ReaderControllerStep(copy(state = state.copy(whispersync = next)))
+}
 
 /**
  * Read-along audio plays only over a READY page. The host reports page readiness here; the

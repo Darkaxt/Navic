@@ -2,6 +2,7 @@ package paige.navic.shared
 
 import android.app.Application
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,7 @@ class AndroidAudiobookPlaybackManager(
 	private val _playbackTimelineRevision = MutableStateFlow(0L)
 	override val playbackTimelineRevision: StateFlow<Long> =
 		_playbackTimelineRevision.asStateFlow()
+	override val externalRequests = MutableSharedFlow<ReaderReadaloudPlaybackCommand>(extraBufferCapacity = 16)
 	private var playbackSessionGeneration = 0L
 	private val controller = ReadaloudAudioController(
 		context = application,
@@ -66,6 +68,10 @@ class AndroidAudiobookPlaybackManager(
 				}
 			}
 		}
+	}
+
+	override fun onExternalRequest(command: ReaderReadaloudPlaybackCommand) {
+		externalRequests.tryEmit(command)
 	}
 
 	override fun currentPlaybackTimelineSnapshot(): AudiobookPlaybackTimelineSnapshot? =

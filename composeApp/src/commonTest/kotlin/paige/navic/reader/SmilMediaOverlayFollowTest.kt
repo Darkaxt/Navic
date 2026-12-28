@@ -250,10 +250,14 @@ class SmilMediaOverlayFollowTest {
 
 	@Test
 	fun pauseOrStopPressedBeforeThePlayerReportsTheHoldIsKept() {
-		listOf(ReaderReadaloudPlaybackCommand.Pause, ReaderReadaloudPlaybackCommand.StopAndReset).forEach { command ->
+		listOf(
+			ReaderReadaloudPlaybackCommand.Pause,
+			ReaderReadaloudPlaybackCommand.StopAndReset,
+			ReaderReadaloudPlaybackCommand.SetSyncEnabled(false)
+		).forEach { command ->
 			val held = ReaderCoordinator(controller = openedReadaloudController())
 				.dispatch { onWhispersyncPageReadiness("blocking-initial-preparation") }.coordinator
-			val pressed = held.dispatch { onOwnNarrationCommand(command) }.coordinator
+			val pressed = held.dispatch { onNarrationRequest(command) }.coordinator
 				// The player's last report from before the pause arrives late.
 				.dispatch { playing(true) }.coordinator
 				.dispatch { playing(false) }.coordinator
@@ -266,6 +270,23 @@ class SmilMediaOverlayFollowTest {
 				.dispatch { onWhispersyncPageReadiness(null) }
 			assertEquals(ReaderReadaloudPlaybackCommand.Play, next.readaloudPlaybackCommand)
 		}
+	}
+
+	@Test
+	fun aRequestAfterTheHoldHasPausedThePlayerCounts() {
+		val held = ReaderCoordinator(controller = openedReadaloudController())
+			.dispatch { onWhispersyncPageReadiness("blocking-initial-preparation") }.coordinator
+			.dispatch { playing(false) }.coordinator
+		val paused = held.dispatch { onNarrationRequest(ReaderReadaloudPlaybackCommand.Pause) }.coordinator
+		assertNull(paused.dispatch { onWhispersyncPageReadiness(null) }.readaloudPlaybackCommand)
+
+		// Play from a headset meanwhile takes the pause back; the hold stops it until the page is ready.
+		val played = paused.dispatch { onNarrationRequest(ReaderReadaloudPlaybackCommand.Play) }.coordinator
+			.dispatch { playing(true) }
+		assertEquals(ReaderReadaloudPlaybackCommand.Pause, played.readaloudPlaybackCommand)
+		val released = played.coordinator.dispatch { playing(false) }.coordinator
+			.dispatch { onWhispersyncPageReadiness(null) }
+		assertEquals(ReaderReadaloudPlaybackCommand.Play, released.readaloudPlaybackCommand)
 	}
 
 	@Test
