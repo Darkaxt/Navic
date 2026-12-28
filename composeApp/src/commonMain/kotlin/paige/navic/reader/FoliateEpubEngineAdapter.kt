@@ -390,17 +390,17 @@ sealed class FoliateWebViewEngineAdapter(
 		forceDispatch: Boolean
 	): ReaderEngineStep {
 		val nextCommandKey = if (forceDispatch) currentCommandKey + 1L else currentCommandKey
+		val install = ReaderEngineHostCommand.FoliateBridge(ReaderBridgeCommand.InstallRawTextProvenance(descriptor))
 		val nextViewState = currentViewState?.copy(
 			rawTextProvenanceDescriptors =
 				currentViewState.rawTextProvenanceDescriptors.filterNot { it.id == descriptor.id } + descriptor,
-			command = if (forceDispatch) {
-				ReaderEngineHostCommand.FoliateBridge(
-					ReaderBridgeCommand.InstallRawTextProvenance(descriptor)
-				)
+			command = if (forceDispatch) install else currentViewState.command,
+			commandKey = nextCommandKey,
+			recentCommands = if (forceDispatch) {
+				currentViewState.recentCommands.withRecent(nextCommandKey, install)
 			} else {
-				currentViewState.command
-			},
-			commandKey = nextCommandKey
+				currentViewState.recentCommands
+			}
 		) ?: return ReaderEngineStep(this)
 		return ReaderEngineStep(
 			engine = copyEngine(nextViewState, nextCommandKey),
@@ -410,9 +410,11 @@ sealed class FoliateWebViewEngineAdapter(
 
 	private fun dispatch(command: ReaderBridgeCommand): ReaderEngineStep {
 		val nextCommandKey = currentCommandKey + 1L
+		val hostCommand = ReaderEngineHostCommand.FoliateBridge(command)
 		val nextViewState = currentViewState?.copy(
-			command = ReaderEngineHostCommand.FoliateBridge(command),
-			commandKey = nextCommandKey
+			command = hostCommand,
+			commandKey = nextCommandKey,
+			recentCommands = currentViewState.recentCommands.withRecent(nextCommandKey, hostCommand)
 		) ?: return ReaderEngineStep(this)
 		return ReaderEngineStep(
 			engine = copyEngine(

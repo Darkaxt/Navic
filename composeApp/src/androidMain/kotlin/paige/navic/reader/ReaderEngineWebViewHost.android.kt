@@ -32,6 +32,7 @@ import paige.navic.reader.ReaderBridgeDispatchCommand
 import paige.navic.reader.ReaderBridgeEvent
 import paige.navic.reader.ReaderEngineHostCommand
 import paige.navic.reader.ReaderEngineHostEvent
+import paige.navic.reader.ReaderEngineRecentCommand
 import paige.navic.reader.ReaderJavascriptBridge
 import paige.navic.reader.ReaderLocator
 import paige.navic.reader.ReaderPublicationCachePathPrefix
@@ -212,6 +213,7 @@ actual fun ReaderEngineWebViewHost(
 	rawTextProvenanceDescriptors: List<ReaderRawTextProvenanceDescriptor>,
 	command: ReaderEngineHostCommand?,
 	commandKey: Long,
+	recentCommands: List<ReaderEngineRecentCommand>,
 	onEvent: (ReaderEngineHostEvent) -> Unit,
 	modifier: Modifier
 ) {
@@ -282,6 +284,7 @@ actual fun ReaderEngineWebViewHost(
 	val currentRawTextProvenanceDescriptors by rememberUpdatedState(rawTextProvenanceDescriptors)
 	val currentCommands by rememberUpdatedState(command.toReaderBridgeCommandsWithEngineNativeTapZones())
 	val currentCommandKey by rememberUpdatedState(commandKey)
+	val currentRecentCommands by rememberUpdatedState(recentCommands)
 	var webView by remember { mutableStateOf<WebView?>(null) }
 	var webViewGeneration by remember { mutableStateOf(0) }
 	var commandDispatchState by remember {
@@ -404,6 +407,7 @@ actual fun ReaderEngineWebViewHost(
 			openCommand = currentOpenCommand,
 			commands = currentCommands,
 			commandKey = currentCommandKey,
+			recentCommands = currentRecentCommands.map { it.key to it.command.command.withEngineNativeTapZones() },
 			rawTextProvenanceDescriptors = currentRawTextProvenanceDescriptors
 		)
 		commandDispatchState = step.state

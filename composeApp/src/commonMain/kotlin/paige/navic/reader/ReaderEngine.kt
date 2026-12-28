@@ -373,7 +373,8 @@ sealed interface ReaderEngineViewState {
 		val startLocator: ReaderLocator?,
 		val rawTextProvenanceDescriptors: List<ReaderRawTextProvenanceDescriptor> = emptyList(),
 		val command: ReaderEngineHostCommand? = null,
-		val commandKey: Long = 0L
+		val commandKey: Long = 0L,
+		val recentCommands: List<ReaderEngineRecentCommand> = emptyList()
 	) : ReaderEngineViewState
 }
 

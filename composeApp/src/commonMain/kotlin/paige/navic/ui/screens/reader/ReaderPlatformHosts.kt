@@ -8,6 +8,7 @@ import paige.navic.reader.ReaderBookPreparationProgress
 import paige.navic.reader.ReaderEngineCommand
 import paige.navic.reader.ReaderEngineHostCommand
 import paige.navic.reader.ReaderEngineHostEvent
+import paige.navic.reader.ReaderEngineRecentCommand
 import paige.navic.reader.ReaderPageDragPreviewPhase
 import paige.navic.reader.ReaderPageOperationPolicy
 import paige.navic.reader.ReaderPagePreparationState
@@ -107,6 +108,7 @@ expect fun ReaderEngineWebViewHost(
 	rawTextProvenanceDescriptors: List<ReaderRawTextProvenanceDescriptor> = emptyList(),
 	command: ReaderEngineHostCommand? = null,
 	commandKey: Long = 0L,
+	recentCommands: List<ReaderEngineRecentCommand> = emptyList(),
 	onEvent: (ReaderEngineHostEvent) -> Unit,
 	modifier: Modifier = Modifier
 )

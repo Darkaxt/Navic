@@ -77,11 +77,21 @@ fun ReaderWebCommandDispatchState.commandsForReadyReaderRuntime(
 	openCommand: ReaderBridgeCommand.OpenPublication,
 	commands: List<ReaderBridgeCommand>,
 	commandKey: Long,
-	rawTextProvenanceDescriptors: List<ReaderRawTextProvenanceDescriptor> = emptyList()
+	rawTextProvenanceDescriptors: List<ReaderRawTextProvenanceDescriptor> = emptyList(),
+	recentCommands: List<Pair<Long, ReaderBridgeCommand>> = emptyList()
 ): ReaderWebCommandDispatchStep {
 	val publicationChanged = this.publicationKey != publicationKey
 	val generationChanged = this.runtimeGeneration != runtimeGeneration
-	val explicitProvenanceInstalls = commands
+	// Commands replaced by a newer one before this host saw them. A new publication, or a rebuilt
+	// host for the same one, cannot tell which were sent and starts from its open command.
+	val missedCommands = if (publicationChanged) {
+		emptyList()
+	} else {
+		recentCommands
+			.filter { (key, _) -> key > (lastCommandKey ?: 0L) && key < commandKey - commands.lastIndex }
+			.withoutSupersededBy(commands)
+	}
+	val explicitProvenanceInstalls = (missedCommands.map { it.second } + commands)
 		.filterIsInstance<ReaderBridgeCommand.InstallRawTextProvenance>()
 		.map(ReaderBridgeCommand.InstallRawTextProvenance::descriptor)
 	val commandKeys = commands.indices.map { index ->
@@ -158,7 +168,7 @@ fun ReaderWebCommandDispatchState.commandsForReadyReaderRuntime(
 	if (shouldQueueCurrentCommands) {
 		nextState = nextState.copy(
 			lastCommandKey = commandKey,
-			pendingCommands = nextState.pendingCommands + commands.zip(commandKeys).map { (command, key) ->
+			pendingCommands = nextState.pendingCommands + (missedCommands + commandKeys.zip(commands)).map { (key, command) ->
 				ReaderWebPendingCommand(
 					dispatch = ReaderBridgeDispatchCommand(
 						id = "reader-command-${nextState.publicationSequence}-$key",
@@ -191,4 +201,25 @@ fun ReaderWebCommandDispatchState.commandsForReadyReaderRuntime(
 		state = nextState,
 		commands = commands
 	)
+}
+
+/** Drops a missed command that a newer one replaces, so no old mark or setting flashes by. */
+private fun List<Pair<Long, ReaderBridgeCommand>>.withoutSupersededBy(
+	newest: List<ReaderBridgeCommand>
+): List<Pair<Long, ReaderBridgeCommand>> =
+	filterIndexed { index, (_, command) ->
+		(drop(index + 1).map { it.second } + newest).none(command::isReplacedBy)
+	}
+
+private fun ReaderBridgeCommand.isReplacedBy(newer: ReaderBridgeCommand): Boolean = when (this) {
+	is ReaderBridgeCommand.ApplySettings -> newer is ReaderBridgeCommand.ApplySettings
+	is ReaderBridgeCommand.ApplyHighlights -> newer is ReaderBridgeCommand.ApplyHighlights
+	is ReaderBridgeCommand.ReplaceWhispersyncCueMap -> newer is ReaderBridgeCommand.ReplaceWhispersyncCueMap
+	is ReaderBridgeCommand.ApplyOverlayFragment,
+	ReaderBridgeCommand.ClearOverlay ->
+		newer is ReaderBridgeCommand.ApplyOverlayFragment || newer == ReaderBridgeCommand.ClearOverlay
+	is ReaderBridgeCommand.UpdateOverlayFragmentProgress ->
+		newer is ReaderBridgeCommand.UpdateOverlayFragmentProgress ||
+			newer is ReaderBridgeCommand.ApplyOverlayFragment || newer == ReaderBridgeCommand.ClearOverlay
+	else -> false
 }

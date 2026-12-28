@@ -107,6 +107,7 @@ private fun ReaderEngineContent(
 				rawTextProvenanceDescriptors = engineRenderer.rawTextProvenanceDescriptors,
 				command = engineRenderer.command,
 				commandKey = engineRenderer.commandKey,
+				recentCommands = engineRenderer.recentCommands,
 				onEvent = onEngineHostEvent,
 				modifier = modifier
 			)

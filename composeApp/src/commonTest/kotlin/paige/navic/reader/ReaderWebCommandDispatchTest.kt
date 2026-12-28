@@ -139,6 +139,57 @@ class ReaderWebCommandDispatchTest {
 	}
 
 	@Test
+	fun commandsReplacedWithinOneFrameAreStillSentInOrder() {
+		fun drag(phase: ReaderPageDragPreviewPhase) = ReaderEngineCommand.PreviewPageDrag(0.0, 0.0, 100.0, 100.0, phase)
+		var engine: ReaderEngine = FoliateEpubEngineAdapter().onCommand(
+			ReaderEngineCommand.OpenPublication(
+				ReaderEngineOpenRequest(
+					publication = ReaderPublicationIdentity(bookId = "1", resourceHref = "1.epub"),
+					url = firstOpen.url
+				)
+			)
+		).engine
+		var view = ReaderEngineViewState.Empty as ReaderEngineViewState
+		fun send(command: ReaderEngineCommand) {
+			val step = engine.onCommand(command)
+			engine = step.engine
+			view = step.viewState
+		}
+		var state = ReaderWebCommandDispatchState()
+		val sent = mutableListOf<ReaderBridgeCommand>()
+		// One pass of the host after a frame: it sees only the newest view state.
+		fun frame() {
+			val shown = view as ReaderEngineViewState.WebViewPublication
+			repeat(12) {
+				val step = state.commandsForReadyReaderRuntime(
+					runtimeGeneration = 1, publicationKey = "book-1", openCommand = firstOpen,
+					commands = listOfNotNull((shown.command as? ReaderEngineHostCommand.FoliateBridge)?.command),
+					commandKey = shown.commandKey,
+					recentCommands = shown.recentCommands.map { it.key to it.command.command }
+				)
+				state = step.commands.fold(step.state) { next, dispatch -> next.acknowledge(dispatch.id) }
+				sent += step.commands.map { it.command }
+			}
+		}
+		send(ReaderEngineCommand.ClearSearch)
+		frame()
+		sent.clear()
+
+		// The Long strip choice and the drag reset of the switched-off page turn share a frame.
+		send(ReaderEngineCommand.ApplySettings(ReaderSettings(fontSize = 110)))
+		send(ReaderEngineCommand.ApplySettings(ReaderSettings(flowMode = ReaderFlowScrolled)))
+		send(ReaderEngineCommand.TurnPage(ReaderPageTurnDirection.Next))
+		send(drag(ReaderPageDragPreviewPhase.Cancel))
+		frame()
+		frame()
+
+		assertEquals(3, sent.size)
+		assertEquals(ReaderFlowScrolled, (sent[0] as ReaderBridgeCommand.ApplySettings).settings.flowMode)
+		assertEquals(ReaderBridgeCommand.NextPage, sent[1])
+		assertTrue(sent[2] is ReaderBridgeCommand.PreviewPageDrag)
+	}
+
+	@Test
 	fun duplicateReadyInSameGenerationDoesNotExecutePendingCommandsTwice() {
 		val command = ReaderBridgeCommand.NextPage
 		val first = ReaderWebCommandDispatchState().commandsForReadyReaderRuntime(

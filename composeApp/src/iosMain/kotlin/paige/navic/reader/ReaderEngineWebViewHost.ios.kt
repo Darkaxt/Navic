@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import paige.navic.reader.ReaderEngineHostCommand
 import paige.navic.reader.ReaderEngineHostEvent
+import paige.navic.reader.ReaderEngineRecentCommand
 import paige.navic.reader.ReaderPublicationKind
 import paige.navic.reader.ReaderRawTextProvenanceDescriptor
 import paige.navic.reader.ReaderSettings
@@ -28,6 +29,7 @@ actual fun ReaderEngineWebViewHost(
 	rawTextProvenanceDescriptors: List<ReaderRawTextProvenanceDescriptor>,
 	command: ReaderEngineHostCommand?,
 	commandKey: Long,
+	recentCommands: List<ReaderEngineRecentCommand>,
 	onEvent: (ReaderEngineHostEvent) -> Unit,
 	modifier: Modifier
 ) {

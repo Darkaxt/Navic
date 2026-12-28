@@ -11,6 +11,21 @@ sealed interface ReaderEngineHostCommand {
 	}
 }
 
+/**
+ * A command with its number. The screen shows only the newest [ReaderEngineHostCommand], so two
+ * commands within one frame would lose the first; the host finds it here and still sends it.
+ */
+data class ReaderEngineRecentCommand(val key: Long, val command: ReaderEngineHostCommand.FoliateBridge)
+
+/** Appends a numbered command; the host reads the list every frame, so a short history is enough. */
+internal fun List<ReaderEngineRecentCommand>.withRecent(
+	key: Long,
+	command: ReaderEngineHostCommand.FoliateBridge
+): List<ReaderEngineRecentCommand> =
+	(this + ReaderEngineRecentCommand(key, command)).takeLast(ReaderEngineRecentCommandLimit)
+
+private const val ReaderEngineRecentCommandLimit = 64
+
 sealed interface ReaderEngineHostEvent {
 	data class FoliateBridge(val event: ReaderBridgeEvent) : ReaderEngineHostEvent
 	data class SettingsPresentationCommitted(val snapshotKey: Int) : ReaderEngineHostEvent
@@ -31,7 +46,8 @@ sealed interface ReaderEngineRenderer {
 		val startLocator: ReaderLocator?,
 		val rawTextProvenanceDescriptors: List<ReaderRawTextProvenanceDescriptor>,
 		val command: ReaderEngineHostCommand?,
-		val commandKey: Long
+		val commandKey: Long,
+		val recentCommands: List<ReaderEngineRecentCommand> = emptyList()
 	) : ReaderEngineRenderer {
 		companion object {
 			fun from(viewState: ReaderEngineViewState.WebViewPublication): FoliatePublication =
@@ -47,7 +63,8 @@ sealed interface ReaderEngineRenderer {
 					startLocator = viewState.startLocator,
 					rawTextProvenanceDescriptors = viewState.rawTextProvenanceDescriptors,
 					command = viewState.command,
-					commandKey = viewState.commandKey
+					commandKey = viewState.commandKey,
+					recentCommands = viewState.recentCommands
 				)
 		}
 	}
