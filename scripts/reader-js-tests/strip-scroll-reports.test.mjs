@@ -1,0 +1,84 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+// Runs the paginator's own scroll listener, #scrollTo and #afterScroll on a small fake container.
+const source = readFileSync(new URL(
+  '../../composeApp/src/androidMain/assets/reader/vendor/foliate-js/paginator.js', import.meta.url), 'utf8')
+  .replaceAll('\r\n', '\n')
+
+const between = (start, end) => {
+  const from = source.indexOf(start)
+  assert.ok(from >= 0, `missing: ${start}`)
+  const to = source.indexOf(end, from)
+  assert.ok(to > from, `missing: ${end}`)
+  return source.slice(from, to + end.length)
+}
+const listener = between("container.addEventListener('scroll', debounce(() => {", '}, 250))')
+  .replace("container.addEventListener('scroll', debounce(", 'this.settle = ')
+  .replace(/, 250\)\)$/, '')
+const scrollTo = between('    async #scrollTo(offset, reason, smooth) {', '\n    }\n')
+const afterScroll = between('    #afterScroll(reason) {', '\n    }\n')
+const field = between('    #anchoredPosition', '\n')
+
+const Strip = new Function('CustomEvent', `return class {
+  #view = { committed: true }; #index = 0; #anchor = null; #lastVisibleRange; #scrollBounds
+  #vertical = false; #header = { style: {} }
+  ${field}
+  scrolled = true; size = 900; viewSize = 3000; atStart = false; atEnd = false
+  position = 0; reports = []
+  constructor() { const scrollTarget = () => true; ${listener} }
+  get start() { return this.position }
+  get containerPosition() { return this.position }
+  // As the browser does: past the end stays at the end, and only a real move fires a scroll event.
+  set containerPosition(value) {
+    const next = Math.min(Math.max(value, 0), this.viewSize - this.size)
+    this.moved = next !== this.position
+    this.position = next
+  }
+  hasAttribute() { return false }
+  dispatchEvent(event) { this.reports.push([event.detail.reason, this.position]) }
+  #invalidateTextPageCommit() {}
+  #getVisibleRange() { return { at: this.position } }
+  ${scrollTo}
+  ${afterScroll}
+  async place(offset, reason) {
+    this.moved = false
+    await this.#scrollTo(offset, reason)
+    if (this.moved) this.settle()
+  }
+  scrollByUser(offset) { this.position = offset; this.settle() }
+  get anchor() { return this.#anchor }
+}`)(class { constructor(type, init) { this.type = type; this.detail = init.detail } })
+
+test('theFirstScrollAfterAnEdgeTurnThatMovedNothingIsReported', async () => {
+  const strip = new Strip()
+  strip.scrollByUser(2100)
+  await strip.place(2700, 'page-turn:next')
+  strip.scrollByUser(1500)
+  assert.deepEqual(strip.reports, [['scroll', 2100], ['page-turn:next', 2100], ['scroll', 1500]])
+  assert.deepEqual(strip.anchor, { at: 1500 })
+})
+
+test('theFirstScrollAfterReopeningAtTheSamePlaceIsReported', async () => {
+  const strip = new Strip()
+  await strip.place(0, 'anchor')
+  strip.scrollByUser(600)
+  assert.deepEqual(strip.reports, [['anchor', 0], ['scroll', 600]])
+})
+
+test('theAppsOwnMoveIsReportedOnceAndKeepsItsAnchor', async () => {
+  const strip = new Strip()
+  await strip.place(900, 'navigation')
+  strip.settle()
+  assert.deepEqual(strip.reports, [['navigation', 900]])
+  assert.equal(strip.anchor, null)
+})
+
+test('scrollingAwayAndBackToThePlaceTheAppChoseIsReportedBothTimes', async () => {
+  const strip = new Strip()
+  await strip.place(900, 'navigation')
+  strip.scrollByUser(1500)
+  strip.scrollByUser(900)
+  assert.deepEqual(strip.reports, [['navigation', 900], ['scroll', 1500], ['scroll', 900]])
+})

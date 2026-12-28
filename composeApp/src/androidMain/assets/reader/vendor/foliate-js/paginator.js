@@ -831,7 +831,9 @@ export class Paginator extends HTMLElement {
     #activeTextPageCommitReceipt = null
     #textPageVisibleContent = new WeakMap()
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
-    #justAnchored = false
+    // Navic: where the app itself last put the page; a scroll that ends elsewhere is the user's.
+    // A flag stayed set when nothing moved (an edge turn), and swallowed the next real scroll.
+    #anchoredPosition = null
     #locked = false // while true, prevent any further navigation
     #destroyed = false
     #styles
@@ -968,10 +970,8 @@ export class Paginator extends HTMLElement {
             })
             container.addEventListener('scroll', debounce(() => {
                 if (!scrollTarget()) return
-                if (this.scrolled) {
-                    if (this.#justAnchored) this.#justAnchored = false
-                    else this.#afterScroll('scroll')
-                }
+                if (this.scrolled && this.#anchoredPosition !== this.containerPosition)
+                    this.#afterScroll('scroll')
             }, 250))
         }
 
@@ -1624,9 +1624,10 @@ export class Paginator extends HTMLElement {
         this.#lastVisibleRange = range
         // don't set new anchor if relocation was to scroll to anchor
         if (reason !== 'selection' && reason !== 'navigation' && reason !== 'anchor' &&
-            !String(reason || '').startsWith('page-turn'))
+            !String(reason || '').startsWith('page-turn')) {
             this.#anchor = range
-        else this.#justAnchored = true
+            this.#anchoredPosition = null
+        } else this.#anchoredPosition = this.containerPosition
 
         const index = this.#index
         const detail = { reason, range, index }
