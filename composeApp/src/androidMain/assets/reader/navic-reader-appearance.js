@@ -910,19 +910,16 @@ function applyReaderDirection(direction, rerender = true) {
   for (const doc of this.contentDocuments()) {
     applyReaderDocumentRenderDirection(doc, normalized)
   }
+  if (!rerender) return
   const renderer = this.view?.renderer
-  if (this.view?.isFixedLayout === true && renderer && this.view?.book) {
-    const targetRtl = this.view.book.dir === 'rtl'
-    if (Boolean(renderer.rtl) !== targetRtl) {
-      const currentIndex = this.fixedLayoutCurrentPageIndex()
-      renderer.open?.(this.view.book)
-      if (rerender && currentIndex != null && currentIndex >= 0) {
-        void renderer.goTo?.({ index: currentIndex })
-      }
-    }
+  if (this.view?.isFixedLayout === true && this.view.book && renderer?.open) {
+    if (Boolean(renderer.rtl) === (this.view.book.dir === 'rtl')) return
+    const currentIndex = renderer.index
+    renderer.open(this.view.book)
+    if (currentIndex >= 0) void renderer.goTo({ index: currentIndex })
     return
   }
-  if (rerender) renderer?.render?.()
+  renderer?.render?.()
 }
 
 function applyDocumentDirection(doc, direction) {

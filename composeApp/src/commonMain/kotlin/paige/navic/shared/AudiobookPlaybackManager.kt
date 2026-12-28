@@ -25,7 +25,7 @@ interface AudiobookPlaybackManager {
 	val uiState: StateFlow<AudiobookMiniPlayerUiState>
 	val playbackTimelineRevision: StateFlow<Long>
 
-	/** Play, Pause and Stop pressed outside the app: in the notification or on a headset. */
+	/** Play, Pause and Stop from outside the app: the notification, a headset, headphones unplugged. */
 	val externalRequests: Flow<ReaderReadaloudPlaybackCommand> get() = emptyFlow()
 
 	fun onExternalRequest(command: ReaderReadaloudPlaybackCommand) {}

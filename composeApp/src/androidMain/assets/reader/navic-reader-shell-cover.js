@@ -141,6 +141,8 @@ function hasNonCoverReadableContent() {
 
 
 function sectionTargetsCover(section, index) {
+  // A PDF's or comic's first page is a page, whatever its file is called.
+  if (this.view?.isFixedLayout === true) return false
   return readerSectionLooksLikeCover(section, index) || this.suppressedCoverSectionIndexes.has(index)
 }
 

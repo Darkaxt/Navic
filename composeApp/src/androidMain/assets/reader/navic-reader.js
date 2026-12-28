@@ -580,6 +580,8 @@ class NavicReaderRuntime {
       if (settings) this.applySettings(settings, true)
       this.applyReaderViewportLayout('view-created')
       await this.view.open(url)
+      // The settings came before the book: a comic's pages are paired for its direction now, not while they load.
+      if (this.view.isFixedLayout) this.applyReaderDirection(this.readerDirectionModeValue)
       this.attachLiveTextPageCommitInvalidationListener()
       this.attachSurfacePaperTextureScrollSync()
       this.applyReaderViewportLayout('view-opened')

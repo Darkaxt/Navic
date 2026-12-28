@@ -116,6 +116,11 @@ export class FixedLayout extends HTMLElement {
     #right
     #center
     #side
+    // The side asked for: it names the page while its spread is still loading.
+    #askedSide
+    // Counts the spreads asked for: a load that was overtaken draws and reports nothing.
+    #load = 0
+    #overtake = () => {}
     #zoom
     #pageGap = 0
     #cropBorders = false
@@ -313,21 +318,28 @@ export class FixedLayout extends HTMLElement {
             if (this.#right) transform(right)
         }
     }
-    async #showSpread({ left, right, center, side }) {
+    async #showSpread({ left, right, center, load }) {
+        if (load !== this.#load) return
         this.#clearFrames()
         this.#left = null
         this.#right = null
         this.#center = null
         this.#side = null
         if (center) {
-            this.#center = await this.#createFrame(center)
+            const frame = await this.#createFrame(center)
+            if (load !== this.#load) return
+            this.#center = frame
             this.#side = 'center'
             this.#render()
         } else {
-            this.#left = await this.#createFrame(left)
-            this.#right = await this.#createFrame(right)
+            const frame = await this.#createFrame(left)
+            if (load !== this.#load) return
+            this.#left = frame
+            const other = await this.#createFrame(right)
+            if (load !== this.#load) return
+            this.#right = other
             this.#side = this.#left.blank ? 'right'
-                : this.#right.blank ? 'left' : side
+                : this.#right.blank ? 'left' : this.#askedSide
             this.#render()
         }
     }
@@ -350,6 +362,8 @@ export class FixedLayout extends HTMLElement {
     open(book) {
         this.book = book
         this.#index = -1
+        this.#load++
+        this.#overtake()
         const { rendition } = book
         this.spread = rendition?.spread
         this.defaultViewport = rendition?.viewport
@@ -396,7 +410,7 @@ export class FixedLayout extends HTMLElement {
     get index() {
         const spread = this.#spreads?.[this.#index]
         if (!spread) return -1
-        const section = spread.center ?? (this.#side === 'left'
+        const section = spread.center ?? ((this.#side ?? this.#askedSide) === 'left'
             ? spread.left ?? spread.right : spread.right ?? spread.left)
         return this.book.sections.indexOf(section)
     }
@@ -433,6 +447,7 @@ export class FixedLayout extends HTMLElement {
     }
     async goToSpread(index, side, reason) {
         if (index < 0 || index > this.#spreads.length - 1) return false
+        this.#askedSide = side
         if (index === this.#index) {
             this.#side = this.#center ? 'center'
                 : this.#left?.blank ? 'right'
@@ -442,21 +457,21 @@ export class FixedLayout extends HTMLElement {
             return
         }
         this.#index = index
-        const spread = this.#spreads[index]
-        if (spread.center) {
-            const index = this.book.sections.indexOf(spread.center)
-            const src = await spread.center?.load?.()
-            await this.#showSpread({ center: { index, src } })
-        } else {
-            const indexL = this.book.sections.indexOf(spread.left)
-            const indexR = this.book.sections.indexOf(spread.right)
-            const srcL = await spread.left?.load?.()
-            const srcR = await spread.right?.load?.()
-            const left = { index: indexL, src: srcL }
-            const right = { index: indexR, src: srcR }
-            await this.#showSpread({ left, right, side })
-        }
+        const load = ++this.#load
+        this.#overtake()
+        // A frame that is taken away never loads, so an overtaken load has to be told.
+        const overtaken = new Promise(resolve => { this.#overtake = resolve })
+        await Promise.race([this.#loadSpread(this.#spreads[index], load), overtaken])
+        if (load !== this.#load) return
         this.#reportLocation(reason)
+    }
+    async #loadSpread(spread, load) {
+        const frame = async section => ({
+            index: this.book.sections.indexOf(section),
+            src: await section?.load?.(),
+        })
+        if (spread.center) await this.#showSpread({ center: await frame(spread.center), load })
+        else await this.#showSpread({ left: await frame(spread.left), right: await frame(spread.right), load })
     }
     async select(target) {
         await this.goTo(target)

@@ -77,6 +77,12 @@ class ReadaloudPlaybackService : MediaSessionService(), KoinComponent {
 				)
 				setMediaNotificationProvider(notificationProvider)
 				addListener(object : Player.Listener {
+					override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+						if (isReadaloudInterruption(playWhenReady, reason)) {
+							audiobookPlaybackManager.onExternalRequest(ReaderReadaloudPlaybackCommand.Pause)
+						}
+					}
+
 					override fun onPlayerError(error: PlaybackException) {
 						Logger.e(
 							ReadaloudPlaybackLogTag,

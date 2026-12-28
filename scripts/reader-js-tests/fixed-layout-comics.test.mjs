@@ -203,6 +203,7 @@ const createComicRuntime = ({ pageCount, width, height, dir = 'ltr', spread = un
   // Mirrors navic-reader.js onLoad -> applyReaderViewportLayout -> setAttribute('zoom', ...).
   renderer.addEventListener('load', () => {
     runtime.applyReaderViewportLayout('load')
+    runtime.applyReaderDirection(runtime.readerDirectionModeValue, false)
   })
   renderer.addEventListener('relocate', event => {
     runtime.lastRelocateDetail = event.detail
@@ -307,6 +308,43 @@ test('applyReaderDirection rebuilds comic spreads when toggling LTR to RTL', asy
   // In RTL, spread 1 has page 3 (index 2) on the left and page 2 (index 1) on the right.
   assert.deepEqual(visiblePageIndices(renderer), [2, 1])
   assert.equal(renderer.index, 1)
+})
+
+test('a comic without a direction opens right to left at its saved page', async () => {
+  for (const [width, height, shown] of [[1480, 924, [4, 3]], [924, 1480, [3]]]) {
+    // The reader's saved direction is known, the book was just opened left to right.
+    const { runtime, renderer, relocations } = createComicRuntime({ pageCount: 6, width, height, dir: '' })
+    runtime.readerDirectionModeValue = 'rtl'
+    runtime.currentPagePosition = { pageIndex: 5, pageCount: 6 } // of the book before
+    runtime.applyReaderDirection('rtl')
+    await renderer.goTo({ index: 3 })
+    assert.deepEqual(relocations.map(pos => pos?.pageIndex), [3])
+    assert.deepEqual(visiblePageIndices(renderer), shown)
+    assert.equal(await runtime.performPageTurn('next'), true)
+    assert.equal(renderer.index, width > height ? 5 : 4)
+  }
+})
+
+test('a spread that finishes loading after the direction changed reports nothing', async () => {
+  const { runtime, renderer, relocations } = createComicRuntime({ pageCount: 6, width: 1480, height: 924 })
+  const loading = renderer.goTo({ index: 3 })
+  await Promise.resolve()
+  runtime.applyReaderDirection('rtl')
+  await loading
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.ok(relocations.length > 0)
+  assert.ok(relocations.every(pos => pos?.pageIndex === 3), JSON.stringify(relocations))
+  assert.deepEqual(visiblePageIndices(renderer), [4, 3])
+})
+
+test('a comic page called cover is a page like the others', async () => {
+  const { runtime, renderer, book } = createComicRuntime({ pageCount: 3, width: 1480, height: 924 })
+  book.sections[0].id = '00-cover.jpg'
+  await renderer.goTo({ index: 0 })
+  assert.equal(runtime.detailTargetsCover({ index: 0 }), false)
+  assert.deepEqual(runtime.coverSectionEntries(), [])
+  runtime.view.isFixedLayout = false
+  assert.equal(runtime.detailTargetsCover({ index: 0 }), true)
 })
 
 test('fixed-layout PDF pages one by one and has no open-book spine in landscape', async () => {

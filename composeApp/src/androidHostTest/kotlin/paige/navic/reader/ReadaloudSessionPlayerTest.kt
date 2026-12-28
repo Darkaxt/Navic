@@ -1,5 +1,6 @@
 package paige.navic.reader
 
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -49,5 +50,15 @@ class ReadaloudSessionPlayerTest {
 		player.pause()
 		assertFalse(exo.playWhenReady)
 		assertEquals(emptyList(), told)
+	}
+
+	@Test
+	fun onlyAStopThePlayerMakesItselfIsAnInterruption() {
+		assertTrue(isReadaloudInterruption(false, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY))
+		assertTrue(isReadaloudInterruption(false, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS))
+		// The hold's own pause, and the end of a track.
+		assertFalse(isReadaloudInterruption(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST))
+		assertFalse(isReadaloudInterruption(false, Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM))
+		assertFalse(isReadaloudInterruption(true, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS))
 	}
 }
