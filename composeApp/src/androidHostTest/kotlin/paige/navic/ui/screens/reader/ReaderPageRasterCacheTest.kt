@@ -1558,7 +1558,7 @@ class ReaderPageRasterCacheTest {
 		assertTrue(fixture.cache.pathFor(first).delete())
 
 		fun verify() = fixture.cache.markVerifiedBookPrepared(
-			first.publicationHash, "landscape", first.paginationHash, first.quality, first.pageCount
+			first.publicationHash, "landscape", setOf(first.paginationHash), first.quality, first.pageCount
 		)
 		val incomplete = verify()
 		assertEquals(setOf(1), incomplete.durableOrdinals)
@@ -1571,6 +1571,43 @@ class ReaderPageRasterCacheTest {
 	}
 
 	@Test
+	fun wholeBookCountsPagesStoredUnderThePlannedAndTheObservedLayoutName() {
+		// Page 0 was captured live, pages 1 and 2 in the background.
+		val fixture = fixture(maxDecodedEntries = 0)
+		val live = ownedKey(0).copy(pageCount = 3, paginationHash = "navic-pagination-v1:1111")
+		val background = listOf(1, 2).map { page -> ownedKey(page).copy(pageCount = 3, paginationHash = "2222") }
+		(background + live).forEach { key ->
+			assertTrue(fixture.cache.write(key, metadata(), pngBytes(key.digest)))
+		}
+		val names = ReaderPageRasterLayoutNames().apply { link(live.paginationHash, "2222") }
+		for (name in listOf(live.paginationHash, "2222")) {
+			val complete = fixture.cache.markVerifiedBookPrepared(
+				live.publicationHash, "landscape", names.namesOf(name), live.quality, 3
+			)
+			assertEquals(setOf(0, 1, 2), complete.durableOrdinals)
+			assertTrue(complete.recorded)
+		}
+		assertEquals(
+			setOf("publication-1|landscape|navic-pagination-v1:1111", "publication-1|landscape|2222"),
+			fixture.root.resolve(ReaderPageRasterPreparedBooksFileName).readLines().toSet()
+		)
+		// Both names keep their pages when the book is left far behind them.
+		assertEquals(0, fixture.cache.discardChaptersBehind("publication-1", 90, "2222"))
+	}
+
+	@Test
+	fun observedLayoutNameBelongsToThePlannedLayoutSeenLatest() {
+		val names = ReaderPageRasterLayoutNames()
+		assertEquals(setOf("small"), names.namesOf("small"))
+		names.link("small", "observed")
+		names.link("large", "observed")
+		assertEquals(setOf("large", "observed"), names.namesOf("observed"))
+		assertEquals(setOf("small", "observed"), names.namesOf("small"))
+		names.link("small", "observed")
+		assertEquals(setOf("small", "observed"), names.namesOf("observed"))
+	}
+
+	@Test
 	fun preparedPaginationKeepsEveryChapterAndSurvivesPaginationPruning() {
 		val fixture = fixture(maxDiskBytes = Long.MAX_VALUE, maxDecodedEntries = 0)
 		val prepared = (0..6).map { spine -> chapterKey(spine, pagination = "navic-pagination-v1:1111") }
@@ -1578,9 +1615,9 @@ class ReaderPageRasterCacheTest {
 		(prepared + other).forEach { rasterKey ->
 			assertTrue(fixture.cache.write(rasterKey, metadata(), pngBytes(rasterKey.digest)))
 		}
-		assertTrue(fixture.cache.markBookPrepared("publication-1", "landscape", "navic-pagination-v1:1111"))
-		assertFalse(fixture.cache.markBookPrepared("publication-1", "landscape", "bad hash"))
-		assertFalse(fixture.cache.markBookPrepared("publication-1", "sideways", "navic-pagination-v1:2222"))
+		assertTrue(fixture.cache.markBookPrepared("publication-1", "landscape", setOf("navic-pagination-v1:1111")))
+		assertFalse(fixture.cache.markBookPrepared("publication-1", "landscape", setOf("bad hash")))
+		assertFalse(fixture.cache.markBookPrepared("publication-1", "sideways", setOf("navic-pagination-v1:2222")))
 
 		// Real fingerprints are "version:hash". Only the unprepared pagination loses the chapters two or more behind.
 		assertEquals(5, fixture.cache.discardChaptersBehind("publication-1", 6))
@@ -1590,12 +1627,12 @@ class ReaderPageRasterCacheTest {
 		// #68: the record survives a reopen, and the other orientation is kept beside it.
 		val reopened = reopenedCache(fixture, maxDiskBytes = Long.MAX_VALUE)
 		assertEquals(0, reopened.discardChaptersBehind("publication-1", 6))
-		assertTrue(reopened.markBookPrepared("publication-1", "portrait", "navic-pagination-v1:2222"))
+		assertTrue(reopened.markBookPrepared("publication-1", "portrait", setOf("navic-pagination-v1:2222")))
 		assertEquals(0, reopened.discardChaptersBehind("publication-1", 6))
 		prepared.forEach { rasterKey -> assertTrue(reopened.contains(rasterKey)) }
 
 		// Preparing an orientation again replaces only that orientation's pagination.
-		assertTrue(reopened.markBookPrepared("publication-1", "landscape", "navic-pagination-v1:2222"))
+		assertTrue(reopened.markBookPrepared("publication-1", "landscape", setOf("navic-pagination-v1:2222")))
 		assertEquals(5, reopened.discardChaptersBehind("publication-1", 6))
 		prepared.filter { it.spineIndex <= 4 }.forEach { rasterKey -> assertFalse(reopened.contains(rasterKey)) }
 		assertEquals(

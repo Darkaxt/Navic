@@ -65,12 +65,12 @@ internal fun readerDurableBookPageOrdinals(
 	root: File,
 	entries: Collection<ReaderPageRasterManifestEntry>,
 	publicationHash: String,
-	paginationHash: String,
+	paginationHashes: Set<String>,
 	quality: ReaderPageBitmapQuality,
 	pageCount: Int
 ): Set<Int> = entries.asSequence().filter { entry ->
 	val key = entry.key
-	key.publicationHash == publicationHash && key.paginationHash == paginationHash &&
+	key.publicationHash == publicationHash && key.paginationHash in paginationHashes &&
 		key.quality == quality && key.schemaVersion == ReaderPageRasterSchemaVersion &&
 		key.pageCount == pageCount && key.visualPageOrdinal in 0 until pageCount &&
 		root.resolve(entry.rasterFileName).isRegularRaster(entry.byteSize)

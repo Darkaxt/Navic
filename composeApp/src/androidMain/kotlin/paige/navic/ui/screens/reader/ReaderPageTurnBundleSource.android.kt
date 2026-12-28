@@ -1461,6 +1461,7 @@ internal class ReaderPageTurnBundleSource(
 	private var activeWebView = WeakReference<WebView>(null)
 	@Volatile
 	private var cachedRasterAliasInstallToken: String? = null
+	private val layoutNames = ReaderPageRasterLayoutNames()
 
 	/** Rebinds persistence to the live engine WebView after it is replaced (renderer loss). */
 	fun bindForegroundWebView(webView: WebView) {
@@ -1703,10 +1704,16 @@ internal class ReaderPageTurnBundleSource(
 				} catch (_: Throwable) {
 					ReaderPassiveRasterAliasLookup.Miss(ReaderPassiveRasterAliasMiss.Unavailable)
 				}
+				if (lookup is ReaderPassiveRasterAliasLookup.Hit) {
+					linkLayoutNames(plannedDescriptor, lookup.realizedDescriptor)
+				}
 				onResolved(lookup)
 			}
 		)
 	}
+
+	private fun linkLayoutNames(planned: ReaderPageRasterDescriptor, observed: ReaderPageRasterDescriptor) =
+		layoutNames.link(planned.key(bitmapQuality).paginationHash, observed.key(bitmapQuality).paginationHash)
 
 	/** Records that a receipt-verified Durable [realizedDescriptor] raster serves [plannedDescriptor]. */
 	fun recordPassiveRasterAlias(
@@ -1718,6 +1725,7 @@ internal class ReaderPageTurnBundleSource(
 		val quality = bitmapQuality
 		val issuedDigest = plannedDescriptor.key(quality).digest
 		val realizedKey = realizedDescriptor.key(quality)
+		linkLayoutNames(plannedDescriptor, realizedDescriptor)
 		trackRasterPersistenceJob(
 			rasterScope.launch(start = CoroutineStart.UNDISPATCHED) {
 				val recorded = try {
@@ -1795,7 +1803,9 @@ internal class ReaderPageTurnBundleSource(
 			descriptor = descriptor,
 			receipt = admitted.receipt
 		).key(bitmapQuality)
-		val issuedDigest = descriptor.key(bitmapQuality).digest
+		val issuedKey = descriptor.key(bitmapQuality)
+		val issuedDigest = issuedKey.digest
+		layoutNames.link(issuedKey.paginationHash, realizedKey.paginationHash)
 		val raster = admitted.transferRaster()?.let { bitmap ->
 			readerAlternateLayoutRaster(bitmap, commit.viewportAndCaptureGeometry, layout, bitmapQuality)
 		}
@@ -2503,9 +2513,10 @@ internal class ReaderPageTurnBundleSource(
 			return
 		}
 		val quality = bitmapQuality
+		val names = layoutNames.namesOf(paginationHash)
 		val job = rasterScope.launch {
 			val coverage = scheduler.markVerifiedBookPrepared(
-				publicationHash, orientation.persistedValue, paginationHash, quality, pageCount
+				publicationHash, orientation.persistedValue, names, quality, pageCount
 			)
 			Logger.i(
 				ReaderPageTurnBundleSourceTag,

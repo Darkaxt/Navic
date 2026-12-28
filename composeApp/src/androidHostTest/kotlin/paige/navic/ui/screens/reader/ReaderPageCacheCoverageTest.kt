@@ -39,6 +39,30 @@ class ReaderPageCacheCoverageTest {
 	}
 
 	@Test
+	fun countsBothNamesOfTheLayoutInUse() {
+		val root = Files.createTempDirectory("coverage-names").toFile()
+		try {
+			val book = "book".readerPageRasterHash()
+			val live = entry(book, "navic-pagination-v1:1", ordinal = 0, pageCount = 4, lastAccess = 9L)
+			val background = listOf(1, 2, 3).map { ordinal ->
+				entry(book, "2", ordinal = ordinal, pageCount = 4, lastAccess = 5L).let { stored ->
+					stored.copy(
+						issuedDigest = stored.key.copy(paginationHash = live.key.paginationHash).digest,
+						aliasToken = "assets"
+					)
+				}
+			}
+			val expected = ReaderPageCacheCoverage(cachedPages = 4, totalPages = 4)
+			assertTrue(ReaderPageRasterManifest(root).write(background + live))
+			assertEquals(expected, readerPageCacheCoverage(root, setOf(book)))
+			assertTrue(ReaderPageRasterManifest(root).write(background + live.copy(lastAccessEpochMillis = 1L)))
+			assertEquals(expected, readerPageCacheCoverage(root, setOf(book)))
+		} finally {
+			root.deleteRecursively()
+		}
+	}
+
+	@Test
 	fun twoPageLayoutsCountOnePreviewPerSpread() {
 		val root = Files.createTempDirectory("coverage-spread").toFile()
 		try {

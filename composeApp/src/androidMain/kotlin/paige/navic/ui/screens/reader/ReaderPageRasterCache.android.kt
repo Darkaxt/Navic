@@ -798,31 +798,31 @@ internal class ReaderPageRasterCache<T : Any>(
 	fun markVerifiedBookPrepared(
 		publicationHash: String,
 		orientation: String,
-		paginationHash: String,
+		paginationHashes: Set<String>,
 		quality: ReaderPageBitmapQuality,
 		pageCount: Int
 	): ReaderBookRasterCoverage = synchronized(disk) {
 		if (!storageAvailable || pageCount <= 0) return@synchronized ReaderBookRasterCoverage()
-		val durable = readerDurableBookPageOrdinals(root, entries.values, publicationHash, paginationHash, quality, pageCount)
+		val durable = readerDurableBookPageOrdinals(root, entries.values, publicationHash, paginationHashes, quality, pageCount)
 		ReaderBookRasterCoverage(
 			durableOrdinals = durable,
-			recorded = durable.size == pageCount && markBookPrepared(publicationHash, orientation, paginationHash)
+			recorded = durable.size == pageCount && markBookPrepared(publicationHash, orientation, paginationHashes)
 		)
 	}
 
 	/**
-	 * "Prepare pages" (#66, #68): records [paginationHash] as the prepared [orientation] pagination
-	 * of [publicationHash], replacing that orientation's older one, so chapter retention keeps the
-	 * whole book in each prepared orientation.
+	 * "Prepare pages" (#66, #68): records [paginationHashes], the names of one layout, as the
+	 * prepared [orientation] pagination of [publicationHash], replacing that orientation's older one, so
+	 * chapter retention keeps the whole book in each prepared orientation.
 	 */
-	fun markBookPrepared(publicationHash: String, orientation: String, paginationHash: String): Boolean {
+	fun markBookPrepared(publicationHash: String, orientation: String, paginationHashes: Set<String>): Boolean {
 		if (!storageAvailable) return false
-		val line = "$publicationHash|$orientation|$paginationHash"
-		if (!ReaderPageRasterPreparedBookPattern.matches(line)) return false
+		val lines = paginationHashes.map { name -> "$publicationHash|$orientation|$name" }
+		if (lines.isEmpty() || !lines.all(ReaderPageRasterPreparedBookPattern::matches)) return false
 		return synchronized(disk) {
 			val books = readPreparedBooks()
 			books.removeAll { existing -> existing.startsWith("$publicationHash|$orientation|") }
-			books += line
+			books += lines
 			writeBookSet(ReaderPageRasterPreparedBooksFileName, books)
 		}
 	}

@@ -48,11 +48,13 @@ actual fun rememberReaderPageCacheCoverage(
 internal fun readerPageCacheCoverage(root: File, publicationHashes: Set<String>): ReaderPageCacheCoverage {
 	val entries = ReaderPageRasterManifest(root).read()
 		.filter { entry -> entry.key.publicationHash in publicationHashes }
-	val latest = entries
-		.groupBy { entry -> entry.key.publicationHash to entry.key.paginationHash }
-		.values
-		.maxByOrNull { group -> group.maxOf { entry -> entry.lastAccessEpochMillis } }
+	val newest = entries.maxByOrNull { entry -> entry.lastAccessEpochMillis }?.key
 		?: return ReaderPageCacheCoverage(cachedPages = 0, totalPages = 0)
+	val names = readerStoredLayoutNames(entries, newest)
+	val latest = entries.filter { entry ->
+		entry.key.publicationHash == newest.publicationHash && entry.key.paginationHash in names &&
+			entry.key.pageCount == newest.pageCount
+	}
 	val ordinals = latest.map { entry -> entry.key.visualPageOrdinal }.distinct()
 	// Two-page layouts keep one preview per spread, every second page: the cached ordinals share
 	// their parity there, while a one-page layout caches neighbouring pages.
