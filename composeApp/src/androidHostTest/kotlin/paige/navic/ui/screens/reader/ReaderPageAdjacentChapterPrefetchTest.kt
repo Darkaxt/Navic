@@ -294,6 +294,7 @@ class ReaderPageAdjacentChapterPrefetchTest {
 		next.targets.forEach { target -> coordinator.onTargetDurable(next, target.pageIndex) }
 		assertTrue(coordinator.onBatchFinished(next))
 		assertEquals(1, drained, "only the failed chapter is missing now")
+		assertEquals(emptySet(), coordinator.haltedPageIndices(), "the live view may have stored a failed page")
 		assertEquals(false, coordinator.planProgress()?.complete)
 
 		// A retry finds the failed chapter again: the drained run is disturbed, so the book card
@@ -306,6 +307,34 @@ class ReaderPageAdjacentChapterPrefetchTest {
 		retry.targets.forEach { target -> coordinator.onTargetDurable(retry, target.pageIndex) }
 		assertTrue(coordinator.onBatchFinished(retry))
 		assertEquals(2, drained)
+		assertEquals(true, coordinator.planProgress()?.complete)
+	}
+
+	@Test
+	fun aHaltedRunNamesThePagesItLeftOutUntilTheRetryStoresThem() {
+		val submissions = mutableListOf<ReaderPageAdjacentChapterPrefetchSubmission>()
+		val coordinator = ReaderPageAdjacentChapterPrefetchCoordinator(onSubmit = submissions::add, onCancel = {})
+		coordinator.retainDurablePagesAcrossPlans = true
+		val plan = adjacentPlan()
+		coordinator.replaceDurablePlan(plan)
+		coordinator.onPreparedActiveDeckChanged(preparedDeck())
+		val first = submissions.last()
+		val stored = first.targets.first().pageIndex
+		assertTrue(coordinator.onTargetDurable(first, stored))
+		assertTrue(coordinator.onBatchFinished(first, haltRun = true))
+		assertEquals(1, submissions.size, "a full page cache stops the run")
+		val planned = plan.chapters.flatMap { chapter -> chapter.targets }.map { target -> target.pageIndex }.toSet()
+		assertEquals(planned - stored, coordinator.haltedPageIndices())
+
+		coordinator.onPassiveAvailable()
+		var submitted = 1
+		while (submissions.size > submitted) {
+			submitted = submissions.size
+			val batch = submissions.last()
+			batch.targets.forEach { target -> coordinator.onTargetDurable(batch, target.pageIndex) }
+			assertTrue(coordinator.onBatchFinished(batch))
+		}
+		assertEquals(emptySet(), coordinator.haltedPageIndices())
 		assertEquals(true, coordinator.planProgress()?.complete)
 	}
 

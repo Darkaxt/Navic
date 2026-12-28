@@ -114,7 +114,8 @@ internal interface ReaderPageRasterStore<T : Any> {
 		orientation: String,
 		paginationHashes: Set<String>,
 		quality: ReaderPageBitmapQuality,
-		pageCount: Int
+		pageCount: Int,
+		unprepared: Set<Int>
 	): ReaderBookRasterCoverage = ReaderBookRasterCoverage()
 	fun encodedBytes(key: ReaderPageRasterKey): Long
 }
@@ -270,9 +271,10 @@ internal class ReaderPageRasterCacheStore<T : Any>(
 		orientation: String,
 		paginationHashes: Set<String>,
 		quality: ReaderPageBitmapQuality,
-		pageCount: Int
+		pageCount: Int,
+		unprepared: Set<Int>
 	): ReaderBookRasterCoverage = withOpen(ReaderBookRasterCoverage()) {
-		cache.markVerifiedBookPrepared(publicationHash, orientation, paginationHashes, quality, pageCount)
+		cache.markVerifiedBookPrepared(publicationHash, orientation, paginationHashes, quality, pageCount, unprepared)
 	}
 
 	override fun encodedBytes(key: ReaderPageRasterKey): Long =
@@ -458,9 +460,10 @@ internal class ReaderPageRasterScheduler<T : Any>(
 		orientation: String,
 		paginationHashes: Set<String>,
 		quality: ReaderPageBitmapQuality,
-		pageCount: Int
+		pageCount: Int,
+		unprepared: Set<Int>
 	): ReaderBookRasterCoverage = withContext(ioDispatcher) {
-		store.markVerifiedBookPrepared(publicationHash, orientation, paginationHashes, quality, pageCount)
+		store.markVerifiedBookPrepared(publicationHash, orientation, paginationHashes, quality, pageCount, unprepared)
 	}
 
 	private suspend fun drain() {

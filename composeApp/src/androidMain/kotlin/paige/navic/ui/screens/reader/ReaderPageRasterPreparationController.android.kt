@@ -711,7 +711,8 @@ internal class ReaderPageRasterPreparationController(
 		val plan = durableBackgroundPrefetch
 		if (layout != null && plan != null && bookPreparationCoverage == null && !bookPreparationRecording) {
 			bookPreparationRecording = true
-			bundleSource.markBookPrepared(layout.second, plan.bookPageCount) { coverage ->
+			val halted = adjacentChapterPrefetchCoordinator.haltedPageIndices()
+			bundleSource.markBookPrepared(layout.second, plan.bookPageCount, halted) { coverage ->
 				bookPreparationRecording = false
 				if (bookPreparationLayout == layout && durableBackgroundPrefetch === plan && bookPreparationDrained) {
 					bookPreparationCoverage = coverage

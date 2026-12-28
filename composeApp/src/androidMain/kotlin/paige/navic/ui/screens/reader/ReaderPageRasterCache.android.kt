@@ -794,16 +794,20 @@ internal class ReaderPageRasterCache<T : Any>(
 		return removed
 	}
 
-	/** Engine ordinals count spreads already. Check every required ordinal before marking the layout. */
+	/**
+	 * Engine ordinals count spreads already. Check every required ordinal before marking the layout.
+	 * [unprepared] pages were left out of this run: a stored page of an older look can have their name.
+	 */
 	fun markVerifiedBookPrepared(
 		publicationHash: String,
 		orientation: String,
 		paginationHashes: Set<String>,
 		quality: ReaderPageBitmapQuality,
-		pageCount: Int
+		pageCount: Int,
+		unprepared: Set<Int> = emptySet()
 	): ReaderBookRasterCoverage = synchronized(disk) {
 		if (!storageAvailable || pageCount <= 0) return@synchronized ReaderBookRasterCoverage()
-		val durable = readerDurableBookPageOrdinals(root, entries.values, publicationHash, paginationHashes, quality, pageCount)
+		val durable = readerDurableBookPageOrdinals(root, entries.values, publicationHash, paginationHashes, quality, pageCount) - unprepared
 		ReaderBookRasterCoverage(
 			durableOrdinals = durable,
 			recorded = durable.size == pageCount && markBookPrepared(publicationHash, orientation, paginationHashes)

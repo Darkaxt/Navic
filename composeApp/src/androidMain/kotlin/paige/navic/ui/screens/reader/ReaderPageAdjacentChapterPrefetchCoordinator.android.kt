@@ -89,6 +89,7 @@ internal class ReaderPageAdjacentChapterPrefetchCoordinator(
 	private val durablePageIndices = linkedSetOf<Int>()
 	private val attemptedChapterIdentities = linkedSetOf<ReaderPageAdjacentChapterIdentity>()
 	private var drainedReported = false
+	private var halted = false
 	private var awaitingSettledView = false
 	private val transientDeferrals = mutableMapOf<ReaderPageAdjacentChapterIdentity, Int>()
 	private var nextSessionId = 0L
@@ -252,7 +253,10 @@ internal class ReaderPageAdjacentChapterPrefetchCoordinator(
 		if (activeSubmission != submission) return false
 		activeSubmission = null
 		attemptedChapterIdentities += submission.chapter.identity
-		if (haltRun) plan?.chapters?.mapTo(attemptedChapterIdentities) { chapter -> chapter.identity }
+		if (haltRun) {
+			halted = true
+			plan?.chapters?.mapTo(attemptedChapterIdentities) { chapter -> chapter.identity }
+		}
 		trySubmit()
 		return true
 	}
@@ -309,6 +313,15 @@ internal class ReaderPageAdjacentChapterPrefetchCoordinator(
 		)
 	}
 
+	/**
+	 * Planned pages left out because the run was halted (#128): stored pages of an older look must
+	 * not pass for them. A single failed page is not listed, as the live view may have stored it.
+	 */
+	fun haltedPageIndices(): Set<Int> =
+		plan?.takeIf { halted }?.chapters.orEmpty().flatMap { chapter -> chapter.targets }
+			.mapTo(linkedSetOf()) { target -> target.pageIndex }
+			.apply { removeAll(durablePageIndices) }
+
 	private fun trySubmit() {
 		val currentPlan = plan ?: return
 		val deck = preparedActiveDeck ?: return
@@ -351,6 +364,7 @@ internal class ReaderPageAdjacentChapterPrefetchCoordinator(
 			activeDeckCenterPageIndex = deck.sourceCenterPageIndex
 		)
 		activeSubmission = submission
+		halted = false
 		onSubmit(submission)
 	}
 

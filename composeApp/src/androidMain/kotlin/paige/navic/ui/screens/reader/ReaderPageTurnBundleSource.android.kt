@@ -2478,6 +2478,7 @@ internal class ReaderPageTurnBundleSource(
 	fun markBookPrepared(
 		orientation: ReaderPreparationOrientation,
 		pageCount: Int,
+		unprepared: Set<Int>,
 		onResult: (ReaderBookRasterCoverage) -> Unit
 	) {
 		val chapter = currentRetentionChapter
@@ -2486,7 +2487,7 @@ internal class ReaderPageTurnBundleSource(
 			onResult(ReaderBookRasterCoverage())
 			return
 		}
-		markVerifiedBookPrepared(chapter.publicationHash, orientation, chapter.paginationHash, pageCount, onResult)
+		markVerifiedBookPrepared(chapter.publicationHash, orientation, chapter.paginationHash, pageCount, unprepared, onResult)
 	}
 
 	/** #70: the alternate descriptor identifies the other orientation's pagination. */
@@ -2497,7 +2498,7 @@ internal class ReaderPageTurnBundleSource(
 		onResult: (ReaderBookRasterCoverage) -> Unit
 	) {
 		val key = descriptor.key(bitmapQuality)
-		markVerifiedBookPrepared(key.publicationHash, orientation, key.paginationHash, pageCount, onResult)
+		markVerifiedBookPrepared(key.publicationHash, orientation, key.paginationHash, pageCount, emptySet(), onResult)
 	}
 
 	private fun markVerifiedBookPrepared(
@@ -2505,6 +2506,7 @@ internal class ReaderPageTurnBundleSource(
 		orientation: ReaderPreparationOrientation,
 		paginationHash: String,
 		pageCount: Int,
+		unprepared: Set<Int>,
 		onResult: (ReaderBookRasterCoverage) -> Unit
 	) {
 		val scheduler = rasterScheduler
@@ -2516,7 +2518,7 @@ internal class ReaderPageTurnBundleSource(
 		val names = layoutNames.namesOf(paginationHash)
 		val job = rasterScope.launch {
 			val coverage = scheduler.markVerifiedBookPrepared(
-				publicationHash, orientation.persistedValue, names, quality, pageCount
+				publicationHash, orientation.persistedValue, names, quality, pageCount, unprepared
 			)
 			Logger.i(
 				ReaderPageTurnBundleSourceTag,

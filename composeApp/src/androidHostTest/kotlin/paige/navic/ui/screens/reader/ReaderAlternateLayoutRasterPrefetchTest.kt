@@ -180,7 +180,7 @@ class ReaderAlternateLayoutRasterPrefetchTest {
 			.substringAfter("fun markAlternateBookPrepared(")
 			.substringBefore("fun retireRasterChaptersBehindCurrent(")
 		assertContains(bundle, "val key = descriptor.key(bitmapQuality)")
-		assertContains(bundle, "markVerifiedBookPrepared(key.publicationHash, orientation, key.paginationHash, pageCount, onResult)")
+		assertContains(bundle, "markVerifiedBookPrepared(key.publicationHash, orientation, key.paginationHash, pageCount, emptySet(), onResult)")
 
 		val host = File(
 			"src/androidMain/kotlin/paige/navic/ui/screens/reader/KomikkuReaderNativeFrameHost.android.kt"

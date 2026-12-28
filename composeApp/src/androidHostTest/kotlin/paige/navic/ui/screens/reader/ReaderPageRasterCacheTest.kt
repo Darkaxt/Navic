@@ -1571,6 +1571,22 @@ class ReaderPageRasterCacheTest {
 	}
 
 	@Test
+	fun wholeBookDoesNotCountAnOlderLookOfAPageTheRunLeftOut() {
+		// Paper settings keep the layout's name and page count, so page 1 of the older look matches.
+		val fixture = fixture(maxDecodedEntries = 0)
+		val first = ownedKey(0).copy(pageCount = 2)
+		val older = ownedKey(1).copy(pageCount = 2, decorationHash = "older-paper")
+		for (key in listOf(first, older)) assertTrue(fixture.cache.write(key, metadata(), pngBytes(key.digest)))
+
+		val coverage = fixture.cache.markVerifiedBookPrepared(
+			first.publicationHash, "landscape", setOf(first.paginationHash), first.quality, 2, unprepared = setOf(1)
+		)
+		assertEquals(setOf(0), coverage.durableOrdinals)
+		assertFalse(coverage.recorded)
+		assertFalse(fixture.root.resolve(ReaderPageRasterPreparedBooksFileName).exists())
+	}
+
+	@Test
 	fun wholeBookCountsPagesStoredUnderThePlannedAndTheObservedLayoutName() {
 		// Page 0 was captured live, pages 1 and 2 in the background.
 		val fixture = fixture(maxDecodedEntries = 0)
