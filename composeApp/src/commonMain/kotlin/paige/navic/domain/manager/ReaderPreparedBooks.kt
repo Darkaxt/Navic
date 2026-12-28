@@ -16,6 +16,7 @@ import paige.navic.reader.ReaderSettings
 import paige.navic.reader.normalizeReaderPageBitmapQuality
 import paige.navic.reader.normalizeReaderPageCacheLayouts
 import paige.navic.reader.readerSettingsForBook
+import paige.navic.util.core.synchronized
 
 /**
  * "Prepare pages" (#66, #68): which layouts of a Bindery edition were prepared. One
@@ -23,6 +24,9 @@ import paige.navic.reader.readerSettingsForBook
  * changes with pagination settings, so the record goes stale with them.
  */
 private const val ReaderPreparedSeparator = '|'
+
+/** All books share one stored list: every change reads and writes it under this lock. */
+private val ReaderPreparedEntriesLock = Any()
 
 internal fun Screen.Reader.preparedEditionKey(): String =
 	readerPreparedEditionKey(bookId, kind, publicationFormat, resourceHref)
@@ -102,10 +106,11 @@ fun PreferenceManager.markReaderBookPrepared(
 ) {
 	if (bookId.isBlank() || ReaderPreparedSeparator in bookId) return
 	val signature = readerPreparationSignature(settings)
-	val kept = readerPreparedEntries().filterNot { entry ->
-		entry.bookId == bookId && (entry.signature != signature || entry.orientation == orientation)
+	changeReaderPreparedEntries { entries ->
+		entries.filterNot { entry ->
+			entry.bookId == bookId && (entry.signature != signature || entry.orientation == orientation)
+		} + ReaderPreparedEntry(bookId, signature, orientation)
 	}
-	writeReaderPreparedEntries(kept + ReaderPreparedEntry(bookId, signature, orientation))
 }
 
 /**
@@ -113,13 +118,17 @@ fun PreferenceManager.markReaderBookPrepared(
  * before editions had their own names it by [bookId] alone and could stand for this file: it goes too.
  */
 internal fun PreferenceManager.forgetReaderPreparedEdition(editionKey: String, bookId: String) {
-	val entries = readerPreparedEntries()
-	val kept = entries.filterNot { entry -> entry.bookId == editionKey || entry.bookId == bookId }
-	if (kept.size != entries.size) writeReaderPreparedEntries(kept)
+	changeReaderPreparedEntries { entries ->
+		entries.filterNot { entry -> entry.bookId == editionKey || entry.bookId == bookId }
+	}
 }
 
-private fun PreferenceManager.writeReaderPreparedEntries(entries: List<ReaderPreparedEntry>) {
-	readerPreparedBookIds = entries.joinToString(separator = "\n") { entry ->
+private fun PreferenceManager.changeReaderPreparedEntries(
+	change: (List<ReaderPreparedEntry>) -> List<ReaderPreparedEntry>
+) = synchronized(ReaderPreparedEntriesLock) {
+	val entries = readerPreparedEntries()
+	val changed = change(entries)
+	if (changed != entries) readerPreparedBookIds = changed.joinToString(separator = "\n") { entry ->
 		listOf(entry.bookId, entry.signature, entry.orientation.persistedValue)
 			.joinToString(separator = ReaderPreparedSeparator.toString())
 	}

@@ -280,16 +280,21 @@ class ReaderReplacedPublicationRasterPurgeTest {
 	private inner class Server(val cacheRoot: File) {
 		var bytes = epubBytes("edition-one")
 		var etag = "etag-1"
+		var online = true
+		var failLate = false
 		val replaced = mutableListOf<String>()
 		val rasterRoot: File = cacheRoot.resolve(ReaderPageRasterStorageDirectoryName)
 			.resolve(ReaderPageRasterStorageVersion).apply { mkdirs() }
 
 		fun resolver(keepOpen: Boolean = false) = BinderyReaderPublicationResolver(
-			fetchResourceBytes = { bytes },
+			fetchResourceBytes = { check(online); bytes },
 			cacheRoot = cacheRoot,
-			fetchResourceValidator = { ReaderPublicationValidator(etag, bytes.size.toLong()) },
+			fetchResourceValidator = { if (online) ReaderPublicationValidator(etag, bytes.size.toLong()) else null },
 			keepOpenPublications = keepOpen,
-			onReplacing = { replaced += it.bookId }
+			onReplacing = {
+				check(!failLate) { "late failure" }
+				replaced += it.bookId
+			}
 		)
 
 		fun replace() {
@@ -323,6 +328,9 @@ class ReaderReplacedPublicationRasterPurgeTest {
 		try {
 			assertTrue(cache.write(key, pageMetadata, "old-page").persisted)
 			val oldBytes = server.bytes
+			val prepared = server.rasterRoot.resolve(ReaderPageRasterPreparedBooksFileName)
+			val mark = "${first.publicationUrl.readerPageRasterHash()}|landscape|navic-pagination-v1:equal-layout\n"
+			prepared.writeText(mark)
 			server.replace()
 
 			// A folder with content in its place makes the manifest impossible to write.
@@ -334,7 +342,7 @@ class ReaderReplacedPublicationRasterPurgeTest {
 			assertTrue(kept.fromCache)
 			assertContentEquals(oldBytes, kept.publicationFile.readBytes())
 			assertEquals("old-page", cache.read(key)?.value)
-			assertEquals(emptyList(), server.replaced)
+			assertEquals(mark, prepared.readText())
 
 			// The old ETag stayed too, so the next open replaces the book.
 			assertTrue(manifest.deleteRecursively())
@@ -343,7 +351,67 @@ class ReaderReplacedPublicationRasterPurgeTest {
 			assertFalse(replaced.fromCache)
 			assertContentEquals(server.bytes, replaced.publicationFile.readBytes())
 			assertNull(cache.read(key))
+			assertFalse(prepared.exists())
+		} finally {
+			cache.close()
+		}
+	}
+
+	@Test
+	fun aFailureAfterTheNewBookIsInPlacePutsTheOldOneBackWithItsPages() = withServer { server ->
+		val first = server.resolver().resolve(replacedBook)
+		val key = descriptorFor(first.publicationUrl).key(ReaderPageBitmapQuality.Balanced)
+		val cache = server.openCache()
+		try {
+			assertTrue(cache.write(key, pageMetadata, "old-page").persisted)
+			assertTrue(cache.recordAlias(key, "issued-r", "token-1"))
+			val oldBytes = server.bytes
+			server.replace()
+			server.failLate = true
+			val kept = server.resolver().resolve(replacedBook)
+			assertTrue(kept.fromCache)
+			assertContentEquals(oldBytes, kept.publicationFile.readBytes())
+			assertEquals("old-page", cache.read(key)?.value)
+			assertEquals(key, cache.aliasedKey("issued-r", "token-1"))
+			assertFalse(kept.publicationFile.resolveSibling("publication.epub.previous").exists())
+
+			server.failLate = false
+			val replaced = server.resolver().resolve(replacedBook)
+			assertFalse(replaced.fromCache)
+			assertContentEquals(server.bytes, replaced.publicationFile.readBytes())
+			assertNull(cache.read(key))
+			assertNull(cache.aliasedKey("issued-r", "token-1"))
 			assertEquals(listOf("book-r"), server.replaced)
+			assertFalse(replaced.publicationFile.resolveSibling("publication.epub.previous").exists())
+		} finally {
+			cache.close()
+		}
+	}
+
+	@Test
+	fun aReplacementThatTheAppDidNotFinishIsPutRightAtTheNextOpen() = withServer { server ->
+		val first = server.resolver().resolve(replacedBook)
+		val key = descriptorFor(first.publicationUrl).key(ReaderPageBitmapQuality.Balanced)
+		val previous = first.publicationFile.resolveSibling("publication.epub.previous")
+		val oldBytes = server.bytes
+		val cache = server.openCache()
+		try {
+			assertTrue(cache.write(key, pageMetadata, "old-page").persisted)
+			server.online = false
+
+			// Stopped between the two moves: only the old book exists, aside.
+			assertTrue(first.publicationFile.renameTo(previous))
+			assertContentEquals(oldBytes, server.resolver().resolve(replacedBook).publicationFile.readBytes())
+			assertEquals("old-page", cache.read(key)?.value)
+			assertFalse(previous.exists())
+
+			// Stopped after them: the new book is in place, the pages are still the old ones.
+			server.replace()
+			previous.writeBytes(oldBytes)
+			first.publicationFile.writeBytes(server.bytes)
+			assertContentEquals(server.bytes, server.resolver().resolve(replacedBook).publicationFile.readBytes())
+			assertNull(cache.read(key))
+			assertFalse(previous.exists())
 		} finally {
 			cache.close()
 		}

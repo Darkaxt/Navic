@@ -80,9 +80,9 @@ class BinderyReaderPublicationResolverTest {
 			val original = publicationFixture("epub", "last good chapter")
 			var bytes = original
 			var etag = "good"
-			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot) {
+			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot, fetchResourceValidator = {
 				ReaderPublicationValidator(etag, bytes.size.toLong())
-			}
+			})
 			val first = resolver.resolve(request)
 			bytes = publicationFixture("cbz") // Valid ZIP, but not the requested EPUB.
 			etag = "replacement"
@@ -106,9 +106,9 @@ class BinderyReaderPublicationResolverTest {
 			)
 			var bytes = publicationFixture("pdf")
 			var etag = "old"
-			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot) {
+			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot, fetchResourceValidator = {
 				ReaderPublicationValidator(etag, bytes.size.toLong())
-			}
+			})
 			resolver.resolve(request)
 			bytes = "%PDF-1.7\nstartxref\n999999\n%%EOF\ntrailing bytes".encodeToByteArray()
 			etag = "new"
@@ -130,9 +130,9 @@ class BinderyReaderPublicationResolverTest {
 				"book", "Book", "/opds/books/book/resources/epub", "https://bindery.local/book.epub",
 				ReaderPublicationKind.Ebook, mediaOverlayEnabled = false
 			)
-			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot) {
+			val resolver = BinderyReaderPublicationResolver({ bytes }, cacheRoot, fetchResourceValidator = {
 				ReaderPublicationValidator("first", bytes.size.toLong())
-			}
+			})
 			val first = resolver.resolve(request)
 			assertEquals(false, first.fromCache)
 			assertContentEquals(bytes, first.publicationFile.readBytes())

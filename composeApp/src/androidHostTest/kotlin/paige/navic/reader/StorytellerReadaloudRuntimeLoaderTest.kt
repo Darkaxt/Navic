@@ -150,43 +150,47 @@ class StorytellerReadaloudRuntimeLoaderTest {
 	@Test
 	fun aReplacedNarratedEpubIsFetchedAndItsAudioExtractedAgainAlsoWhenNamesAndSizesMatch() = runBlocking {
 		val cacheRoot = createTempDirectory("navic-storyteller-replaced").toFile()
-		var epubBytes = storytellerEpubWithSyncedAudioFixture("OLD_AUDIO__")
-		var validator: ReaderPublicationValidator? = ReaderPublicationValidator("etag-1", epubBytes.size.toLong())
-		var fetches = 0
-		val replaced = mutableListOf<String>()
-		val loader = StorytellerReadaloudRuntimeLoader(
-			fetchResourceBytes = {
-				fetches += 1
-				epubBytes
-			},
-			cacheRoot = cacheRoot,
-			fetchResourceValidator = { validator },
-			onReplacing = { replaced += it.bookId }
-		)
-		val request = ReaderPublicationResourceRequest(
-			bookId = "3693",
-			title = "Alcatraz",
-			resourceHref = "/opds/books/3693/resources/readaloud-1",
-			sourceUrl = "https://bindery.local/opds/books/3693/resources/readaloud-1",
-			kind = ReaderPublicationKind.Readaloud,
-			mediaOverlayEnabled = true
-		)
-		suspend fun openedAudio(): Pair<String, Boolean> = loader.load(request).let { runtime ->
-			File(URI(runtime.playbackPlan.mediaItems.single().uri)).readText() to runtime.fromCache
+		try {
+			var epubBytes = storytellerEpubWithSyncedAudioFixture("OLD_AUDIO__")
+			var validator: ReaderPublicationValidator? = ReaderPublicationValidator("etag-1", epubBytes.size.toLong())
+			var fetches = 0
+			val replaced = mutableListOf<String>()
+			val loader = StorytellerReadaloudRuntimeLoader(
+				fetchResourceBytes = {
+					fetches += 1
+					epubBytes
+				},
+				cacheRoot = cacheRoot,
+				fetchResourceValidator = { validator },
+				onReplacing = { replaced += it.bookId }
+			)
+			val request = ReaderPublicationResourceRequest(
+				bookId = "3693",
+				title = "Alcatraz",
+				resourceHref = "/opds/books/3693/resources/readaloud-1",
+				sourceUrl = "https://bindery.local/opds/books/3693/resources/readaloud-1",
+				kind = ReaderPublicationKind.Readaloud,
+				mediaOverlayEnabled = true
+			)
+			suspend fun openedAudio(): Pair<String, Boolean> = loader.load(request).let { runtime ->
+				File(URI(runtime.playbackPlan.mediaItems.single().uri)).readText() to runtime.fromCache
+			}
+
+			// The first session is not released, as when the app was closed by the system.
+			assertEquals("OLD_AUDIO__" to false, openedAudio())
+			assertEquals("OLD_AUDIO__" to true, openedAudio())
+
+			epubBytes = storytellerEpubWithSyncedAudioFixture("NEW_AUDIO__")
+			validator = ReaderPublicationValidator("etag-2", epubBytes.size.toLong())
+			assertEquals("NEW_AUDIO__" to false, openedAudio())
+			assertEquals(listOf("3693"), replaced)
+
+			validator = null // offline
+			assertEquals("NEW_AUDIO__" to true, openedAudio())
+			assertEquals(2, fetches)
+		} finally {
+			cacheRoot.deleteRecursively()
 		}
-
-		// The first session is not released, as when the app was closed by the system.
-		assertEquals("OLD_AUDIO__" to false, openedAudio())
-		assertEquals("OLD_AUDIO__" to true, openedAudio())
-
-		epubBytes = storytellerEpubWithSyncedAudioFixture("NEW_AUDIO__")
-		validator = ReaderPublicationValidator("etag-2", epubBytes.size.toLong())
-		assertEquals("NEW_AUDIO__" to false, openedAudio())
-		assertEquals(listOf("3693"), replaced)
-
-		validator = null // offline
-		assertEquals("NEW_AUDIO__" to true, openedAudio())
-		assertEquals(2, fetches)
 	}
 
 	private fun storytellerEpubWithSyncedAudioFixture(audio: String = "AUDIO_BYTES"): ByteArray {

@@ -1,6 +1,7 @@
 package paige.navic.reader
 
 import com.russhwolf.settings.MapSettings
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -90,6 +91,22 @@ class ReaderPreparedBooksTest {
 
 		preferences.setReaderDefaultSettings(ReaderSettings(pageCacheLayouts = "current"))
 		assertNull(preferences.recordReaderBookPrepared("book-2", landscape))
+	}
+
+	@Test
+	fun marksOfDifferentBooksWrittenAtTheSameTimeAreAllKeptAndAForgottenOneStaysForgotten() {
+		val preferences = PreferenceManager(MapSettings())
+		val settings = ReaderSettings()
+		repeat(150) { preferences.markReaderBookPrepared("old-$it", settings, landscape) }
+		val workers = listOf("a", "b").map { name ->
+			thread { repeat(150) { preferences.markReaderBookPrepared("$name-$it", settings, landscape) } }
+		} + thread { repeat(150) { preferences.forgetReaderPreparedEdition("old-$it", "old-$it") } }
+		workers.forEach(Thread::join)
+		repeat(150) {
+			assertEquals(setOf(landscape), preferences.readerPreparedOrientations("a-$it", settings))
+			assertEquals(setOf(landscape), preferences.readerPreparedOrientations("b-$it", settings))
+			assertEquals(emptySet(), preferences.readerPreparedOrientations("old-$it", settings))
+		}
 	}
 
 	@Test

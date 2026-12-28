@@ -38,6 +38,8 @@ private const val ReaderPublicationCachePublicationDirectory = "reader-publicati
 private const val ReaderPublicationFetchLogTag = "ReaderPublicationRuntime"
 /** The cached file's server ETag, beside it, so an in-place rewrite on the server is noticed. */
 private const val ReaderPublicationEtagFileName = "publication.etag"
+/** The old book, beside the new one until its pages are gone too; found at an open, a replacement was interrupted. */
+private const val ReaderPreviousPublicationSuffix = ".previous"
 private const val ReaderPublicationRevalidationTimeoutMillis = 4_000L
 
 /** One writer per cached book, process-wide: a reader open during a background prefetch waits instead of double-writing. */
@@ -115,6 +117,7 @@ class BinderyReaderPublicationResolver(
 			File(cacheRoot, "$ReaderPublicationCachePublicationDirectory/$cacheKey"),
 			"publication.$publicationExtension"
 		)
+		finishInterruptedReplacement(request, publicationFile, cacheKey)
 		val cached = publicationFile.isFile && publicationFile.length() > 0L
 		val devSource = request.shouldFetchReaderDevSourceUrl(resourceHref)
 		val inUse = cached && keepOpenPublications && ReaderOpenPublications.isOpen(cacheKey)
@@ -148,7 +151,7 @@ class BinderyReaderPublicationResolver(
 						check(!cached) { "Downloaded reader publication is not a valid $publicationExtension file" }
 						Logger.w(ReaderPublicationFetchLogTag, "Opening first $publicationExtension download despite an unrecognized format")
 					}
-					if (cached) dropDerivedFiles(request, publicationFile, cacheKey)
+					if (cached) replaceCached(request, staged, publicationFile, cacheKey) else staged.moveOver(publicationFile)
 				}
 				val etag = validator?.etag?.takeIf { it.isNotBlank() }
 				if (etag != null) etagFile.writeStoredEtag(etag) else etagFile.delete()
@@ -156,7 +159,8 @@ class BinderyReaderPublicationResolver(
 			} catch (error: CancellationException) {
 				throw error
 			} catch (error: Exception) {
-				if (!cached) throw error
+				// With the old book still aside nothing here is safe to show; the next open puts it right.
+				if (!cached || publicationFile.previousPublication().exists()) throw error
 				Logger.w(ReaderPublicationFetchLogTag, "Keeping the cached publication after replacement failed", error)
 				true
 			}
@@ -166,20 +170,54 @@ class BinderyReaderPublicationResolver(
 			.withShellCoverTint()
 	}
 
+	/** The old book stays aside until everything made from it is gone; any failure before that puts it back. */
+	private fun replaceCached(
+		request: ReaderPublicationResourceRequest,
+		staged: File,
+		publicationFile: File,
+		cacheKey: String
+	) {
+		val previous = publicationFile.previousPublication()
+		publicationFile.moveOver(previous)
+		try {
+			staged.moveOver(publicationFile)
+			dropDerivedFiles(request, publicationFile, cacheKey)
+		} catch (error: Throwable) {
+			runCatching { previous.moveOver(publicationFile) }.onFailure { error.addSuppressed(it) }
+			throw error
+		}
+		if (!previous.delete()) Logger.w(ReaderPublicationFetchLogTag, "Replaced publication could not be removed")
+	}
+
+	/** The app stopped inside [replaceCached]: the old pages may still be there beside the new book. */
+	private fun finishInterruptedReplacement(
+		request: ReaderPublicationResourceRequest,
+		publicationFile: File,
+		cacheKey: String
+	) {
+		val previous = publicationFile.previousPublication()
+		if (!previous.isFile) return
+		val promoted = publicationFile.isFile && publicationFile.length() > 0L
+		val finished = promoted && runCatching { dropDerivedFiles(request, publicationFile, cacheKey) }
+			.onFailure { Logger.w(ReaderPublicationFetchLogTag, "Returning to the previous publication", it) }
+			.isSuccess
+		if (finished) previous.delete() else previous.moveOver(publicationFile)
+	}
+
 	/**
-	 * Cover, stored pages and extracted audio belong to the old bytes. They go before the new file takes
-	 * its place: when one of them can't be removed this throws, and the old book stays with what is left.
+	 * Cover, stored pages and extracted audio belong to the old bytes. The pages go last: the rest can be
+	 * made again from the old book, so a failure in any step leaves the old book with its pages.
 	 */
 	private fun dropDerivedFiles(request: ReaderPublicationResourceRequest, publicationFile: File, cacheKey: String) {
+		StorytellerReadaloudAudioCache.discardSession(cacheRoot, cacheKey)
+		publicationFile.parentFile?.deleteExtractedShellCovers()
+		onReplacing(request)
 		purgeReaderPageRastersForPublication(
 			rasterRoot = cacheRoot.resolve(ReaderPageRasterStorageDirectoryName).resolve(ReaderPageRasterStorageVersion),
 			publicationUrl = readerPublicationAssetUrl(
 				"$ReaderPublicationCachePublicationDirectory/$cacheKey/${publicationFile.name}"
 			)
 		)
-		StorytellerReadaloudAudioCache.discardSession(cacheRoot, cacheKey)
-		publicationFile.parentFile?.deleteExtractedShellCovers()
-		onReplacing(request)
 	}
 
 	/** Never blocks an open for long, and never fails it: an unknown validator keeps the cached book. */
@@ -333,7 +371,7 @@ private suspend fun ReaderPublicationResourceRequest.fetchReaderDevSourceBytes()
 	}
 
 /** Publications persist across runs; a torn write must never become the cached book. */
-private fun File.writeBytesAtomically(bytes: ByteArray, validate: (File) -> Unit = {}) {
+private fun File.writeBytesAtomically(bytes: ByteArray, promote: (File) -> Unit = { staged -> staged.moveOver(this) }) {
 	parentFile?.mkdirs()
 	val staging = File(parentFile, "$name.tmp")
 	try {
@@ -341,17 +379,22 @@ private fun File.writeBytesAtomically(bytes: ByteArray, validate: (File) -> Unit
 			output.write(bytes)
 			output.fd.sync()
 		}
-		validate(staging)
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-			Files.move(staging.toPath(), toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-		} else {
-			// Android 7 uses POSIX rename here. Never unlink the old book to retry.
-			check(staging.renameTo(this)) { "Reader publication could not be stored" }
-		}
+		promote(staging)
 	} finally {
 		staging.delete()
 	}
 }
+
+private fun File.moveOver(target: File) {
+	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+		Files.move(toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+	} else {
+		// Android 7 uses POSIX rename here. Never unlink the old book to retry.
+		check(renameTo(target)) { "Reader publication could not be stored" }
+	}
+}
+
+private fun File.previousPublication(): File = resolveSibling(name + ReaderPreviousPublicationSuffix)
 
 /** Format sanity checks before replacing a usable download, not a second reader/parser. */
 private fun File.isReaderPublication(extension: String): Boolean = when (extension) {
