@@ -251,9 +251,9 @@ function fixedLayoutAdjacentPageTarget(direction) {
   const current = this.fixedLayoutNavigationBasePageIndex()
   const sectionCount = Number(this.view?.book?.sections?.length)
   if (!Number.isFinite(current) || !Number.isFinite(sectionCount) || sectionCount <= 0) return null
-  const forward = direction === 'next'
-  const rtl = this.effectiveReaderDirection() === ReaderDirectionRtl
-  const delta = forward === rtl ? -1 : 1
+  const rendererTarget = this.view?.renderer?.adjacentPageIndex?.(direction, current)
+  if (rendererTarget !== undefined) return rendererTarget
+  const delta = direction === 'next' ? 1 : -1
   const target = current + delta
   return target >= 0 && target < sectionCount ? target : null
 }
@@ -3430,6 +3430,8 @@ async function performPageTurn(direction) {
         return false
       }
       this.view.history?.pushState?.(directFixedLayoutPageTarget)
+    } else if (this.view?.isFixedLayout === true) {
+      return false
     } else {
       controlledRelocationOwner = this.beginControlledRelocation(`page-turn:${direction}`)
       const pageTurnIssued = this.issueReflowablePageTurn(direction)

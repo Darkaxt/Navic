@@ -439,6 +439,9 @@ function pageTurnCaptureGeometry(visualPageOrdinal = null) {
     flowMode: this.readerFlowModeValue,
     width: viewport.width,
     height: viewport.height,
+    fixedLayoutSpread: this.view?.isFixedLayout === true
+      ? (this.view?.book?.rendition?.spread ?? this.view?.renderer?.spread ?? null)
+      : null,
   })
   const layoutProfile = readerPaperLayoutProfile({
     flowMode: this.readerFlowModeValue,

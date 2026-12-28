@@ -69,7 +69,7 @@
     {
       "path": "foliate-js/fixed-layout.js",
       "component": "foliate-js",
-      "sha256": "f706a6a958d0c8959414730593e387a6ba54c85ea2fec1d9ef4e92a8b4508bde"
+      "sha256": "7f61dcb35e93dec9980d8637b9c5363bde7d5fe27a009881a2d43fe91d657a07"
     },
     {
       "path": "foliate-js/footnotes.js",

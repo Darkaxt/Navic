@@ -173,7 +173,7 @@ const ReaderPaginationProfileMaximumCommitTransactionAttempts = 3
 function fixedLayoutPagePosition(detail) {
   if (this.view?.isFixedLayout !== true) return null
   const pageCount = Number(this.view?.book?.sections?.length)
-  const pageIndex = Number(detail?.index ?? this.fixedLayoutCurrentPageIndex())
+  const pageIndex = Number(detail?.index ?? detail?.section?.current ?? this.fixedLayoutCurrentPageIndex())
   if (!Number.isFinite(pageCount) || pageCount <= 0 || !Number.isFinite(pageIndex)) return null
   return {
     pageIndex: Math.min(pageCount - 1, Math.max(0, Math.floor(pageIndex))),

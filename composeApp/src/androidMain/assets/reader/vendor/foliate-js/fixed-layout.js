@@ -222,7 +222,7 @@ export class FixedLayout extends HTMLElement {
     #render(side = this.#side) {
         if (!side) return
         const left = this.#left ?? {}
-        const right = this.#center ?? this.#right
+        const right = this.#center ?? this.#right ?? {}
         const target = side === 'left' ? left : right
         const rect = this.getBoundingClientRect()
         const viewport = visibleViewport(rect)
@@ -309,8 +309,8 @@ export class FixedLayout extends HTMLElement {
         if (this.#center) {
             transform(this.#center)
         } else {
-            transform(left)
-            transform(right)
+            if (this.#left) transform(left)
+            if (this.#right) transform(right)
         }
     }
     async #showSpread({ left, right, center, side }) {
@@ -318,6 +318,7 @@ export class FixedLayout extends HTMLElement {
         this.#left = null
         this.#right = null
         this.#center = null
+        this.#side = null
         if (center) {
             this.#center = await this.#createFrame(center)
             this.#side = 'center'
@@ -333,23 +334,22 @@ export class FixedLayout extends HTMLElement {
     #goLeft() {
         if (this.#center || this.#left?.blank) return
         if (this.#portrait && this.#left?.element?.style?.display === 'none') {
-            this.#right.element.style.display = 'none'
-            this.#left.element.style.display = 'block'
             this.#side = 'left'
+            this.#render()
             return true
         }
     }
     #goRight() {
         if (this.#center || this.#right?.blank) return
         if (this.#portrait && this.#right?.element?.style?.display === 'none') {
-            this.#left.element.style.display = 'none'
-            this.#right.element.style.display = 'block'
             this.#side = 'right'
+            this.#render()
             return true
         }
     }
     open(book) {
         this.book = book
+        this.#index = -1
         const { rendition } = book
         this.spread = rendition?.spread
         this.defaultViewport = rendition?.viewport
@@ -394,10 +394,29 @@ export class FixedLayout extends HTMLElement {
         }, [{}])
     }
     get index() {
-        const spread = this.#spreads[this.#index]
-        const section = spread?.center ?? (this.side === 'left'
+        const spread = this.#spreads?.[this.#index]
+        if (!spread) return -1
+        const section = spread.center ?? (this.#side === 'left'
             ? spread.left ?? spread.right : spread.right ?? spread.left)
         return this.book.sections.indexOf(section)
+    }
+    adjacentPageIndex(direction, currentIndex = this.index) {
+        const sections = this.book?.sections
+        if (!sections?.length || !this.#spreads?.length) return null
+        const forward = direction === 'next'
+        if (this.#portrait) {
+            const target = currentIndex + (forward ? 1 : -1)
+            return target >= 0 && target < sections.length ? target : null
+        }
+        const current = this.getSpreadOf(sections[currentIndex])
+        const spreadIndex = current ? current.index : this.#index
+        const nextSpread = this.#spreads[spreadIndex + (forward ? 1 : -1)]
+        if (!nextSpread) return null
+        const section = nextSpread.center ?? (forward
+            ? (this.rtl ? nextSpread.right ?? nextSpread.left : nextSpread.left ?? nextSpread.right)
+            : (this.rtl ? nextSpread.left ?? nextSpread.right : nextSpread.right ?? nextSpread.left))
+        const target = sections.indexOf(section)
+        return target >= 0 ? target : null
     }
     #reportLocation(reason) {
         this.dispatchEvent(new CustomEvent('relocate', { detail:
@@ -413,9 +432,13 @@ export class FixedLayout extends HTMLElement {
         }
     }
     async goToSpread(index, side, reason) {
-        if (index < 0 || index > this.#spreads.length - 1) return
+        if (index < 0 || index > this.#spreads.length - 1) return false
         if (index === this.#index) {
-            this.#render(side)
+            this.#side = this.#center ? 'center'
+                : this.#left?.blank ? 'right'
+                : this.#right?.blank ? 'left' : side
+            this.#render()
+            this.#reportLocation(reason)
             return
         }
         this.#index = index

@@ -133,7 +133,8 @@ function applyReaderViewportLayout(label = 'unknown', options = {}) {
   setStylesImportant(renderer, {
     position: 'absolute',
     inset: '0px',
-    display: 'block',
+    // foliate-fxl lays out two-page spreads side by side via its flex host.
+    display: fixedLayout ? 'flex' : 'block',
     width: widthPx,
     'min-width': widthPx,
     height: heightPx,

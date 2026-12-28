@@ -726,6 +726,9 @@ function applySurfacePaperTextureUpdate(detail = {}, pagePosition = null) {
     flowMode: this.readerFlowModeValue,
     width,
     height,
+    fixedLayoutSpread: this.view?.isFixedLayout === true
+      ? (this.view?.book?.rendition?.spread ?? this.view?.renderer?.spread ?? null)
+      : null,
   })
   let textureSlots = readerAdjacentPaperTextureSlots({
     publicationUrl: this.publicationUrl,
@@ -907,7 +910,19 @@ function applyReaderDirection(direction, rerender = true) {
   for (const doc of this.contentDocuments()) {
     applyReaderDocumentRenderDirection(doc, normalized)
   }
-  if (rerender) this.view?.renderer?.render?.()
+  const renderer = this.view?.renderer
+  if (this.view?.isFixedLayout === true && renderer && this.view?.book) {
+    const targetRtl = this.view.book.dir === 'rtl'
+    if (Boolean(renderer.rtl) !== targetRtl) {
+      const currentIndex = this.fixedLayoutCurrentPageIndex()
+      renderer.open?.(this.view.book)
+      if (rerender && currentIndex != null && currentIndex >= 0) {
+        void renderer.goTo?.({ index: currentIndex })
+      }
+    }
+    return
+  }
+  if (rerender) renderer?.render?.()
 }
 
 function applyDocumentDirection(doc, direction) {

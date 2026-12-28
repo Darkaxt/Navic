@@ -330,6 +330,7 @@ function canReturnToShellCover() {
 
 
 function suppressLoadedCoverDocument(doc, index) {
+  if (this.view?.isFixedLayout === true) return false
   const normalizedIndex = Number(index)
   if (!Number.isFinite(normalizedIndex)) return false
   const sectionIndex = Math.floor(normalizedIndex)
@@ -369,6 +370,7 @@ function suppressLoadedCoverDocument(doc, index) {
 
 
 function suppressLoadedEmbeddedCoverPage(doc, index) {
+  if (this.view?.isFixedLayout === true) return false
   const normalizedIndex = Number(index)
   if (!Number.isFinite(normalizedIndex)) return false
   const sectionIndex = Math.floor(normalizedIndex)
