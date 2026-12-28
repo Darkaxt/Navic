@@ -39,8 +39,10 @@ internal fun aurralServiceStatus(
 		username = user?.username,
 		role = user?.role,
 		// The server grants an admin every permission regardless of the stored flags (v3 admins
-		// carry no accessPlaylists/changeMonitoring), so mirror hasPermission().
-		accessFlow = isAdmin || user?.permissions?.let { it.accessFlow || it.accessPlaylists } == true,
+		// carry no accessPlaylists/changeMonitoring), so mirror hasPermission(). Aurral 3.5 sends
+		// an explicit accessFlows alongside accessPlaylists; fall back only when it is absent.
+		accessFlow = isAdmin ||
+			user?.permissions?.let { it.accessFlows ?: (it.accessFlow || it.accessPlaylists) } == true,
 		addArtist = isAdmin || user?.permissions?.addArtist == true,
 		addAlbum = isAdmin || user?.permissions?.addAlbum == true,
 		changeMonitoring = isAdmin || user?.permissions?.changeMonitoring == true,

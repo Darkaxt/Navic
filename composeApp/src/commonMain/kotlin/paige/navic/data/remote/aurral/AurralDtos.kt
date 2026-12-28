@@ -176,6 +176,7 @@ internal data class AurralBootstrapApiDto(
 @Serializable
 internal data class AurralPermissionsDto(
 	@SerialName("accessFlow") val accessFlow: Boolean = false,
+	@SerialName("accessFlows") val accessFlows: Boolean? = null,
 	@SerialName("accessPlaylists") val accessPlaylists: Boolean = false,
 	@SerialName("addArtist") val addArtist: Boolean = false,
 	@SerialName("addAlbum") val addAlbum: Boolean = false,

@@ -184,6 +184,40 @@ class AurralV3CompatibilityTest {
 	}
 
 	@Test
+	fun aurral35ExplicitAccessFlowsPermissionOverridesPlaylistsFallbackExceptForAdmin() {
+		fun statusFor(userJson: String) = aurralServiceStatus(
+			AurralHealthDto(),
+			AURRAL_JSON.decodeFromString<AurralAuthMeDto>(userJson),
+			AurralWeeklyFlowStatusDto(),
+			emptyList(),
+			apiVersion = 2
+		)
+
+		// accessFlows=false with accessPlaylists=true gives no flows.
+		assertFalse(
+			statusFor("""{"user":{"username":"u1","role":"user","permissions":{"accessFlows":false,"accessPlaylists":true}}}""").accessFlow
+		)
+		// accessFlows=true with accessPlaylists=false gives flows.
+		assertTrue(
+			statusFor("""{"user":{"username":"u2","role":"user","permissions":{"accessFlows":true,"accessPlaylists":false}}}""").accessFlow
+		)
+		// Absent accessFlows keeps the legacy fallback (accessFlow || accessPlaylists).
+		assertTrue(
+			statusFor("""{"user":{"username":"u3","role":"user","permissions":{"accessPlaylists":true}}}""").accessFlow
+		)
+		assertTrue(
+			statusFor("""{"user":{"username":"u4","role":"user","permissions":{"accessFlow":true}}}""").accessFlow
+		)
+		assertFalse(
+			statusFor("""{"user":{"username":"u5","role":"user","permissions":{"accessPlaylists":false}}}""").accessFlow
+		)
+		// Admin with accessFlows=false still has flows.
+		assertTrue(
+			statusFor("""{"user":{"username":"admin","role":"admin","permissions":{"accessFlows":false,"accessPlaylists":false}}}""").accessFlow
+		)
+	}
+
+	@Test
 	fun v3RecommendationCountComesFromPerUserDiscoverNotStaleHealth() = runTest {
 		val health = AURRAL_JSON.decodeFromString<AurralHealthDto>("""{"status":"ok","discovery":{"recommendationsCount":0}}""")
 		assertEquals(500, aurralServiceStatus(health, null, null, emptyList(), 2, AurralDiscoveryCountDto(recommendationCount = 500)).discoveryRecommendationsCount)
