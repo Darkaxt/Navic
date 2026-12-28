@@ -362,12 +362,16 @@ test('a direction change while the next spread loads keeps the page asked for', 
 
 test('turning on while a spread loads in portrait goes to its other page', async () => {
   for (const dir of ['ltr', 'rtl']) {
-    const { renderer } = createComicRuntime({ pageCount: 6, width: 924, height: 1480, dir })
+    const { renderer, relocations } = createComicRuntime({ pageCount: 6, width: 924, height: 1480, dir })
     await renderer.goTo({ index: 0 })
+    relocations.length = 0
     let loading = renderer.goTo({ index: 3 })
     await Promise.resolve()
     await renderer.next()
+    await renderer.goTo({ index: 4 })
+    assert.deepEqual(relocations, [], 'a page is reported once it shows')
     await loading
+    assert.deepEqual(relocations.map(pos => pos?.pageIndex), [4])
     assert.equal(renderer.index, 4)
     assert.deepEqual(visiblePageIndices(renderer), [4])
     loading = renderer.goTo({ index: 2 })

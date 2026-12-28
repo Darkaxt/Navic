@@ -439,7 +439,7 @@ export class FixedLayout extends HTMLElement {
         return target >= 0 ? target : null
     }
     #reportLocation(reason) {
-        this.dispatchEvent(new CustomEvent('relocate', { detail:
+        if (this.#side) this.dispatchEvent(new CustomEvent('relocate', { detail:
             { reason, range: null, index: this.index, fraction: 0, size: 1 } }))
     }
     getSpreadOf(section) {
@@ -460,7 +460,7 @@ export class FixedLayout extends HTMLElement {
             return
         }
         this.#index = index
-        // What is still on screen no longer tells the page.
+        // The pages on screen no longer count.
         this.#left = this.#right = this.#center = this.#side = null
         const load = ++this.#load
         this.#overtake()
