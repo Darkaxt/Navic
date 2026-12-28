@@ -62,17 +62,15 @@ private fun readerBlurredBackdrop(copy: Bitmap, view: View, location: IntArray):
 }
 
 /** The page views drawn at the backdrop's scale (a blurred copy needs no sharp text). */
-private fun readerDrawViewBackdrop(view: View): ReaderPageBackdropImage? {
+internal fun readerDrawViewBackdrop(view: View): ReaderPageBackdropImage? {
 	if (!view.isShown || view.width <= 0 || view.height <= 0) return null
 	val copy = readerBackdropBitmap(view.width, view.height)
 	val drawn = runCatching {
 		val canvas = Canvas(copy)
-		// Whatever the views leave uncovered shows the window behind them.
-		view.rootView.background?.let { background ->
-			background.setBounds(0, 0, copy.width, copy.height)
-			background.draw(canvas)
-		}
 		canvas.scale(1f / ReaderPageBackdropDownscale, 1f / ReaderPageBackdropDownscale)
+		// Whatever the views leave uncovered shows the window behind them. Its background is the
+		// window's own: changing its bounds clipped the whole app to them after Home and back.
+		view.rootView.background?.draw(canvas)
 		view.draw(canvas)
 	}.isSuccess
 	if (!drawn) {
