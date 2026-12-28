@@ -418,19 +418,22 @@ private fun File.returnToPreviousPublication() {
 	pendingEtag().delete()
 }
 
-/** Gives the new book its ETag, then lets the old one go. What fails here is done again at the next open. */
+/**
+ * Gives the new book its ETag, then lets the old one go. Without that ETag the book must not open: the next
+ * open does all of this again, and would drop pages made in between.
+ */
 private fun File.finishReplacement() {
 	val pending = pendingEtag()
 	val etagFile = resolveSibling(ReaderPublicationEtagFileName)
-	runCatching {
-		if (pending.length() > 0L) {
-			pending.moveOver(etagFile)
-		} else if (pending.exists()) {
-			check(etagFile.delete() || !etagFile.exists()) { "Old ETag could not be removed" }
-			check(pending.delete()) { "Pending ETag could not be removed" }
-		}
-		check(previousPublication().delete()) { "Replaced publication could not be removed" }
-	}.onFailure { Logger.w(ReaderPublicationFetchLogTag, "Reader publication replacement is not finished", it) }
+	if (pending.length() > 0L) {
+		pending.moveOver(etagFile)
+	} else if (pending.exists()) {
+		check(etagFile.delete() || !etagFile.exists()) { "Old ETag could not be removed" }
+		check(pending.delete()) { "Pending ETag could not be removed" }
+	}
+	if (!previousPublication().delete()) {
+		Logger.w(ReaderPublicationFetchLogTag, "Replaced publication could not be removed")
+	}
 }
 
 /** Format sanity checks before replacing a usable download, not a second reader/parser. */

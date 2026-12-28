@@ -1,6 +1,9 @@
 package paige.navic.reader
 
 import kotlinx.coroutines.runBlocking
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
@@ -12,6 +15,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [35])
 class StorytellerReadaloudRuntimeLoaderTest {
 	@Test
 	fun opensStorytellerGeneratedReadaloudEpubAsLocalReaderPublicationAndMedia3Plan() = runBlocking {

@@ -391,6 +391,32 @@ class ReaderReplacedPublicationRasterPurgeTest {
 	}
 
 	@Test
+	fun aNewBookWhoseEtagCannotBeStoredDoesNotOpenUntilItIs() = withServer { server ->
+		val first = server.resolver().resolve(replacedBook)
+		val key = descriptorFor(first.publicationUrl).key(ReaderPageBitmapQuality.Balanced)
+		server.replace()
+		server.bytes = epubBytes("edition-two, of another length")
+
+		// A folder with content in its place makes the ETag impossible to store.
+		val etag = first.publicationFile.resolveSibling("publication.etag")
+		assertTrue(etag.delete())
+		etag.resolve("blocked").mkdirs()
+		repeat(2) { assertTrue(runCatching { server.resolver().resolve(replacedBook) }.isFailure) }
+
+		assertTrue(etag.deleteRecursively())
+		assertContentEquals(server.bytes, server.resolver().resolve(replacedBook).publicationFile.readBytes())
+		assertEquals("etag-2", etag.readText())
+		val cache = server.openCache()
+		try {
+			assertTrue(cache.write(key, pageMetadata, "new-page").persisted)
+			assertTrue(server.resolver().resolve(replacedBook).fromCache)
+			assertEquals("new-page", cache.read(key)?.value)
+		} finally {
+			cache.close()
+		}
+	}
+
+	@Test
 	fun aReplacementThatTheAppDidNotFinishIsPutRightAtTheNextOpen() = withServer { server ->
 		val first = server.resolver().resolve(replacedBook)
 		val key = descriptorFor(first.publicationUrl).key(ReaderPageBitmapQuality.Balanced)
