@@ -41,10 +41,23 @@ internal class AndroidPlaybackQueueEditor(
 ) {
 	private val editing = Mutex()
 	private var queueGeneration = 0L
+	private var pendingClear: PlaybackAccountBoundary.Lease? = null
 
 	/** The queue was cleared or replaced: edits still waiting were meant for the old one. */
 	fun onQueueReplaced() {
 		queueGeneration++
+	}
+
+	/** The user cleared the queue; a player that isn't connected yet is cleared as soon as it is. */
+	fun onQueueCleared() {
+		onQueueReplaced()
+		if (connectedController.value == null) pendingClear = accountBoundary?.capture()
+	}
+
+	/** Call before the new controller is shown to anything that reads or changes its queue. */
+	fun onConnected(player: Player) {
+		if (pendingClear?.let { accountBoundary?.isCurrent(it) } == true) player.clearMediaItems()
+		pendingClear = null
 	}
 
 	fun enqueue(songs: List<DomainSong>, next: Boolean, notify: () -> Unit) {

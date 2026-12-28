@@ -85,7 +85,7 @@ class AndroidPlaybackQueueEditorTest {
 		f.initialState.complete(Unit)
 		f.add("old")
 		runCurrent()
-		f.editor.onQueueReplaced()
+		f.editor.onQueueCleared()
 		f.state.update { it.copy(queue = emptyList(), currentIndex = -1) }
 		f.add("new")
 		f.connected.value = f.player
@@ -93,6 +93,23 @@ class AndroidPlaybackQueueEditorTest {
 		assertEquals(listOf("new"), f.engine())
 		assertEquals(f.engine(), f.shown())
 		assertEquals(1, f.notices)
+	}
+
+	@Test
+	fun clearingBeforeTheConnectionAlsoClearsAPlayerThatStillHoldsTheOldQueue() = check(listOf("a", "b")) { f ->
+		f.player.setMediaItems(listOf(item(song("a")), item(song("b"))))
+		f.initialState.complete(Unit)
+		f.editor.onQueueCleared()
+		f.state.update { it.copy(queue = emptyList(), currentIndex = -1) }
+		f.add("x")
+		f.editor.onConnected(f.player)
+		f.connected.value = f.player
+		runCurrent()
+		assertEquals(listOf("x"), f.engine())
+		assertEquals(f.engine(), f.shown())
+		// A later reconnection finds nothing left to clear.
+		f.editor.onConnected(f.player)
+		assertEquals(listOf("x"), f.engine())
 	}
 
 	@Test

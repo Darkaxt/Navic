@@ -108,6 +108,7 @@ class AndroidMediaPlayerViewModel(
 		application = application,
 		onConnected = { connectedController ->
 			controllerConnectionFailed.value = false
+			queueEditor.onConnected(connectedController)
 			controller = connectedController
 			transportController.value = connectedController
 			Logger.i("MediaPlayer", "Media controller connected")
@@ -863,7 +864,7 @@ class AndroidMediaPlayerViewModel(
 	}
 
 	override fun clearQueue() {
-		queueEditor.onQueueReplaced()
+		queueEditor.onQueueCleared()
 		bulkPlaybackCoordinator.cancel()
 		invalidateAutomaticResume()
 		viewModelScope.launch {
