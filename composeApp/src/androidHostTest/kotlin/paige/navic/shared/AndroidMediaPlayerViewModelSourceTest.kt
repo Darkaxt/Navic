@@ -154,7 +154,7 @@ class AndroidMediaPlayerViewModelSourceTest {
 			"AndroidMediaPlayerViewModel should not own Media3 metadata construction and stream/download URI selection."
 		)
 		assertContains(viewModelText, "private val mediaItemFactory = AndroidMediaItemFactory(")
-		assertContains(viewModelText, "private fun DomainSong.toMediaItem(): MediaItem =")
+		assertContains(viewModelText, "mediaItemFactory::toMediaItem")
 		assertContains(factoryText, "internal class AndroidMediaItemFactory")
 		assertContains(factoryText, "fun toMediaItem(song: DomainSong): MediaItem")
 		assertContains(factoryText, "MediaMetadata.Builder()")

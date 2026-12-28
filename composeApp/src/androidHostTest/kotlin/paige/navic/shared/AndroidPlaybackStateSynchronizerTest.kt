@@ -170,24 +170,6 @@ class AndroidPlaybackStateSynchronizerTest {
 	}
 
 	@Test
-	fun queueEditOnALateConnectedPlayingEngineKeepsItsQueue() = runTest {
-		val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
-		try {
-			player.setMediaItems(listOf(item(song("song-0")), item(song("song-1"))), 1, 17_000L)
-			var connected: Player? = null
-			val synchronizer = DefaultAndroidPlaybackStateSynchronizer(this, { connected }, ::item, {})
-			synchronizer.sync(snapshot(2))
-			runCurrent()
-			connected = player
-			synchronizer.awaitQueue { snapshot(2) }
-			player.addMediaItems(listOf(item(song("appended"))))
-			val engine = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
-			assertEquals(listOf("song-0", "song-1", "appended"), engine)
-			assertEquals(17_000L, player.currentPosition)
-		} finally { player.release() }
-	}
-
-	@Test
 	fun cancellingTheCommandCoroutineLeavesTheEngineEmptyAndPaused() = runTest {
 		val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
 		try {

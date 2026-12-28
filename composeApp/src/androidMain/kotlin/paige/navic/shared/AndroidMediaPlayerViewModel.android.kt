@@ -226,6 +226,10 @@ class AndroidMediaPlayerViewModel(
 	)
 	private val playbackOriginRecorder = AndroidPlaybackOriginRecorder(viewModelScope, playbackOriginRepository)
 	private val queueStateReducer = DefaultPlaybackQueueStateReducer
+	private val queueEditor = AndroidPlaybackQueueEditor(viewModelScope, transportController, controllerConnectionFailed,
+		_uiState, playbackAccountBoundary, { awaitInitialStateRestore() }, playbackStateSynchronizer,
+		::updatePlaybackState, ::syncPlayerWithState,
+		{ controller?.let(::playPendingQueueSelectionIfAvailable) }, mediaItemFactory::toMediaItem)
 	private val queueAutoFiller = AndroidQueueAutoFiller(
 		scope = viewModelScope,
 		preferenceManager = preferenceManager,
@@ -261,7 +265,10 @@ class AndroidMediaPlayerViewModel(
 		cancelQueueAutoFill = queueAutoFiller::cancel,
 		claimMusicPlayback = ::claimMusicPlayback,
 		currentSession = { sessionLifetime.currentScope()?.takeIf { it.isActive } },
-		onStartAccepted = ::invalidateAutomaticResume,
+		onStartAccepted = {
+			queueEditor.onQueueReplaced()
+			invalidateAutomaticResume()
+		},
 		loadSongRadio = { song ->
 			playbackQueueInteractor.songRadio(song, SongRadioQueueDefaultSize, ::isAvailable)
 		},
@@ -794,35 +801,7 @@ class AndroidMediaPlayerViewModel(
 	}
 
 	override fun addToQueue(songs: List<DomainSong>, notify: Boolean) =
-		enqueue(songs, next = false) { if (notify) snackBarManager.notifyAddedToQueue() }
-
-	/** At startup the player may not be connected yet, or not hold the saved queue; adding first would lose either. */
-	private suspend fun awaitPlayerQueue() {
-		awaitInitialStateRestore()
-		if (controller == null) {
-			combine(transportController, controllerConnectionFailed) { player, failed -> player != null || failed }.first { it }
-			updatePlaybackState()
-		}
-		playbackStateSynchronizer.awaitQueue { _uiState.value }
-	}
-
-	private fun enqueue(songs: List<DomainSong>, next: Boolean, notify: () -> Unit) {
-		val account = playbackAccountBoundary?.capture()
-		viewModelScope.launch {
-			val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } }
-			awaitPlayerQueue()
-			if (account?.ownerId == null || playbackAccountBoundary?.isCurrent(account) != true) return@launch
-			val player = controller
-			val queueMissingInPlayer = player?.mediaItemCount == 0 && _uiState.value.queue.isNotEmpty()
-			if (!queueMissingInPlayer) {
-				if (next) player?.addMediaItems(_uiState.value.currentIndex + 1, items) else player?.addMediaItems(items)
-			}
-			_uiState.update { if (next) queueStateReducer.insertNext(it, songs) else queueStateReducer.append(it, songs) }
-			if (queueMissingInPlayer) syncPlayerWithState(_uiState.value)
-			if (!next) player?.let(::playPendingQueueSelectionIfAvailable)
-			notify()
-		}
-	}
+		queueEditor.enqueue(songs, next = false) { if (notify) snackBarManager.notifyAddedToQueue() }
 
 	override fun removeFromQueue(index: Int) {
 		viewModelScope.launch {
@@ -884,6 +863,7 @@ class AndroidMediaPlayerViewModel(
 	}
 
 	override fun clearQueue() {
+		queueEditor.onQueueReplaced()
 		bulkPlaybackCoordinator.cancel()
 		invalidateAutomaticResume()
 		viewModelScope.launch {
@@ -937,9 +917,10 @@ class AndroidMediaPlayerViewModel(
 		bulkPlaybackCoordinator.playCollection(collection, startSong)
 	}
 
-	override fun playNextSingle(song: DomainSong) = enqueue(listOf(song), next = true, snackBarManager::notifyPlayNext)
+	override fun playNextSingle(song: DomainSong) =
+		queueEditor.enqueue(listOf(song), next = true, snackBarManager::notifyPlayNext)
 
-	override fun playNext(collection: DomainSongCollection) = enqueue(
+	override fun playNext(collection: DomainSongCollection) = queueEditor.enqueue(
 		if (collection is DomainAlbum) {
 			collection.songs.sortedWith(compareBy({ it.discNumber }, { it.trackNumber }))
 		} else {
@@ -1177,7 +1158,4 @@ class AndroidMediaPlayerViewModel(
 	override fun openSystemEqualizer(): Boolean {
 		return audioEffectsController.openSystemEqualizer(controller)
 	}
-
-	private fun DomainSong.toMediaItem(): MediaItem =
-		mediaItemFactory.toMediaItem(this)
 }
