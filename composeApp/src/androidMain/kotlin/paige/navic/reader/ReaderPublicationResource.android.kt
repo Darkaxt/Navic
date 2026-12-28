@@ -28,6 +28,7 @@ import org.w3c.dom.NodeList
 import paige.navic.domain.manager.ReaderPublicationPrefetch
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.ui.navigation.Screen
+import paige.navic.ui.screens.reader.purgeReaderPageRastersForPublication
 import paige.navic.util.core.Logger
 
 internal const val ReaderPublicationCachePathPrefix = "/reader-cache/"
@@ -142,8 +143,19 @@ class BinderyReaderPublicationResolver(
 						Logger.w(ReaderPublicationFetchLogTag, "Opening first $publicationExtension download despite an unrecognized format")
 					}
 				}
-				// The shell cover is extracted from the book: a rewritten book may carry another one.
-				if (cached) publicationFile.parentFile?.deleteExtractedShellCovers()
+				// The shell cover and prepared page rasters belong to the old bytes: drop only this book's.
+				if (cached) {
+					publicationFile.parentFile?.deleteExtractedShellCovers()
+					val publicationUrl = readerPublicationAssetUrl(
+						"$ReaderPublicationCachePublicationDirectory/$cacheKey/publication.$publicationExtension"
+					)
+					purgeReaderPageRastersForPublication(
+						rasterRoot = cacheRoot
+							.resolve(ReaderPageRasterStorageDirectoryName)
+							.resolve(ReaderPageRasterStorageVersion),
+						publicationUrl = publicationUrl
+					)
+				}
 				val etag = validator?.etag?.takeIf { it.isNotBlank() }
 				if (etag != null) etagFile.writeStoredEtag(etag) else etagFile.delete()
 				false
