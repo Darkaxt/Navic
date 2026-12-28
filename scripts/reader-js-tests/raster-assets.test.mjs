@@ -15,7 +15,7 @@ globalThis.Image = class {
   set src(url) { loaded.push(url); queueMicrotask(() => this.onload()) }
 }
 
-const { waitForReaderRasterAssets } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-render-profile.js')
+const { readerTextSettingsProof, waitForReaderRasterAssets } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-render-profile.js')
 const { readerPaintedImageUrl, trackReaderPaperPlanPaint } = await import('../../composeApp/src/androidMain/assets/reader/navic-reader-paper-plan-paint.js')
 
 test('a paint that swaps a layer image still lets the raster assets settle', async () => {
@@ -25,6 +25,17 @@ test('a paint that swaps a layer image still lets the raster assets settle', asy
   }, 5)))
   assert.equal(await waitForReaderRasterAssets(root), true)
   assert.deepEqual(loaded, ['data:image/png;base64,AAAA', 'data:image/png;base64,BBBB'])
+})
+
+// #129: these settings can move words without changing any measured style or size.
+test('text settings give a background page its own key, and the defaults keep the stored one', () => {
+  const defaults = { fontWeight: 400, letterSpacing: 0, wordSpacing: 0, indent: 0, headingFontSize: 1 }
+  assert.equal(readerTextSettingsProof(defaults), null)
+  assert.equal(readerTextSettingsProof(undefined), null)
+  const changed = [{ fontWeight: 500 }, { letterSpacing: 0.5 }, { wordSpacing: 1 }, { indent: 1.5 },
+    { headingFontSize: 1.2 }, { publisherStyles: true }]
+    .map(change => readerTextSettingsProof({ ...defaults, ...change }))
+  assert.equal(new Set([null, ...changed]).size, changed.length + 1)
 })
 
 test('a superseded wait reports failure', async () => {

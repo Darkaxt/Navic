@@ -19,6 +19,11 @@ import {
   readerFitOverlongHeadingWords,
   readerCentreSpacePaddedNumerals,
   readerPageNumberLookKey,
+  readerFontWeightValue,
+  readerHeadingFontSizeValue,
+  readerLetterSpacingValue,
+  readerTextIndentValue,
+  readerWordSpacingValue,
 } from './navic-reader-typography.js'
 import { stableHash } from './navic-reader-identity.js'
 import { readerPaperPlanDigest } from './navic-reader-paper-plan.js'
@@ -927,6 +932,20 @@ export const readerIllustrationAssetObservation = renderer => {
   return Object.freeze(assets)
 }
 
+// Text settings that can change the lines without changing the styles and sizes in the document
+// proof (#129). Null for the defaults, so pages stored before this key existed stay valid.
+export const readerTextSettingsProof = settings => {
+  if (settings?.publisherStyles === true) return 'publisher'
+  const values = [
+    readerFontWeightValue(settings),
+    readerLetterSpacingValue(settings),
+    readerWordSpacingValue(settings),
+    readerTextIndentValue(settings),
+    readerHeadingFontSizeValue(settings),
+  ].join(',')
+  return values === '400,0,0,0,1' ? null : values
+}
+
 export const readerRealizedRasterObservation = (view, target, root = document) => {
   const renderer = view?.renderer
   const index = Math.floor(Number(target?.spineIndex))
@@ -968,7 +987,12 @@ export const readerRealizedRasterObservation = (view, target, root = document) =
     viewportHeight,
   })
   const paginationFingerprint = stableHash(JSON.stringify(rendererProof))
-  const layoutFingerprint = stableHash(JSON.stringify({ rendererProof, documentProof }))
+  const textSettings = readerTextSettingsProof(target.readerSettings)
+  const layoutFingerprint = stableHash(JSON.stringify({
+    rendererProof,
+    documentProof,
+    ...(textSettings ? { textSettings } : {}),
+  }))
   // Prepared (#57) pages are stored under this key, so it carries the revision too.
   const decorationFingerprint = stableHash(JSON.stringify({
     layers: decorationProof,
