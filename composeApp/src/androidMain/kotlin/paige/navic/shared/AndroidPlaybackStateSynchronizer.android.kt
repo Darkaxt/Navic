@@ -32,8 +32,8 @@ internal interface AndroidPlaybackStateSynchronizer {
 	fun onControllerReady()
 	fun cancelPendingRestore()
 	suspend fun restoreForCommand(state: PlayerUiState): Boolean
-	/** Returns once no saved queue is on its way to the player. */
-	suspend fun awaitRestore()
+	/** Returns once the connected player holds the queue of [state], so an edit can follow it. */
+	suspend fun awaitQueue(state: () -> PlayerUiState)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -49,9 +49,19 @@ internal class DefaultAndroidPlaybackStateSynchronizer(
 	private var restoreGeneration = 0L
 	private val restoring = Mutex()
 
-	override suspend fun awaitRestore() {
-		restoreJob?.join()
-		restoring.withLock { }
+	override suspend fun awaitQueue(state: () -> PlayerUiState) {
+		awaitRestore()
+		if (controller()?.mediaItemCount != 0 || state().queue.isEmpty()) return
+		sync(state())
+		awaitRestore()
+	}
+
+	private suspend fun awaitRestore() {
+		do {
+			val job = restoreJob
+			job?.join()
+			restoring.withLock { }
+		} while (restoreJob !== job)
 	}
 
 	override fun cancelPendingRestore() {

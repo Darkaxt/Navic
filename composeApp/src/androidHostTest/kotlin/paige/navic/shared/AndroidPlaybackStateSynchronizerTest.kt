@@ -138,7 +138,7 @@ class AndroidPlaybackStateSynchronizerTest {
 			assertEquals(0, player.mediaItemCount)
 
 			val append = launch {
-				synchronizer.awaitRestore()
+				synchronizer.awaitQueue { saved }
 				player.addMediaItems(listOf(item(song("appended"))))
 			}
 			runCurrent()
@@ -149,6 +149,41 @@ class AndroidPlaybackStateSynchronizerTest {
 			val engine = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
 			assertEquals(listOf("song-0", "song-1", "appended"), engine)
 			assertEquals(1, player.currentMediaItemIndex)
+		} finally { player.release() }
+	}
+
+	@Test
+	fun queueEditOnAnEmptyEngineRestoresTheShuffledQueueFirst() = runTest {
+		val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
+		try {
+			val synchronizer = DefaultAndroidPlaybackStateSynchronizer(this, { player }, ::item, {},
+				StandardTestDispatcher(testScheduler))
+			val saved = snapshot(3).copy(currentIndex = 2, isShuffleEnabled = true,
+				shuffleOrder = listOf(2, 0, 1), upcomingIndexes = listOf(0, 1))
+			synchronizer.awaitQueue { saved }
+			assertEquals(listOf(2, 0, 1), player.persistableShuffleOrder())
+			player.addMediaItems(listOf(item(song("appended"))))
+			assertEquals(4, player.mediaItemCount)
+			assertEquals(2, player.currentMediaItemIndex)
+			assertEquals(listOf(2, 0, 1), player.persistableShuffleOrder()?.filter { it < 3 })
+		} finally { player.release() }
+	}
+
+	@Test
+	fun queueEditOnALateConnectedPlayingEngineKeepsItsQueue() = runTest {
+		val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
+		try {
+			player.setMediaItems(listOf(item(song("song-0")), item(song("song-1"))), 1, 17_000L)
+			var connected: Player? = null
+			val synchronizer = DefaultAndroidPlaybackStateSynchronizer(this, { connected }, ::item, {})
+			synchronizer.sync(snapshot(2))
+			runCurrent()
+			connected = player
+			synchronizer.awaitQueue { snapshot(2) }
+			player.addMediaItems(listOf(item(song("appended"))))
+			val engine = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+			assertEquals(listOf("song-0", "song-1", "appended"), engine)
+			assertEquals(17_000L, player.currentPosition)
 		} finally { player.release() }
 	}
 

@@ -292,10 +292,17 @@ fun ReaderScreen(reader: Screen.Reader) {
 	}
 	val livingPlatesEnabled = readerLivingPlatesEnabled(settings.dragAnimationMode, settings.animationLevel)
 	val livingAdvancedEnabled = readerLivingAdvancedEnabled(settings.dragAnimationMode, settings.animationLevel)
-	val livingAtOpen = remember(reader.bookId) { livingPlatesEnabled to livingAdvancedEnabled }
-	val illustrationsChangedHere =
-		illustrationsTurnedOnHere || livingAtOpen != (livingPlatesEnabled to livingAdvancedEnabled)
+	// Counts the user's plate switches in this open book; a result belongs to the switch it was read for.
+	val illustrationMode = Triple(illustrationsEnabled, livingPlatesEnabled, livingAdvancedEnabled)
+	var previousIllustrationMode by remember(reader.bookId) { mutableStateOf(illustrationMode) }
+	var illustrationSwitch by remember(reader.bookId) { mutableStateOf(0) }
+	var illustrationSetSwitch by remember(reader.bookId) { mutableStateOf(0) }
+	if (previousIllustrationMode != illustrationMode) {
+		illustrationSwitch++
+		previousIllustrationMode = illustrationMode
+	}
 	LaunchedEffect(reader.bookId, illustrationsEnabled, livingPlatesEnabled, livingAdvancedEnabled) {
+		val switch = illustrationSwitch
 		illustrationSet = withContext(Dispatchers.IO) {
 			runCatching {
 				illustrationResolver.resolve(
@@ -309,6 +316,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 				)
 			}.getOrDefault(ReaderIllustrationSet.None)
 		}
+		illustrationSetSwitch = switch
 	}
 	val runtimeSettings = settings.withReaderListeningSettings(listeningSettings)
 		// Turning plates off drops them in the same settings change, not after the re-resolve.
@@ -722,11 +730,11 @@ fun ReaderScreen(reader: Screen.Reader) {
 
 	// The same for plates the user turned on (or made living) here; plates that only finished
 	// downloading wait for the next open, because they change the page count.
-	LaunchedEffect(illustrationSet, illustrationsEnabled) {
+	LaunchedEffect(illustrationSet, illustrationSetSwitch) {
 		val plates = illustrationSet ?: return@LaunchedEffect
 		val state = coordinator.controller.state
 		val current = state.chrome.settings
-		if (illustrationsChangedHere && illustrationsEnabled && state.publication != null &&
+		if (illustrationSwitch > 0 && illustrationSetSwitch == illustrationSwitch && illustrationsEnabled && state.publication != null &&
 			current.illustrations != plates
 		) {
 			applyCoordinatorStep(coordinator.dispatch { applySettings(current.copy(illustrations = plates)) })

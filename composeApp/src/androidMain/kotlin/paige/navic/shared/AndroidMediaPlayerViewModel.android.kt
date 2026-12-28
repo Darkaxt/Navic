@@ -100,21 +100,21 @@ class AndroidMediaPlayerViewModel(
 ) {
 	private var controller: MediaController? = null
 	private val transportController = MutableStateFlow<MediaController?>(null)
-	private var controllerConnectionFailed = false
+	private val controllerConnectionFailed = MutableStateFlow(false)
 	private var controllerSetupJob: Job? = null
 	private val sourceTimelineRevision = MutableStateFlow(0L)
 	private var playbackClaim: AudioPlaybackOwnershipClaim? = null
 	private val mediaControllerConnection: AndroidMediaControllerConnection = DefaultAndroidMediaControllerConnection(
 		application = application,
 		onConnected = { connectedController ->
-			controllerConnectionFailed = false
+			controllerConnectionFailed.value = false
 			controller = connectedController
 			transportController.value = connectedController
 			Logger.i("MediaPlayer", "Media controller connected")
 			setupController()
 		},
 		onConnectionFailed = { error ->
-			controllerConnectionFailed = true
+			controllerConnectionFailed.value = true
 			val commandWasPending = transportCommands.isPending
 			cancelTransportCommand()
 			if (commandWasPending) snackBarManager.notify(Res.string.notice_failed_to_play_song)
@@ -796,13 +796,21 @@ class AndroidMediaPlayerViewModel(
 	override fun addToQueue(songs: List<DomainSong>, notify: Boolean) =
 		enqueue(songs, next = false) { if (notify) snackBarManager.notifyAddedToQueue() }
 
+	/** At startup the player may not be connected yet, or not hold the saved queue; adding first would lose either. */
+	private suspend fun awaitPlayerQueue() {
+		awaitInitialStateRestore()
+		if (controller == null) {
+			combine(transportController, controllerConnectionFailed) { player, failed -> player != null || failed }.first { it }
+			updatePlaybackState()
+		}
+		playbackStateSynchronizer.awaitQueue { _uiState.value }
+	}
+
 	private fun enqueue(songs: List<DomainSong>, next: Boolean, notify: () -> Unit) {
 		val account = playbackAccountBoundary?.capture()
 		viewModelScope.launch {
 			val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } }
-			// At startup the saved queue may still be on its way to the player; adding first would replace it.
-			awaitInitialStateRestore()
-			playbackStateSynchronizer.awaitRestore()
+			awaitPlayerQueue()
 			if (account?.ownerId == null || playbackAccountBoundary?.isCurrent(account) != true) return@launch
 			val player = controller
 			val queueMissingInPlayer = player?.mediaItemCount == 0 && _uiState.value.queue.isNotEmpty()
@@ -1011,10 +1019,10 @@ class AndroidMediaPlayerViewModel(
 	) {
 		bulkPlaybackCoordinator.cancel(invalidateRestore = false)
 		invalidateAutomaticResume()
-		if (controllerConnectionFailed) {
-			controllerConnectionFailed = false
+		if (controllerConnectionFailed.value) {
+			controllerConnectionFailed.value = false
 			mediaControllerConnection.connect()
-			if (controllerConnectionFailed) {
+			if (controllerConnectionFailed.value) {
 				snackBarManager.notify(Res.string.notice_failed_to_play_song)
 				return
 			}
