@@ -179,9 +179,10 @@ internal fun ReaderWhispersyncSessionState.navigationPauseCommand(): ReaderReada
 /**
  * The transport's Prev/Next always carry the narration: once the new page's visible range is
  * admitted, playback begins from its first visible word, even if audio was paused or never started.
+ * [embeddedNarrationActive] narration follows the page by itself; arming it would steer another audiobook.
  */
-internal fun ReaderController.withTransportAudioCarry(): ReaderController =
-	copy(
+internal fun ReaderController.withTransportAudioCarry(embeddedNarrationActive: Boolean = false): ReaderController =
+	if (embeddedNarrationActive) this else copy(
 		state = state.copy(
 			whispersync = state.whispersync.copy(
 				playbackIntent = ReaderWhispersyncPlaybackIntent.Enabled,

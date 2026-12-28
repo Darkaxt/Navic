@@ -58,6 +58,7 @@ import paige.navic.reader.readerLivingAdvancedEnabled
 import paige.navic.reader.readerLivingPlatesEnabled
 import paige.navic.reader.readerWhispersyncPlaybackControlPresentation
 import paige.navic.reader.readerWhispersyncPlaybackControlState
+import paige.navic.reader.readerWhispersyncPlayerCanPlay
 import paige.navic.reader.readerWhispersyncTransportControls
 import paige.navic.reader.readAlongHoldReason
 import paige.navic.reader.productionDiagnosticSurface
@@ -413,7 +414,7 @@ internal fun KomikkuReaderRoot(
 						whispersyncPlaybackControl = whispersyncPlaybackControl,
 						readaloudPlaybackState = readaloudPlaybackState,
 						onWhispersyncPlaybackCommand = onWhispersyncPlaybackCommand,
-						onTurnPageWithAudio = { direction -> onViewerAction(ReaderViewerAction.TurnPage(direction, withAudio = true)) },
+						onTurnPageWithAudio = { direction -> onViewerAction(ReaderViewerAction.TurnPage(direction, withAudio = !embeddedNarrationActive)) },
 						onChapterWithAudio = onChapterWithAudio,
 						onToggleWhispersyncCueMap = onToggleWhispersyncCueMap,
 						onPreviousChapter = onPreviousChapter,
@@ -753,14 +754,16 @@ private fun KomikkuComposeOverlay(
 			ReaderControllerDialog.WhispersyncPlayer -> if (
 				controllerState.supportsReaderEngineCapability(ReaderEngineCapability.MediaOverlay)
 			) {
+				val embedded = isEmbeddedReadaloudRouteActive(reader.kind, reader.mediaOverlayEnabled)
 				KomikkuWhispersyncPlayerDialog(
 					status = controllerState.whispersync.status,
 					playbackState = readaloudPlaybackState ?: ReaderReadaloudPlaybackUiState(),
-					hasPreparedVisibleTarget =
-						controllerState.whispersync.preparedVisibleTarget != null,
-					canStartPlayback = controllerState.whispersync.canStartPlayback ||
-						(isEmbeddedReadaloudRouteActive(reader.kind, reader.mediaOverlayEnabled) &&
-							readaloudPlaybackState?.isAvailable == true),
+					hasPreparedVisibleTarget = readerWhispersyncPlayerCanPlay(
+						embedded, whispersyncPlaybackControl, controllerState.whispersync.preparedVisibleTarget != null
+					),
+					canStartPlayback = readerWhispersyncPlayerCanPlay(
+						embedded, whispersyncPlaybackControl, controllerState.whispersync.canStartPlayback
+					),
 					onCommand = onWhispersyncPlaybackCommand,
 					onTurnPageWithAudio = onTurnPageWithAudio,
 					onChapterWithAudio = onChapterWithAudio,

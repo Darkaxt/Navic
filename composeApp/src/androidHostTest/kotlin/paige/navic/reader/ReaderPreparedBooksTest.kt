@@ -7,9 +7,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 import paige.navic.domain.manager.PreferenceManager
+import paige.navic.domain.manager.forgetReaderPreparedEdition
 import paige.navic.domain.manager.isReaderBookPrepared
 import paige.navic.domain.manager.markReaderBookPrepared
 import paige.navic.domain.manager.readerPreparationOrientations
+import paige.navic.domain.manager.readerPreparedEditionKey
 import paige.navic.domain.manager.readerPreparedOrientations
 import paige.navic.domain.manager.recordReaderBookPrepared
 
@@ -88,5 +90,31 @@ class ReaderPreparedBooksTest {
 
 		preferences.setReaderDefaultSettings(ReaderSettings(pageCacheLayouts = "current"))
 		assertNull(preferences.recordReaderBookPrepared("book-2", landscape))
+	}
+
+	@Test
+	fun aReplacedEditionHasToBePreparedAgainInBothOrientationsAndOtherEditionsStay() {
+		val preferences = PreferenceManager(MapSettings())
+		val settings = ReaderSettings(pageCacheLayouts = ReaderPageCacheLayouts.Both.persistedValue)
+		fun edition(resource: String) = readerPreparedEditionKey(
+			"book-1", ReaderPublicationKind.Ebook, ReaderPublicationFormat.Epub, resource
+		)
+		val replaced = edition("/opds/books/book-1/resources/epub-1")
+		val other = edition("/opds/books/book-1/resources/epub-2")
+		for (key in listOf(replaced, other, "book-1", "book-2")) {
+			preferences.markReaderBookPrepared(key, settings, landscape)
+			preferences.markReaderBookPrepared(key, settings, portrait)
+		}
+
+		preferences.forgetReaderPreparedEdition(replaced, "book-1")
+
+		assertFalse(preferences.isReaderBookPrepared(replaced, settings, landscape, legacyBookId = "book-1"))
+		assertTrue(preferences.isReaderBookPrepared(other, settings, landscape))
+		assertTrue(preferences.isReaderBookPrepared("book-2", settings, landscape))
+
+		// Preparing only the current orientation again must not bring the other one back.
+		preferences.markReaderBookPrepared(replaced, settings, landscape)
+		assertEquals(setOf(landscape), preferences.readerPreparedOrientations(replaced, settings))
+		assertFalse(preferences.isReaderBookPrepared(replaced, settings, landscape, legacyBookId = "book-1"))
 	}
 }

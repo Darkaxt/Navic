@@ -20,6 +20,15 @@ data class MaterializedStorytellerReadaloudAudio(
 }
 
 object StorytellerReadaloudAudioCache {
+	private fun sessionDirectory(cacheRoot: File, sessionId: String?): File =
+		File(cacheRoot, "$ReaderReadaloudSessionDirectoryName/${sanitizeSegment(sessionId ?: "anonymous")}")
+
+	/** Audio of a replaced publication: a new file can have entries of the same names and sizes. */
+	internal fun discardSession(cacheRoot: File, sessionId: String) {
+		val directory = sessionDirectory(cacheRoot, sessionId)
+		check(!directory.exists() || directory.deleteRecursively()) { "Old narration audio could not be removed" }
+	}
+
 	internal fun materialize(
 		sessionId: String?,
 		archive: StorytellerEpubArchive,
@@ -29,10 +38,7 @@ object StorytellerReadaloudAudioCache {
 		cacheRoot: File
 	): MaterializedStorytellerReadaloudAudio {
 		archive.ensureActive()
-		val sessionDirectory = File(
-			cacheRoot,
-			"$ReaderReadaloudSessionDirectoryName/${sanitizeSegment(sessionId ?: "anonymous")}"
-		)
+		val sessionDirectory = sessionDirectory(cacheRoot, sessionId)
 		sessionDirectory.mkdirs()
 		val resources = readaloudPackage.audioResources.mapIndexedNotNull { index, resource ->
 			val normalizedHref = normalizedMediaOverlayResource(resource.href)

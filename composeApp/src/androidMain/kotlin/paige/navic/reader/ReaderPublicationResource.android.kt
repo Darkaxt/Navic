@@ -26,6 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.w3c.dom.Element
 import org.w3c.dom.NodeList
 import paige.navic.domain.manager.ReaderPublicationPrefetch
+import paige.navic.domain.manager.forgetReaderPreparedEdition
+import paige.navic.domain.manager.readerPreparedEditionKey
 import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screens.reader.purgeReaderPageRastersForPublication
@@ -89,7 +91,10 @@ internal fun readerCachedPublicationIsCurrent(
 class BinderyReaderPublicationResolver(
 	private val fetchResourceBytes: suspend (String) -> ByteArray,
 	private val cacheRoot: File,
-	private val fetchResourceValidator: (suspend (String) -> ReaderPublicationValidator?)? = null
+	private val fetchResourceValidator: (suspend (String) -> ReaderPublicationValidator?)? = null,
+	/** Background work leaves a cached book alone while a reader shows it; the next open renews it. */
+	private val keepOpenPublications: Boolean = false,
+	private val onReplacing: (ReaderPublicationResourceRequest) -> Unit = {}
 ) {
 	suspend fun resolve(request: ReaderPublicationResourceRequest): ReaderResolvedPublicationResource {
 		val resourceHref = request.safeResourceHref()
@@ -112,7 +117,8 @@ class BinderyReaderPublicationResolver(
 		)
 		val cached = publicationFile.isFile && publicationFile.length() > 0L
 		val devSource = request.shouldFetchReaderDevSourceUrl(resourceHref)
-		val validator = if (devSource) null else currentValidator(resourceHref)
+		val inUse = cached && keepOpenPublications && ReaderOpenPublications.isOpen(cacheKey)
+		val validator = if (devSource || inUse) null else currentValidator(resourceHref)
 		val etagFile = File(publicationFile.parentFile, ReaderPublicationEtagFileName)
 		val storedEtag = if (cached) etagFile.readStoredEtag() else null
 		val current = cached && readerCachedPublicationIsCurrent(publicationFile.length(), storedEtag, validator)
@@ -142,19 +148,7 @@ class BinderyReaderPublicationResolver(
 						check(!cached) { "Downloaded reader publication is not a valid $publicationExtension file" }
 						Logger.w(ReaderPublicationFetchLogTag, "Opening first $publicationExtension download despite an unrecognized format")
 					}
-				}
-				// The shell cover and prepared page rasters belong to the old bytes: drop only this book's.
-				if (cached) {
-					publicationFile.parentFile?.deleteExtractedShellCovers()
-					val publicationUrl = readerPublicationAssetUrl(
-						"$ReaderPublicationCachePublicationDirectory/$cacheKey/publication.$publicationExtension"
-					)
-					purgeReaderPageRastersForPublication(
-						rasterRoot = cacheRoot
-							.resolve(ReaderPageRasterStorageDirectoryName)
-							.resolve(ReaderPageRasterStorageVersion),
-						publicationUrl = publicationUrl
-					)
+					if (cached) dropDerivedFiles(request, publicationFile, cacheKey)
 				}
 				val etag = validator?.etag?.takeIf { it.isNotBlank() }
 				if (etag != null) etagFile.writeStoredEtag(etag) else etagFile.delete()
@@ -170,6 +164,22 @@ class BinderyReaderPublicationResolver(
 		return request.resolvedPublicationResource(publicationFile, resourceHref, cacheKey, reused, publicationExtension)
 			.withExternalShellCover(request.externalShellCoverHref, fetchResourceBytes)
 			.withShellCoverTint()
+	}
+
+	/**
+	 * Cover, stored pages and extracted audio belong to the old bytes. They go before the new file takes
+	 * its place: when one of them can't be removed this throws, and the old book stays with what is left.
+	 */
+	private fun dropDerivedFiles(request: ReaderPublicationResourceRequest, publicationFile: File, cacheKey: String) {
+		purgeReaderPageRastersForPublication(
+			rasterRoot = cacheRoot.resolve(ReaderPageRasterStorageDirectoryName).resolve(ReaderPageRasterStorageVersion),
+			publicationUrl = readerPublicationAssetUrl(
+				"$ReaderPublicationCachePublicationDirectory/$cacheKey/${publicationFile.name}"
+			)
+		)
+		StorytellerReadaloudAudioCache.discardSession(cacheRoot, cacheKey)
+		publicationFile.parentFile?.deleteExtractedShellCovers()
+		onReplacing(request)
 	}
 
 	/** Never blocks an open for long, and never fails it: an unknown validator keeps the cached book. */
@@ -196,7 +206,25 @@ private fun File.writeStoredEtag(etag: String) {
 private fun File.deleteExtractedShellCovers() {
 	listFiles().orEmpty()
 		.filter { file -> file.isFile && file.name.startsWith("cover.") }
-		.forEach(File::delete)
+		.forEach { file -> check(file.delete() || !file.exists()) { "Old shell cover could not be removed" } }
+}
+
+/** The publications that readers show now, by cache key. */
+internal object ReaderOpenPublications {
+	private val counts = mutableMapOf<String, Int>()
+
+	fun isOpen(cacheKey: String): Boolean = synchronized(counts) { cacheKey in counts }
+
+	/** Call the result once, when the reader is gone. */
+	fun open(cacheKey: String): () -> Unit {
+		synchronized(counts) { counts[cacheKey] = (counts[cacheKey] ?: 0) + 1 }
+		return {
+			synchronized(counts) {
+				val left = (counts[cacheKey] ?: 1) - 1
+				if (left > 0) counts[cacheKey] = left else counts.remove(cacheKey)
+			}
+		}
+	}
 }
 
 /** The single reader-to-request mapping shared by reader opens and background prefetch, so cache keys cannot drift. */
@@ -227,9 +255,22 @@ internal fun String.isLocalReaderPublicationUrl(): Boolean =
 	startsWith("content:", ignoreCase = true) ||
 	startsWith("${ReaderWebRuntime.AssetLoaderOrigin}$ReaderPublicationCachePathPrefix", ignoreCase = true)
 
+internal suspend fun BinderyRepository.readerPublicationValidator(path: String): ReaderPublicationValidator? =
+	getResourceValidator(path).getOrNull()?.let { validator ->
+		ReaderPublicationValidator(etag = validator.etag, contentLength = validator.contentLength)
+	}
+
+internal fun forgetPreparedReaderPublication(request: ReaderPublicationResourceRequest) {
+	readerPreferenceManager()?.forgetReaderPreparedEdition(
+		editionKey = readerPreparedEditionKey(request.bookId, request.kind, request.format, request.resourceHref),
+		bookId = request.bookId
+	)
+}
+
 internal fun binderyReaderPublicationResolver(
 	context: Context,
-	repository: BinderyRepository
+	repository: BinderyRepository,
+	keepOpenPublications: Boolean = false
 ): BinderyReaderPublicationResolver =
 	BinderyReaderPublicationResolver(
 		fetchResourceBytes = { path ->
@@ -246,11 +287,9 @@ internal fun binderyReaderPublicationResolver(
 			}
 		},
 		cacheRoot = readerManagedStorageRoot(context),
-		fetchResourceValidator = { path ->
-			repository.getResourceValidator(path).getOrNull()?.let { validator ->
-				ReaderPublicationValidator(etag = validator.etag, contentLength = validator.contentLength)
-			}
-		}
+		fetchResourceValidator = repository::readerPublicationValidator,
+		keepOpenPublications = keepOpenPublications,
+		onReplacing = ::forgetPreparedReaderPublication
 	)
 
 /** Background prefetch stores plain ebook publications; read-aloud runtimes are prepared by their own host. */
@@ -261,7 +300,8 @@ internal fun androidReaderPublicationPrefetch(
 	if (reader.kind != ReaderPublicationKind.Ebook || reader.readerDirectPublicationUrl() != null) {
 		return@ReaderPublicationPrefetch
 	}
-	binderyReaderPublicationResolver(context, repository).resolve(reader.toPublicationResourceRequest())
+	binderyReaderPublicationResolver(context, repository, keepOpenPublications = true)
+		.resolve(reader.toPublicationResourceRequest())
 }
 
 private fun ReaderPublicationResourceRequest.shouldFetchReaderDevSourceUrl(resourceHref: String): Boolean =

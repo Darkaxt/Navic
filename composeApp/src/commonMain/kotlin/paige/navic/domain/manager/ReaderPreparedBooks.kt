@@ -10,6 +10,8 @@ import paige.navic.reader.ReaderOrientationPortrait
 import paige.navic.reader.ReaderOrientationReversePortrait
 import paige.navic.reader.ReaderPageCacheLayouts
 import paige.navic.reader.ReaderPreparationOrientation
+import paige.navic.reader.ReaderPublicationFormat
+import paige.navic.reader.ReaderPublicationKind
 import paige.navic.reader.ReaderSettings
 import paige.navic.reader.normalizeReaderPageBitmapQuality
 import paige.navic.reader.normalizeReaderPageCacheLayouts
@@ -22,9 +24,17 @@ import paige.navic.reader.readerSettingsForBook
  */
 private const val ReaderPreparedSeparator = '|'
 
-internal fun Screen.Reader.preparedEditionKey(): String {
+internal fun Screen.Reader.preparedEditionKey(): String =
+	readerPreparedEditionKey(bookId, kind, publicationFormat, resourceHref)
+
+internal fun readerPreparedEditionKey(
+	bookId: String,
+	kind: ReaderPublicationKind,
+	format: ReaderPublicationFormat,
+	resourceHref: String
+): String {
 	val resource = canonicalReaderResourceHref(resourceHref) ?: resourceHref.trim()
-	return "edition:${listOf(bookId, kind.name, publicationFormat.name, resource)
+	return "edition:${listOf(bookId, kind.name, format.name, resource)
 		.joinToString("\n") { part -> "${part.length}:$part" }.encodeUtf8().sha256().hex()}"
 }
 
@@ -95,11 +105,24 @@ fun PreferenceManager.markReaderBookPrepared(
 	val kept = readerPreparedEntries().filterNot { entry ->
 		entry.bookId == bookId && (entry.signature != signature || entry.orientation == orientation)
 	}
-	readerPreparedBookIds = (kept + ReaderPreparedEntry(bookId, signature, orientation))
-		.joinToString(separator = "\n") { entry ->
-			listOf(entry.bookId, entry.signature, entry.orientation.persistedValue)
-				.joinToString(separator = ReaderPreparedSeparator.toString())
-		}
+	writeReaderPreparedEntries(kept + ReaderPreparedEntry(bookId, signature, orientation))
+}
+
+/**
+ * The server replaced this edition's file, so none of its layouts is prepared any more. A record from
+ * before editions had their own names it by [bookId] alone and could stand for this file: it goes too.
+ */
+internal fun PreferenceManager.forgetReaderPreparedEdition(editionKey: String, bookId: String) {
+	val entries = readerPreparedEntries()
+	val kept = entries.filterNot { entry -> entry.bookId == editionKey || entry.bookId == bookId }
+	if (kept.size != entries.size) writeReaderPreparedEntries(kept)
+}
+
+private fun PreferenceManager.writeReaderPreparedEntries(entries: List<ReaderPreparedEntry>) {
+	readerPreparedBookIds = entries.joinToString(separator = "\n") { entry ->
+		listOf(entry.bookId, entry.signature, entry.orientation.persistedValue)
+			.joinToString(separator = ReaderPreparedSeparator.toString())
+	}
 }
 
 /**

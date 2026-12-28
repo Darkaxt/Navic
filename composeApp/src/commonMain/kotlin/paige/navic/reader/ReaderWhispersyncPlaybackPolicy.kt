@@ -133,6 +133,13 @@ fun readerWhispersyncPlaybackControlPresentation(
 		control
 	}
 
+/** Whether the full player offers Play. Embedded narration has no cue target: the page's button decides. */
+fun readerWhispersyncPlayerCanPlay(
+	embeddedNarrationActive: Boolean,
+	pageControl: ReaderWhispersyncPlaybackControlState,
+	whispersyncCanPlay: Boolean
+): Boolean = if (embeddedNarrationActive) pageControl.enabled else whispersyncCanPlay
+
 fun readerWhispersyncTransportEnabled(
 	playbackState: ReaderReadaloudPlaybackUiState,
 	hasPreparedVisibleTarget: Boolean

@@ -414,7 +414,12 @@ fun ReaderScreen(reader: Screen.Reader) {
 				"Whispersync playback command source=controller " +
 					"command=${command.whispersyncPlaybackCommandLogValue()}"
 			)
-			audiobookPlaybackManager.dispatch(command)
+			if (embeddedNarrationActive) {
+				readaloudCommand = command
+				readaloudCommandKey += 1L
+			} else {
+				audiobookPlaybackManager.dispatch(command)
+			}
 		}
 		step.wordSyncEffects.forEach { effect ->
 			when (effect) {
@@ -1174,7 +1179,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 		onChapterWithAudio = { direction ->
 			applyCoordinatorStep(
 				coordinator.dispatch {
-					withTransportAudioCarry().let { carried ->
+					withTransportAudioCarry(embeddedNarrationActive).let { carried ->
 						if (direction == ReaderPageTurnDirection.Next) {
 							carried.navigateToNextChapter()
 						} else {

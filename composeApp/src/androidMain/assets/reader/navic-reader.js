@@ -718,14 +718,6 @@ class NavicReaderRuntime {
     })
   }
 
-  onOverlayCreated(detail = {}) {
-    const index = Number(detail.index)
-    post({
-      type: 'overlayCreated',
-      index: Number.isFinite(index) ? Math.floor(index) : undefined,
-    })
-  }
-
   close() {
     this.invalidatePaginationProfileTask('reader-close')
     this.destroyPageTurnPreviewRenderer('reader-close')
@@ -734,6 +726,7 @@ class NavicReaderRuntime {
     this.exactWordSyncClearedPresentation = null
     this.whispersyncCueMap.clear()
     this.clearOverlay()
+    this.currentHighlights = this.paintedHighlights = null
     this.rawTextProvenance.clear()
     this.duplicatePageFingerprint.endSession()
     this.committedVisibleTextRange = null

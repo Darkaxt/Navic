@@ -2,8 +2,11 @@ package paige.navic.reader
 
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -251,5 +254,151 @@ class ReaderReplacedPublicationRasterPurgeTest {
 		} finally {
 			cacheRoot.deleteRecursively()
 		}
+	}
+
+	private val pageMetadata = ReaderPageRasterMetadata(
+		surfaceLeft = 0,
+		surfaceTop = 0,
+		surfaceRight = 1280,
+		surfaceBottom = 800,
+		fullLeafRect = null,
+		leftLeafRect = null,
+		gutterRect = null,
+		rightLeafRect = null,
+		reverseFaceColor = 0xFFF4EFE6.toInt()
+	)
+
+	private val replacedBook = ReaderPublicationResourceRequest(
+		bookId = "book-r",
+		title = "Book R",
+		resourceHref = "/opds/books/book-r/resources/epub",
+		sourceUrl = "https://bindery.local/book-r.epub",
+		kind = ReaderPublicationKind.Ebook,
+		mediaOverlayEnabled = false
+	)
+
+	private inner class Server(val cacheRoot: File) {
+		var bytes = epubBytes("edition-one")
+		var etag = "etag-1"
+		val replaced = mutableListOf<String>()
+		val rasterRoot: File = cacheRoot.resolve(ReaderPageRasterStorageDirectoryName)
+			.resolve(ReaderPageRasterStorageVersion).apply { mkdirs() }
+
+		fun resolver(keepOpen: Boolean = false) = BinderyReaderPublicationResolver(
+			fetchResourceBytes = { bytes },
+			cacheRoot = cacheRoot,
+			fetchResourceValidator = { ReaderPublicationValidator(etag, bytes.size.toLong()) },
+			keepOpenPublications = keepOpen,
+			onReplacing = { replaced += it.bookId }
+		)
+
+		fun replace() {
+			bytes = epubBytes("edition-two")
+			etag = "etag-2"
+		}
+
+		fun openCache(codec: ReaderPageRasterCodec<String> = stringCodec) = ReaderPageRasterCache(
+			root = rasterRoot,
+			codec = codec,
+			maxDiskBytes = 10L * 1024L * 1024L,
+			maxDecodedEntries = 8,
+			shareFrameDisk = true
+		)
+	}
+
+	private fun withServer(block: suspend (Server) -> Unit) {
+		val cacheRoot = createTempDirectory("navic-replace").toFile()
+		try {
+			runBlocking { block(Server(cacheRoot)) }
+		} finally {
+			cacheRoot.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun whenTheOldPagesCannotBeRemovedTheOldBookStaysWithThem() = withServer { server ->
+		val first = server.resolver().resolve(replacedBook)
+		val key = descriptorFor(first.publicationUrl).key(ReaderPageBitmapQuality.Balanced)
+		val cache = server.openCache()
+		try {
+			assertTrue(cache.write(key, pageMetadata, "old-page").persisted)
+			val oldBytes = server.bytes
+			server.replace()
+
+			// A folder with content in its place makes the manifest impossible to write.
+			val manifest = cache.manifestPath()
+			val saved = manifest.readBytes()
+			assertTrue(manifest.delete())
+			manifest.resolve("blocked").mkdirs()
+			val kept = server.resolver().resolve(replacedBook)
+			assertTrue(kept.fromCache)
+			assertContentEquals(oldBytes, kept.publicationFile.readBytes())
+			assertEquals("old-page", cache.read(key)?.value)
+			assertEquals(emptyList(), server.replaced)
+
+			// The old ETag stayed too, so the next open replaces the book.
+			assertTrue(manifest.deleteRecursively())
+			manifest.writeBytes(saved)
+			val replaced = server.resolver().resolve(replacedBook)
+			assertFalse(replaced.fromCache)
+			assertContentEquals(server.bytes, replaced.publicationFile.readBytes())
+			assertNull(cache.read(key))
+			assertEquals(listOf("book-r"), server.replaced)
+		} finally {
+			cache.close()
+		}
+	}
+
+	@Test
+	fun aCaptureOfTheOldBookThatEndsAfterTheReplacementIsNotStored() = withServer { server ->
+		val first = server.resolver().resolve(replacedBook)
+		val key = descriptorFor(first.publicationUrl).key(ReaderPageBitmapQuality.Balanced)
+		val encoding = CountDownLatch(1)
+		val release = CountDownLatch(1)
+		val oldSession = server.openCache(object : ReaderPageRasterCodec<String> by stringCodec {
+			override fun encode(value: String, target: File): Boolean {
+				encoding.countDown()
+				check(release.await(20, TimeUnit.SECONDS))
+				return stringCodec.encode(value, target)
+			}
+		})
+		var stored: Boolean? = null
+		val capture = thread { stored = oldSession.write(key, pageMetadata, "old-page").persisted }
+		assertTrue(encoding.await(20, TimeUnit.SECONDS))
+		server.replace()
+		assertFalse(server.resolver().resolve(replacedBook).fromCache)
+		release.countDown()
+		capture.join(20_000)
+		assertEquals(false, stored)
+		val publicationHash = first.publicationUrl.readerPageRasterHash()
+		val layout = setOf("navic-pagination-v1:equal-layout")
+		assertFalse(oldSession.markBookPrepared(publicationHash, "landscape", layout))
+
+		// The reopened book stores its own pages while the old session is still there, and after it.
+		val newSession = server.openCache()
+		try {
+			assertNull(newSession.read(key))
+			assertTrue(newSession.write(key, pageMetadata, "new-page").persisted)
+			assertTrue(newSession.markBookPrepared(publicationHash, "landscape", layout))
+			oldSession.close()
+			assertEquals("new-page", newSession.read(key)?.value)
+		} finally {
+			newSession.close()
+		}
+	}
+
+	@Test
+	fun backgroundWorkKeepsABookThatAReaderShows() = withServer { server ->
+		val first = server.resolver().resolve(replacedBook)
+		val oldBytes = server.bytes
+		server.replace()
+		val close = ReaderOpenPublications.open(first.cacheKey)
+		val closeSecond = ReaderOpenPublications.open(first.cacheKey)
+		close()
+		val whileOpen = server.resolver(keepOpen = true).resolve(replacedBook)
+		assertTrue(whileOpen.fromCache)
+		assertContentEquals(oldBytes, whileOpen.publicationFile.readBytes())
+		closeSecond()
+		assertFalse(server.resolver(keepOpen = true).resolve(replacedBook).fromCache)
 	}
 }

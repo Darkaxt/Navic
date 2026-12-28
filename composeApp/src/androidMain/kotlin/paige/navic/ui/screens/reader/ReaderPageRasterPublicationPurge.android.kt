@@ -11,6 +11,8 @@ private const val ReaderPageRasterPurgeTag = "ReaderPageRasterPurge"
  * book record for [publicationUrl] under [rasterRoot], leaving every other book untouched.
  * Serializes with any open [ReaderPageRasterCache] via [readerFrameRasterDisks]; without one, the
  * registry stays locked so that no cache opens on, or inherits, the unbounded disk used here.
+ * A cache that is open now can't store this publication's pages any more: they show the old file.
+ * Throws when a record can't be written; the pages then stay, without a prepared mark.
  */
 internal fun purgeReaderPageRastersForPublication(
 	rasterRoot: File,
@@ -53,6 +55,15 @@ private fun purgeReaderPageRasterDisk(
 	publicationHash: String,
 	disk: ReaderPageRasterDisk
 ): Int = synchronized(disk) {
+	disk.markReplaced(publicationHash)
+	prunePublicationLines(
+		file = rasterRoot.resolve(ReaderPageRasterPreparedBooksFileName),
+		shouldRemove = { line -> line.startsWith("$publicationHash|") }
+	)
+	prunePublicationLines(
+		file = rasterRoot.resolve(ReaderPageRasterFinishedBooksFileName),
+		shouldRemove = { line -> line == publicationHash }
+	)
 	val allEntries = if (disk.initialized) {
 		disk.entries.values.toList()
 	} else {
@@ -60,8 +71,8 @@ private fun purgeReaderPageRasterDisk(
 	}
 	val discarded = allEntries.filter { entry -> entry.key.publicationHash == publicationHash }
 	val retained = allEntries.filterNot { entry -> entry.key.publicationHash == publicationHash }
-	var removedCount = 0
-	if (discarded.isNotEmpty() && disk.manifest.write(retained)) {
+	if (discarded.isNotEmpty()) {
+		check(disk.manifest.write(retained)) { "Pages of the replaced publication could not be removed" }
 		val retainedFileNames = retained.mapTo(HashSet()) { entry -> entry.rasterFileName }
 		discarded.forEach { entry ->
 			if (entry.rasterFileName !in retainedFileNames) {
@@ -73,37 +84,25 @@ private fun purgeReaderPageRasterDisk(
 			disk.entries.putAll(retained.associateBy { entry -> entry.key.digest })
 			disk.revisions.keys.retainAll(disk.entries.keys)
 		}
-		removedCount = discarded.size
-	}
-	prunePublicationLines(
-		file = rasterRoot.resolve(ReaderPageRasterPreparedBooksFileName),
-		shouldRemove = { line -> line.startsWith("$publicationHash|") }
-	)
-	prunePublicationLines(
-		file = rasterRoot.resolve(ReaderPageRasterFinishedBooksFileName),
-		shouldRemove = { line -> line == publicationHash }
-	)
-	if (removedCount > 0) {
 		Logger.i(
 			ReaderPageRasterPurgeTag,
-			"Purged replaced publication rasters publication=${publicationHash.take(12)} removed=$removedCount"
+			"Purged replaced publication rasters publication=${publicationHash.take(12)} removed=${discarded.size}"
 		)
 	}
-	removedCount
+	discarded.size
 }
 
 private fun prunePublicationLines(file: File, shouldRemove: (String) -> Boolean) {
 	if (!file.isFile) return
-	val lines = runCatching {
-		file.readLines().map(String::trim).filter(String::isNotEmpty)
-	}.getOrNull() ?: return
+	val lines = file.readLines().map(String::trim).filter(String::isNotEmpty)
 	val kept = lines.filterNot(shouldRemove)
 	if (kept.size == lines.size) return
-	runCatching {
-		if (kept.isEmpty()) {
-			file.delete()
-		} else {
-			file.writeText(kept.joinToString(separator = "\n", postfix = "\n"))
+	val written = if (kept.isEmpty()) {
+		file.delete()
+	} else {
+		readerPageRasterAtomicWrite(file) { output ->
+			output.write(kept.joinToString(separator = "\n", postfix = "\n").encodeToByteArray())
 		}
 	}
+	check(written) { "${file.name} could not be updated" }
 }

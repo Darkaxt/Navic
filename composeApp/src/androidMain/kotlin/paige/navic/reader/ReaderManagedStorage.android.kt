@@ -60,7 +60,7 @@ internal fun readerPageRasterStorageSizeBytes(context: Context): Long =
 		.filter(File::isFile)
 		.sumOf { file -> file.length().coerceAtLeast(0L) }
 
-private fun readerPreferenceManager(): PreferenceManager? =
+internal fun readerPreferenceManager(): PreferenceManager? =
 	KoinPlatform.getKoinOrNull()?.getOrNull<PreferenceManager>()
 
 internal fun clearReaderPageRasterStorage(context: Context): Int {

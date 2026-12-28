@@ -18,8 +18,8 @@ import paige.navic.domain.repositories.BinderyRepository
 import paige.navic.reader.EmbeddedReadaloudPlaybackBridge
 import paige.navic.reader.ReadaloudPlaybackLogTag
 import paige.navic.reader.ReaderEngineCommand
+import paige.navic.reader.ReaderOpenPublications
 import paige.navic.reader.ReaderPublicationKind
-import paige.navic.reader.ReaderPublicationResourceRequest
 import paige.navic.reader.ReaderReadaloudPlaybackCommand
 import paige.navic.reader.ReaderReadaloudPlaybackUiState
 import paige.navic.reader.ReaderReadaloudReaderInteraction
@@ -28,12 +28,16 @@ import paige.navic.reader.ReaderSessionLease
 import paige.navic.reader.StorytellerReadaloudRuntime
 import paige.navic.reader.StorytellerReadaloudRuntimeLoader
 import paige.navic.reader.embeddedReadaloudVersionRowId
+import paige.navic.reader.forgetPreparedReaderPublication
 import paige.navic.reader.metadataLabelsForPlaybackPosition
 import paige.navic.reader.onPlaybackPosition
 import paige.navic.reader.onReaderInteraction
 import paige.navic.reader.readerManagedStorageRoot
+import paige.navic.reader.readerPublicationCacheKey
 import paige.navic.reader.readerPublicationResourceLogLabel
+import paige.navic.reader.readerPublicationValidator
 import paige.navic.reader.setSyncEnabled
+import paige.navic.reader.toPublicationResourceRequest
 import paige.navic.shared.AudiobookPlaybackManager
 import paige.navic.ui.navigation.Screen
 import paige.navic.util.core.Logger
@@ -80,6 +84,14 @@ actual fun ReaderReadaloudRuntimeHost(
 			versionRowId = embeddedReadaloudVersionRowId(reader.resourceHref),
 			currentPlan = { currentRuntime?.playbackPlan }
 		)
+	}
+
+	val request = remember(reader) { reader.toPublicationResourceRequest().copy(externalShellCoverHref = null) }
+	DisposableEffect(request) {
+		// Without a resource, loading below reports the error.
+		val cacheKey = request.takeIf { it.resourceHref.isNotBlank() }?.readerPublicationCacheKey()
+		val close = cacheKey?.let(ReaderOpenPublications::open)
+		onDispose { close?.invoke() }
 	}
 
 	DisposableEffect(controller, sessionLeases) {
@@ -151,18 +163,10 @@ actual fun ReaderReadaloudRuntimeHost(
 						)
 					}
 				},
-				cacheRoot = readerManagedStorageRoot(context)
-			).load(
-				ReaderPublicationResourceRequest(
-					bookId = reader.bookId,
-					title = reader.title,
-					resourceHref = reader.resourceHref,
-					sourceUrl = reader.publicationUrl,
-					kind = reader.kind,
-					format = reader.publicationFormat,
-					mediaOverlayEnabled = reader.mediaOverlayEnabled
-				)
-			)
+				cacheRoot = readerManagedStorageRoot(context),
+				fetchResourceValidator = repository::readerPublicationValidator,
+				onReplacing = ::forgetPreparedReaderPublication
+			).load(request)
 		}.fold(
 			onSuccess = { loadedRuntime ->
 				sessionLeases += loadedRuntime.sessionLease

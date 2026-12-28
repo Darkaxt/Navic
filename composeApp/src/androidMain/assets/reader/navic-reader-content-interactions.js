@@ -1244,7 +1244,9 @@ function attachSepiaImageOverlayToggle(doc) {
 export const NavicReaderContentInteractionMethods = {
   // The list is complete: a highlight painted before and missing now was deleted.
   async applyHighlights(highlights) {
-    const listed = new Set((highlights || []).map(highlight => highlight.cfi))
+    const list = highlights || []
+    this.currentHighlights = list
+    const listed = new Set(list.map(highlight => highlight.cfi))
     for (const cfi of this.paintedHighlights || []) {
       if (listed.has(cfi)) continue
       try {
@@ -1254,9 +1256,25 @@ export const NavicReaderContentInteractionMethods = {
       }
     }
     this.paintedHighlights = listed
-    for (const highlight of highlights || []) {
+    await this.paintHighlights()
+  },
+
+  // The engine draws marks only in the mounted chapter, so each chapter needs the list again.
+  async paintHighlights() {
+    const list = this.currentHighlights || []
+    for (const highlight of list) {
+      if (this.currentHighlights !== list) return
       await this.applyHighlight(highlight)
     }
+  },
+
+  onOverlayCreated(detail = {}) {
+    const index = Number(detail.index)
+    post({
+      type: 'overlayCreated',
+      index: Number.isFinite(index) ? Math.floor(index) : undefined,
+    })
+    return this.paintHighlights()
   },
 
   attachSurfaceTapGesture,

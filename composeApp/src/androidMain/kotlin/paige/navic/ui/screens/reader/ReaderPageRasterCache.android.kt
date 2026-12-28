@@ -126,10 +126,12 @@ internal class ReaderPageRasterCache<T : Any>(
 	private var pendingDecodedReleases = 0
 	private var decodedReleaseFailure: Throwable? = null
 	private var decodedClosed = false
+	private var openedAtPurge = 0L
 
 	init {
 		try {
 			synchronized(disk) {
+				openedAtPurge = disk.purges
 				if (storageAvailable && !disk.initialized) {
 					initializeDisk()
 					disk.initialized = true
@@ -292,6 +294,11 @@ internal class ReaderPageRasterCache<T : Any>(
 					"write-lock-contention key=${key.digest.take(12)} " +
 						"waitMillis=$lockWaitMillis encodedBytes=$byteSize"
 				)
+			}
+			// After close another disk index may own these files, and a replaced book has new pages.
+			if (decodedClosed || disk.replacedSince(key.publicationHash, openedAtPurge)) {
+				val reason = if (decodedClosed) "cache-closed" else "publication-replaced"
+				return@synchronized writeFailed(key, reason, byteSize)
 			}
 			val target = root.resolve("${key.digest}-$contentDigest.png")
 			val targetExisted = target.isFile
@@ -763,7 +770,8 @@ internal class ReaderPageRasterCache<T : Any>(
 		val scheduled = mutableListOf<DecodedCacheOwner<T>>()
 		val removed = synchronized(disk) {
 			val finishedBooks = readFinishedBooks()
-			if (finished) finishedBooks += publicationHash else finishedBooks -= publicationHash
+			val current = !disk.replacedSince(publicationHash, openedAtPurge)
+			if (finished && current) finishedBooks += publicationHash else finishedBooks -= publicationHash
 			val cutoff = clock() - ReaderPageRasterFinishedBookGraceMillis
 			val lastInteraction = entries.values
 				.groupBy { entry -> entry.key.publicationHash }
@@ -824,6 +832,7 @@ internal class ReaderPageRasterCache<T : Any>(
 		val lines = paginationHashes.map { name -> "$publicationHash|$orientation|$name" }
 		if (lines.isEmpty() || !lines.all(ReaderPageRasterPreparedBookPattern::matches)) return false
 		return synchronized(disk) {
+			if (disk.replacedSince(publicationHash, openedAtPurge)) return@synchronized false
 			val books = readPreparedBooks()
 			books.removeAll { existing -> existing.startsWith("$publicationHash|$orientation|") }
 			books += lines

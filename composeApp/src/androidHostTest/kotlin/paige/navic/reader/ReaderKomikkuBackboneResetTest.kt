@@ -2004,7 +2004,7 @@ class ReaderKomikkuBackboneResetTest {
 			readerRootText.contains("KomikkuWhispersyncTransportControls(") &&
 				statusBadgeText.contains("onTurnPageWithAudio(ReaderPageTurnDirection.Previous)") &&
 				statusBadgeText.contains("onTurnPageWithAudio(ReaderPageTurnDirection.Next)") &&
-				readerRootText.contains("ReaderViewerAction.TurnPage(direction, withAudio = true)") &&
+				readerRootText.contains("ReaderViewerAction.TurnPage(direction, withAudio = !embeddedNarrationActive)") &&
 				statusBadgeText.contains("onCommand(ReaderReadaloudPlaybackCommand.StopAndReset)") &&
 				statusBadgeText.contains("transport.playPause?.let(onCommand)"),
 			"The Whispersync transport row must offer back/forward page, play/pause and stop."
@@ -2015,7 +2015,7 @@ class ReaderKomikkuBackboneResetTest {
 				playerDialogText.contains("onTurnPageWithAudio(ReaderPageTurnDirection.Next)") &&
 				playerDialogText.contains("onChapterWithAudio(ReaderPageTurnDirection.Next)") &&
 				readerRootText.contains("onChapterWithAudio = onChapterWithAudio,") &&
-				readerScreenText.contains("withTransportAudioCarry().let { carried ->"),
+				readerScreenText.contains("withTransportAudioCarry(embeddedNarrationActive).let { carried ->"),
 			"The Whispersync player offers previous/next chapter and page, each carrying the narration."
 		)
 		assertTrue(

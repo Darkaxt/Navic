@@ -85,6 +85,19 @@ internal class ReaderPageRasterDisk(root: File, val byteLimit: Long) {
 	var nextRevision = 1L
 	var initialized = false
 	var frameCount = 0
+
+	/** Replaced publications, each with the number of its purge; guarded by this disk's lock. */
+	private val replaced = mutableMapOf<String, Long>()
+	var purges = 0L
+		private set
+
+	fun markReplaced(publicationHash: String) {
+		replaced[publicationHash] = ++purges
+	}
+
+	/** Whether a cache opened after [openedAtPurge] purges can still hold pages of the old file. */
+	fun replacedSince(publicationHash: String, openedAtPurge: Long): Boolean =
+		(replaced[publicationHash] ?: 0L) > openedAtPurge
 }
 
 internal val readerFrameRasterDisks = mutableMapOf<File, ReaderPageRasterDisk>()

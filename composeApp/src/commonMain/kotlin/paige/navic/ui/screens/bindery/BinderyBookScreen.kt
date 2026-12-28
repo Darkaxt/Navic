@@ -80,6 +80,7 @@ import paige.navic.domain.manager.preparedEditionKey
 import paige.navic.domain.manager.readerPreparationOrientations
 import paige.navic.reader.ReaderPreparationOrientation
 import paige.navic.reader.normalizeReaderPageBitmapQuality
+import paige.navic.reader.readerPageCurlSupportedForFlow
 import paige.navic.reader.readerSettingsForBook
 import paige.navic.domain.models.queueTotalDurationLabel
 import paige.navic.domain.repositories.BinderyLink
@@ -724,10 +725,12 @@ private fun BinderyBookVersionListItem(
 				}
 			}
 			// #66 "Prepare pages": opens the reader only to prepare every page of the book.
+			val settings = preferenceManager.readerSettingsForBook(bookId)
 			if (
 				audiobookDestination == null &&
 				readerDestination != null &&
-				readerDestination.publicationFormat == ReaderPublicationFormat.Epub
+				readerDestination.publicationFormat == ReaderPublicationFormat.Epub &&
+				readerPageCurlSupportedForFlow(readerDestination.publicationFormat, settings.flowMode, settings.paged)
 			) {
 				val prepareDestination = readerDestination.copy(
 					prepareBookPages = true,
@@ -740,7 +743,6 @@ private fun BinderyBookVersionListItem(
 					whispersyncAudiobookTitle = null,
 					whispersyncWordSync = null
 				)
-				val settings = preferenceManager.readerSettingsForBook(bookId)
 				val orientation = ReaderPreparationOrientation.forAspectRatio(readerLaunchTargetAspectRatio)
 					?: ReaderPreparationOrientation.Landscape
 				val recorded = preferenceManager.isReaderBookPrepared(

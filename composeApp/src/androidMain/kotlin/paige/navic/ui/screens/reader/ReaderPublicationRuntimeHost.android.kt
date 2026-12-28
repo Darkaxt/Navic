@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import org.koin.compose.koinInject
 import paige.navic.domain.repositories.BinderyReadingProgress
 import paige.navic.domain.repositories.BinderyRepository
+import paige.navic.reader.ReaderOpenPublications
 import paige.navic.reader.ReaderPublicationKind
 import paige.navic.reader.ReaderSessionLease
 import paige.navic.reader.WordSyncPublicationVerifier
@@ -18,6 +19,7 @@ import paige.navic.reader.androidWordSyncPublicationVerifierOrNull
 import paige.navic.reader.binderyReaderPublicationResolver
 import paige.navic.reader.readerDirectPublicationUrl
 import paige.navic.reader.readerPreferredShellCoverUrl
+import paige.navic.reader.readerPublicationCacheKey
 import paige.navic.reader.readerPublicationResourceLogLabel
 import paige.navic.reader.toPublicationResourceRequest
 import paige.navic.reader.toReaderStartLocatorForReader
@@ -45,6 +47,14 @@ actual fun ReaderPublicationRuntimeHost(
 	val currentOnPublicationReady by rememberUpdatedState(onPublicationReady)
 	val currentOnError by rememberUpdatedState(onError)
 	val sessionLeases = remember { mutableListOf<ReaderSessionLease>() }
+
+	val openCacheKey = remember(reader) {
+		reader.takeIf { it.readerDirectPublicationUrl() == null }?.toPublicationResourceRequest()?.readerPublicationCacheKey()
+	}
+	DisposableEffect(openCacheKey) {
+		val close = openCacheKey?.let(ReaderOpenPublications::open)
+		onDispose { close?.invoke() }
+	}
 
 	DisposableEffect(sessionLeases) {
 		onDispose {

@@ -301,4 +301,49 @@ class ReaderEmbeddedNarrationOwnershipTest {
 			"opening an embedded narration EPUB must not load into the player"
 		)
 	}
+
+	/** What the full player's Play button computes. */
+	private fun fullPlayerPlayEnabled(playback: ReaderReadaloudPlaybackUiState, pageHeld: Boolean): Boolean {
+		val pageControl = readerWhispersyncPlaybackControlState(
+			status = ReaderWhispersyncStatus(),
+			playbackState = playback,
+			hasPreparedVisibleTarget = false,
+			pageHeld = pageHeld,
+			embeddedNarrationActive = true
+		)
+		val canPlay = readerWhispersyncPlayerCanPlay(true, pageControl, whispersyncCanPlay = false)
+		return readerWhispersyncTransportEnabled(playback, hasPreparedVisibleTarget = canPlay) &&
+			(playback.isPlaying || canPlay)
+	}
+
+	@Test
+	fun theFullPlayerOffersPlayForEmbeddedNarrationWhenThePageDoes() {
+		val ready = ReaderReadaloudPlaybackUiState(isAvailable = true, isPlaying = false)
+		assertTrue(fullPlayerPlayEnabled(ready, pageHeld = false))
+		assertFalse(fullPlayerPlayEnabled(ready, pageHeld = true))
+		assertTrue(fullPlayerPlayEnabled(ready.copy(isPlaying = true), pageHeld = true))
+		assertFalse(fullPlayerPlayEnabled(ReaderReadaloudPlaybackUiState(isAvailable = false), pageHeld = false))
+
+		// Whispersync keeps its own condition.
+		val idle = ReaderWhispersyncPlaybackControlState(enabled = true)
+		assertFalse(readerWhispersyncPlayerCanPlay(false, idle, whispersyncCanPlay = false))
+		assertTrue(readerWhispersyncPlayerCanPlay(false, idle.copy(enabled = false), whispersyncCanPlay = true))
+	}
+
+	@Test
+	fun aStepInAnEmbeddedBookBeforePlaySendsNothingToTheAudiobookPlayer() {
+		val controller = ReaderController()
+		val embedded = controller.withTransportAudioCarry(embeddedNarrationActive = true)
+		assertNull(embedded.state.whispersync.navigationPauseCommand())
+		assertNull(embedded.navigateToNextChapter().readaloudPlaybackCommand)
+		assertNull(embedded.navigateToPreviousChapter().readaloudPlaybackCommand)
+		assertEquals(
+			ReaderReadaloudPlaybackCommand.Pause,
+			controller.withTransportAudioCarry().state.whispersync.navigationPauseCommand()
+		)
+
+		val screen = File("src/commonMain/kotlin/paige/navic/ui/screens/reader/ReaderScreen.kt").readText()
+		val dispatch = screen.substringAfter("step.readaloudPlaybackCommand?.let").substringBefore("step.wordSyncEffects")
+		assertContains(dispatch, "if (embeddedNarrationActive) {")
+	}
 }

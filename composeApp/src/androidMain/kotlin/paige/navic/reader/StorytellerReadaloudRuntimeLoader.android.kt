@@ -17,6 +17,8 @@ data class StorytellerReadaloudRuntime(
 class StorytellerReadaloudRuntimeLoader internal constructor(
 	private val fetchResourceBytes: suspend (String) -> ByteArray,
 	private val cacheRoot: File,
+	private val fetchResourceValidator: (suspend (String) -> ReaderPublicationValidator?)? = null,
+	private val onReplacing: (ReaderPublicationResourceRequest) -> Unit = {},
 	private val archiveReadObserver: (StorytellerArchiveReadMetrics) -> Unit = {}
 ) {
 	suspend fun load(request: ReaderPublicationResourceRequest): StorytellerReadaloudRuntime {
@@ -25,7 +27,9 @@ class StorytellerReadaloudRuntimeLoader internal constructor(
 		}
 		val resolved = BinderyReaderPublicationResolver(
 			fetchResourceBytes = fetchResourceBytes,
-			cacheRoot = cacheRoot
+			cacheRoot = cacheRoot,
+			fetchResourceValidator = fetchResourceValidator,
+			onReplacing = onReplacing
 		).resolve(request)
 		return withContext(Dispatchers.IO) {
 			val ioContext = coroutineContext
