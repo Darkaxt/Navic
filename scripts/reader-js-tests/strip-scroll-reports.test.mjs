@@ -25,7 +25,9 @@ const fields = source.split('\n')
 const rawListener = between("container.addEventListener('scroll', () => {", '\n            })')
   .replace("container.addEventListener('scroll', ", 'this.scrollEvent = ')
   .replace(/\)$/, '')
-const onExpand = between('onExpand: () => ', '\n').replace('onExpand: ', '').replace(/,\s*$/, '')
+const onExpand = between('onExpand: () => ', '#scrollToAnchor(this.#anchor)').replace('onExpand: ', '')
+const createView = between('    #createView() {', '\n        if (this.#view) {')
+  .replace('#createView() {', 'replaceView() {').replace(/\n        if \(this\.#view\) \{$/, '\n    }')
 
 const Strip = new Function('CustomEvent', 'Event', `return class {
   #view = { committed: true }; #index = 0; #anchor = null; #lastVisibleRange; #scrollBounds
@@ -46,6 +48,8 @@ const Strip = new Function('CustomEvent', 'Event', `return class {
   dispatchEvent(event) { if (event.detail) this.reports.push([event.detail.reason, this.position]) }
   async #scrollToAnchor(anchor, reason = 'anchor') { await this.#scrollTo(anchor?.at ?? anchor ?? 0, reason) }
   #invalidateTextPageCommit() {}
+  #advanceTextLayoutGeneration() {}
+  ${createView}
   #getVisibleRange() { return { at: this.position } }
   ${scrollTo}
   ${afterScroll}
@@ -113,4 +117,26 @@ test('aLateImageStillRestoresThePlaceOnceNothingIsMoving', async () => {
   strip.position = 880
   await strip.expand()
   assert.equal(strip.reports.at(-1)[0], 'anchor')
+})
+
+test('aScrollThatEndsWhereItBeganIsReportedWhenTheChapterGrewMeanwhile', async () => {
+  const strip = new Strip()
+  await strip.place(0, 'anchor')
+  strip.startScroll(600)
+  strip.viewSize = 4000
+  await strip.expand()
+  strip.startScroll(0)
+  strip.settle()
+  strip.settle()
+  assert.deepEqual(strip.reports, [['anchor', 0], ['scroll', 0]])
+})
+
+test('aScrollLeftBehindByAChapterChangeDoesNotStopTheNextChapterRestoring', async () => {
+  const strip = new Strip()
+  await strip.place(0, 'anchor')
+  strip.startScroll(600)
+  strip.replaceView()
+  await strip.expand()
+  assert.equal(strip.position, 0)
+  assert.deepEqual(strip.reports, [['anchor', 0], ['anchor', 0]])
 })

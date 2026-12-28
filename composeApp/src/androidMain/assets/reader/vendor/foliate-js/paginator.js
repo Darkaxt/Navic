@@ -973,8 +973,7 @@ export class Paginator extends HTMLElement {
             })
             container.addEventListener('scroll', debounce(() => {
                 if (!scrollTarget()) return
-                if (this.scrolled && this.#anchoredPosition !== this.containerPosition)
-                    this.#afterScroll('scroll')
+                if (this.scrolled && this.#userScrollPending) this.#afterScroll('scroll')
             }, 250))
         }
 
@@ -1156,6 +1155,7 @@ export class Paginator extends HTMLElement {
     }
     #createView() {
         this.#advanceTextLayoutGeneration('view-replaced')
+        this.#userScrollPending = false
         if (this.#view) {
             if (this.#view.committed) this.#retireView(this.#view)
             else {
@@ -1174,7 +1174,9 @@ export class Paginator extends HTMLElement {
             },
             // Navic: a late image must not pull the page back to where the user just scrolled from.
             // Renders (a turned screen, a setting) still restore the anchor themselves.
-            onExpand: () => this.#userScrollPending || this.#scrollToAnchor(this.#anchor),
+            // The scroll is then reported wherever it ends, as the chapter's length changed.
+            onExpand: () => this.#userScrollPending
+                ? this.#anchoredPosition = null : this.#scrollToAnchor(this.#anchor),
         })
         this.#view = view
         this.#container.append(view.element)
