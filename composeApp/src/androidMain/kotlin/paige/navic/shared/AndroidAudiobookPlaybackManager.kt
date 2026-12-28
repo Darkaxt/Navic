@@ -18,6 +18,7 @@ import paige.navic.reader.ReadaloudPlaybackPlan
 import paige.navic.reader.ReadaloudPlaybackPosition
 import paige.navic.reader.metadataLabelsForPlaybackPosition
 import paige.navic.reader.normalizedReadaloudPlaybackSpeed
+import paige.navic.reader.readaloudPlanMatchesLoadedMedia
 import paige.navic.reader.toReadaloudPlaybackMetadataLabels
 import paige.navic.ui.core.AudiobookMiniPlayerUiState
 
@@ -118,6 +119,10 @@ class AndroidAudiobookPlaybackManager(
 				coverCacheKey = activeCoverCacheKey,
 				imageRequestHeaders = activeImageRequestHeaders
 			)
+			if (playWhenReady && !_uiState.value.isPlaying) {
+				claimPlayback()
+				controller.play()
+			}
 			return
 		}
 
@@ -201,16 +206,17 @@ class AndroidAudiobookPlaybackManager(
 	}
 
 	private fun publishPosition(position: ReadaloudPlaybackPosition) {
-		val plan = activePlan
+		val plan = activePlan ?: return
+		if (!readaloudPlanMatchesLoadedMedia(plan, position.mediaId)) return
 		progressRecorder.onPosition(activeBookId, activeVersionRowId, plan, position)
-		val metadata = plan?.metadataLabelsForPlaybackPosition(position)
-		val item = plan?.mediaItems?.getOrNull(position.trackIndex)
-			?: position.mediaId?.let { mediaId -> plan?.mediaItems?.firstOrNull { it.mediaId == mediaId } }
+		val metadata = plan.metadataLabelsForPlaybackPosition(position)
+		val item = plan.mediaItems.getOrNull(position.trackIndex)
+			?: position.mediaId?.let { mediaId -> plan.mediaItems.firstOrNull { it.mediaId == mediaId } }
 		_uiState.value = AudiobookMiniPlayerUiState(
-			isAvailable = plan?.mediaItems?.isNotEmpty() == true,
+			isAvailable = plan.mediaItems.isNotEmpty(),
 			isPlaying = position.isPlaying,
 			bookId = activeBookId,
-			bookTitle = activeBookTitle ?: plan?.title,
+			bookTitle = activeBookTitle ?: plan.title,
 			versionRowId = activeVersionRowId,
 			coverUrl = activeCoverUrl,
 			coverCacheKey = activeCoverCacheKey,

@@ -235,11 +235,13 @@ class ReadaloudAudioController(
 
 	fun currentPosition(): ReadaloudPlaybackPosition? {
 		val currentController = controller ?: return null
-		val currentPlan = activePlan
+		val currentPlan = activePlan ?: return null
+		val currentMediaId = currentController.currentMediaItem?.mediaId
+		if (!readaloudPlanMatchesLoadedMedia(currentPlan, currentMediaId)) return null
 		return ReadaloudPlaybackPosition(
-			sessionId = currentPlan?.sessionId,
+			sessionId = currentPlan.sessionId,
 			trackIndex = currentController.currentMediaItemIndex,
-			mediaId = currentController.currentMediaItem?.mediaId,
+			mediaId = currentMediaId,
 			positionMs = currentController.currentPosition.coerceAtLeast(0L),
 			durationMs = currentController.duration.takeIf { it > 0L },
 			isPlaying = readaloudTransportPlaying(

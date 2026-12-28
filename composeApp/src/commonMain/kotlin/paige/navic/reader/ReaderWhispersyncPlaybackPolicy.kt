@@ -24,7 +24,8 @@ fun readerWhispersyncPlaybackControlState(
 	status: ReaderWhispersyncStatus,
 	playbackState: ReaderReadaloudPlaybackUiState?,
 	hasPreparedVisibleTarget: Boolean,
-	pageHeld: Boolean = false
+	pageHeld: Boolean = false,
+	embeddedNarrationActive: Boolean = false
 ): ReaderWhispersyncPlaybackControlState {
 	if (playbackState?.isPlaying == true) {
 		return ReaderWhispersyncPlaybackControlState(
@@ -35,6 +36,34 @@ fun readerWhispersyncPlaybackControlState(
 			noAudioCueOnPage = false,
 			contentDescription = ReaderWhispersyncPlaybackControlDescription.Pause,
 			command = ReaderReadaloudPlaybackCommand.Pause
+		)
+	}
+	if (embeddedNarrationActive) {
+		if (pageHeld) {
+			return ReaderWhispersyncPlaybackControlState(
+				visible = true,
+				loading = true,
+				crossed = true,
+				enabled = false,
+				contentDescription = ReaderWhispersyncPlaybackControlDescription.WaitingForPage
+			)
+		}
+		val availablePlayback = playbackState?.takeIf { it.isAvailable }
+			?: return ReaderWhispersyncPlaybackControlState(
+				visible = true,
+				loading = true,
+				crossed = true,
+				enabled = false,
+				contentDescription = ReaderWhispersyncPlaybackControlDescription.Loading
+			)
+		return ReaderWhispersyncPlaybackControlState(
+			visible = true,
+			loading = false,
+			crossed = !availablePlayback.syncEnabled,
+			enabled = true,
+			noAudioCueOnPage = false,
+			contentDescription = ReaderWhispersyncPlaybackControlDescription.Play,
+			command = ReaderReadaloudPlaybackCommand.Play
 		)
 	}
 	if (!status.visible) {

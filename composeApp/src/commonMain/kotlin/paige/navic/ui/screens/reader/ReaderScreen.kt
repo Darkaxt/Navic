@@ -111,6 +111,7 @@ import paige.navic.reader.onWordSyncIndexVerified
 import paige.navic.reader.retryTransientWordSyncOnPlay
 import paige.navic.reader.persistReaderMarksIfChanged
 import paige.navic.reader.normalizedReaderListeningSettings
+import paige.navic.reader.isEmbeddedReadaloudRouteActive
 import paige.navic.reader.readerAnnotationState
 import paige.navic.reader.readerBookmarkState
 import paige.navic.reader.readerListeningSettings
@@ -223,6 +224,10 @@ fun ReaderScreen(reader: Screen.Reader) {
 	}
 	var readaloudReaderInteractionKey by remember(reader.bookId, reader.resourceHref, reader.publicationUrl) {
 		mutableStateOf(0L)
+	}
+	val embeddedNarrationActive = isEmbeddedReadaloudRouteActive(reader.kind, reader.mediaOverlayEnabled)
+	var embeddedReadaloudPlaybackState by remember(reader.bookId, reader.resourceHref, reader.publicationUrl) {
+		mutableStateOf<ReaderReadaloudPlaybackUiState?>(null)
 	}
 	var readaloudCommand by remember(reader.bookId, reader.resourceHref, reader.publicationUrl) {
 		mutableStateOf<ReaderReadaloudPlaybackCommand?>(null)
@@ -1056,6 +1061,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 			playbackCommand = readaloudCommand,
 			playbackCommandKey = readaloudCommandKey,
 			onPlaybackState = { playbackState ->
+				embeddedReadaloudPlaybackState = playbackState
 				applyCoordinatorStep(
 					coordinator.onReadaloudPlaybackState(
 						playbackState = playbackState,
@@ -1099,7 +1105,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 		publicationFormat = reader.publicationFormat,
 		whispersyncCapable = reader.whispersyncLaunchAttachment() != null,
 		listeningSettings = listeningSettings,
-		readaloudPlaybackState = whispersyncReadaloudPlaybackState,
+		readaloudPlaybackState = whispersyncReadaloudPlaybackState ?: embeddedReadaloudPlaybackState,
 		wordSyncFlowClock = wordSyncFlowClock,
 		onEngineHostEvent = { event -> handleEngineHostEvent(event) },
 		onViewerAction = { action ->
@@ -1133,21 +1139,17 @@ fun ReaderScreen(reader: Screen.Reader) {
 			}
 		},
 		onWhispersyncPlaybackCommand = { command ->
-			Logger.i(
-				WhispersyncSyncLogTag,
-				"Whispersync playback command state=controller-owned active=true " +
-					"command=${command.whispersyncPlaybackCommandLogValue()}" +
-					if (command == ReaderReadaloudPlaybackCommand.Play) {
-						" blocker=${coordinator.controller.whispersyncPlayBlocker() ?: "none"}"
-					} else {
-						""
-					}
-			)
-			applyCoordinatorStep(
-				coordinator.dispatch { onWhispersyncPlaybackCommand(command) }
-			)
-			if (command == ReaderReadaloudPlaybackCommand.Play) {
-				applyCoordinatorStep(coordinator.retryTransientWordSyncOnPlay())
+			if (embeddedNarrationActive) {
+				readaloudCommand = command
+				readaloudCommandKey += 1L
+			} else {
+				logWhispersyncPlaybackCommand(coordinator, command)
+				applyCoordinatorStep(
+					coordinator.dispatch { onWhispersyncPlaybackCommand(command) }
+				)
+				if (command == ReaderReadaloudPlaybackCommand.Play) {
+					applyCoordinatorStep(coordinator.retryTransientWordSyncOnPlay())
+				}
 			}
 		},
 		onToggleWhispersyncCueMap = {
@@ -1410,21 +1412,6 @@ private fun AudiobookPlaybackTimelineSnapshot.toReaderWordSyncTimelineSnapshot(
 		playbackSpeed = position.playbackSpeed,
 		isPlaying = position.isPlaying
 	)
-}
-
-private fun AudiobookPlaybackTimelineSnapshot?.wordSyncTimelineLogReason(
-	playbackPlan: ReadaloudPlaybackPlan?
-): String {
-	val snapshot = this ?: return "no-snapshot"
-	val plan = playbackPlan ?: return "no-plan"
-	if (snapshot.position.sessionId != plan.sessionId) return "session-mismatch"
-	if (snapshot.position.trackIndex !in plan.mediaItems.indices) return "track-mismatch"
-	val item = plan.mediaItems[snapshot.position.trackIndex]
-	if (snapshot.position.mediaId != null && snapshot.position.mediaId != item.mediaId) {
-		return "media-mismatch"
-	}
-	if (item.resourceKey?.trim().isNullOrEmpty()) return "resource-missing"
-	return "ready"
 }
 
 private fun ReaderWordSyncTimelineSnapshot.toWordSyncPlaybackIdentity() =

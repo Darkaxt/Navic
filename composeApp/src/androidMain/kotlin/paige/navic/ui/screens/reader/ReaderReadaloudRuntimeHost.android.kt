@@ -3,6 +3,7 @@ package paige.navic.ui.screens.reader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,7 +15,7 @@ import kotlinx.coroutines.async
 import org.koin.compose.koinInject
 import paige.navic.domain.repositories.BinderyReadingProgress
 import paige.navic.domain.repositories.BinderyRepository
-import paige.navic.reader.ReadaloudAudioController
+import paige.navic.reader.EmbeddedReadaloudPlaybackBridge
 import paige.navic.reader.ReadaloudPlaybackLogTag
 import paige.navic.reader.ReaderEngineCommand
 import paige.navic.reader.ReaderPublicationKind
@@ -26,12 +27,14 @@ import paige.navic.reader.ReaderReadaloudSyncState
 import paige.navic.reader.ReaderSessionLease
 import paige.navic.reader.StorytellerReadaloudRuntime
 import paige.navic.reader.StorytellerReadaloudRuntimeLoader
+import paige.navic.reader.embeddedReadaloudVersionRowId
 import paige.navic.reader.metadataLabelsForPlaybackPosition
 import paige.navic.reader.onPlaybackPosition
 import paige.navic.reader.onReaderInteraction
 import paige.navic.reader.readerManagedStorageRoot
 import paige.navic.reader.readerPublicationResourceLogLabel
 import paige.navic.reader.setSyncEnabled
+import paige.navic.shared.AudiobookPlaybackManager
 import paige.navic.ui.navigation.Screen
 import paige.navic.util.core.Logger
 
@@ -52,6 +55,9 @@ actual fun ReaderReadaloudRuntimeHost(
 
 	val context = LocalContext.current
 	val repository = koinInject<BinderyRepository>()
+	val audiobookPlaybackManager = koinInject<AudiobookPlaybackManager>()
+	val audiobookUiState by audiobookPlaybackManager.uiState.collectAsState()
+	val playbackTimelineRevision by audiobookPlaybackManager.playbackTimelineRevision.collectAsState()
 	var runtime by remember(reader.resourceHref) { mutableStateOf<StorytellerReadaloudRuntime?>(null) }
 	var syncState by remember(reader.resourceHref) {
 		mutableStateOf(ReaderReadaloudSyncState(syncEnabled = readaloudSyncEnabled))
@@ -66,34 +72,13 @@ actual fun ReaderReadaloudRuntimeHost(
 	val currentOnPublicationReady by rememberUpdatedState(onPublicationReady)
 	val currentOnError by rememberUpdatedState(onError)
 	val sessionLeases = remember { mutableListOf<ReaderSessionLease>() }
-	val controller = remember(context) {
-		ReadaloudAudioController(
-			context = context,
-			onPositionChanged = { position ->
-			val activeRuntime = currentRuntime ?: return@ReadaloudAudioController
-			currentOnPlaybackState(
-				position.toReaderReadaloudPlaybackUiState(
-					isAvailable = true,
-					activeAudioLabel = activeRuntime.timeline.activeLabelForPlaybackPosition(
-						plan = activeRuntime.playbackPlan,
-						position = position
-					),
-					activeAudioMetadata = activeRuntime.playbackPlan.metadataLabelsForPlaybackPosition(position),
-					syncEnabled = currentSyncState.syncEnabled
-				)
-			)
-			val nextState = currentSyncState.onPlaybackPosition(
-				plan = activeRuntime.playbackPlan,
-				timeline = activeRuntime.timeline,
-				position = position
-			)
-			if (nextState.engineCommandKey != currentSyncState.engineCommandKey) {
-				nextState.engineCommand?.let { command ->
-					currentOnEngineCommand(command, nextState.engineCommandKey)
-				}
-			}
-			syncState = nextState
-		}
+	val controller = remember(audiobookPlaybackManager, reader.bookId, reader.title, reader.resourceHref) {
+		EmbeddedReadaloudPlaybackBridge(
+			audiobookPlaybackManager = audiobookPlaybackManager,
+			bookId = reader.bookId,
+			bookTitle = reader.title,
+			versionRowId = embeddedReadaloudVersionRowId(reader.resourceHref),
+			currentPlan = { currentRuntime?.playbackPlan }
 		)
 	}
 
@@ -102,6 +87,43 @@ actual fun ReaderReadaloudRuntimeHost(
 			controller.release()
 			sessionLeases.forEach(ReaderSessionLease::release)
 		}
+	}
+
+	LaunchedEffect(runtime, audiobookUiState, playbackTimelineRevision, syncState.syncEnabled) {
+		val activeRuntime = currentRuntime ?: return@LaunchedEffect
+		val position = controller.currentLoadedPosition()
+		if (position == null) {
+			currentOnPlaybackState(
+				ReaderReadaloudPlaybackUiState(
+					isAvailable = true,
+					isPlaying = false,
+					syncEnabled = currentSyncState.syncEnabled
+				)
+			)
+			return@LaunchedEffect
+		}
+		currentOnPlaybackState(
+			position.toReaderReadaloudPlaybackUiState(
+				isAvailable = true,
+				activeAudioLabel = activeRuntime.timeline.activeLabelForPlaybackPosition(
+					plan = activeRuntime.playbackPlan,
+					position = position
+				),
+				activeAudioMetadata = activeRuntime.playbackPlan.metadataLabelsForPlaybackPosition(position),
+				syncEnabled = currentSyncState.syncEnabled
+			)
+		)
+		val nextState = currentSyncState.onPlaybackPosition(
+			plan = activeRuntime.playbackPlan,
+			timeline = activeRuntime.timeline,
+			position = position
+		)
+		if (nextState.engineCommandKey != currentSyncState.engineCommandKey) {
+			nextState.engineCommand?.let { command ->
+				currentOnEngineCommand(command, nextState.engineCommandKey)
+			}
+		}
+		syncState = nextState
 	}
 
 	LaunchedEffect(reader.bookId, reader.resourceHref, reader.title) {
@@ -154,7 +176,7 @@ actual fun ReaderReadaloudRuntimeHost(
 						"tracks=${loadedRuntime.playbackPlan.mediaItems.size} " +
 						"clips=${loadedRuntime.timeline.clips.size}"
 				)
-				controller.load(loadedRuntime.playbackPlan, playWhenReady = false)
+				// Opening only prepares the plan; Play is what loads it into AudiobookPlaybackManager.
 				onPlaybackState(
 					ReaderReadaloudPlaybackUiState(
 						isAvailable = true,

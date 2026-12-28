@@ -47,6 +47,7 @@ import paige.navic.reader.ReaderSearchResult
 import paige.navic.reader.ReaderSettings
 import paige.navic.reader.ReaderSettingsScope
 import paige.navic.reader.ReaderPageCacheScope
+import paige.navic.reader.isEmbeddedReadaloudRouteActive
 import paige.navic.reader.normalizeReaderPageCacheScope
 import paige.navic.reader.ReaderTocItem
 import paige.navic.reader.ReaderViewerAction
@@ -219,13 +220,16 @@ internal fun KomikkuReaderRoot(
 		onDispose { viewerSlot.dispose() }
 	}
 
+	val embeddedNarrationActive = isEmbeddedReadaloudRouteActive(reader.kind, reader.mediaOverlayEnabled)
+
 	Box(modifier = modifier.fillMaxSize()) {
 		val whispersyncPlaybackControl = readerWhispersyncPlaybackControlPresentation(
 			control = readerWhispersyncPlaybackControlState(
 				status = controllerState.whispersync.status,
 				playbackState = readaloudPlaybackState,
 				hasPreparedVisibleTarget = controllerState.whispersync.preparedVisibleTarget != null,
-				pageHeld = controllerState.whispersync.pageHoldReason != null
+				pageHeld = controllerState.whispersync.pageHoldReason != null,
+				embeddedNarrationActive = embeddedNarrationActive
 			),
 			shellCoverVisible = controllerState.shellCoverVisible,
 			mediaOverlayAvailable = mediaOverlayAvailable
@@ -754,7 +758,9 @@ private fun KomikkuComposeOverlay(
 					playbackState = readaloudPlaybackState ?: ReaderReadaloudPlaybackUiState(),
 					hasPreparedVisibleTarget =
 						controllerState.whispersync.preparedVisibleTarget != null,
-					canStartPlayback = controllerState.whispersync.canStartPlayback,
+					canStartPlayback = controllerState.whispersync.canStartPlayback ||
+						(isEmbeddedReadaloudRouteActive(reader.kind, reader.mediaOverlayEnabled) &&
+							readaloudPlaybackState?.isAvailable == true),
 					onCommand = onWhispersyncPlaybackCommand,
 					onTurnPageWithAudio = onTurnPageWithAudio,
 					onChapterWithAudio = onChapterWithAudio,
