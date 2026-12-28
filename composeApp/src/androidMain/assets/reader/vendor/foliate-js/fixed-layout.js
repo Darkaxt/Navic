@@ -321,16 +321,10 @@ export class FixedLayout extends HTMLElement {
     async #showSpread({ left, right, center, load }) {
         if (load !== this.#load) return
         this.#clearFrames()
-        this.#left = null
-        this.#right = null
-        this.#center = null
-        this.#side = null
         if (center) {
             const frame = await this.#createFrame(center)
             if (load !== this.#load) return
             this.#center = frame
-            this.#side = 'center'
-            this.#render()
         } else {
             const frame = await this.#createFrame(left)
             if (load !== this.#load) return
@@ -338,10 +332,14 @@ export class FixedLayout extends HTMLElement {
             const other = await this.#createFrame(right)
             if (load !== this.#load) return
             this.#right = other
-            this.#side = this.#left.blank ? 'right'
-                : this.#right.blank ? 'left' : this.#askedSide
-            this.#render()
         }
+        this.#settle()
+    }
+    #settle() {
+        this.#side = this.#center ? 'center'
+            : this.#left.blank ? 'right'
+            : this.#right.blank ? 'left' : this.#askedSide
+        this.#render()
     }
     #goLeft() {
         if (this.#center || this.#left?.blank) return
@@ -350,6 +348,7 @@ export class FixedLayout extends HTMLElement {
             this.#render()
             return true
         }
+        return this.#askWhileLoading('left')
     }
     #goRight() {
         if (this.#center || this.#right?.blank) return
@@ -358,6 +357,13 @@ export class FixedLayout extends HTMLElement {
             this.#render()
             return true
         }
+        return this.#askWhileLoading('right')
+    }
+    #askWhileLoading(side) {
+        const { left, right } = this.#spreads[this.#index] ?? {}
+        if (this.#side || !this.#portrait || !left || !right || side === this.#askedSide) return
+        this.#askedSide = side
+        return true
     }
     open(book) {
         this.book = book
@@ -449,14 +455,13 @@ export class FixedLayout extends HTMLElement {
         if (index < 0 || index > this.#spreads.length - 1) return false
         this.#askedSide = side
         if (index === this.#index) {
-            this.#side = this.#center ? 'center'
-                : this.#left?.blank ? 'right'
-                : this.#right?.blank ? 'left' : side
-            this.#render()
+            if (this.#side) this.#settle()
             this.#reportLocation(reason)
             return
         }
         this.#index = index
+        // What is still on screen no longer tells the page.
+        this.#left = this.#right = this.#center = this.#side = null
         const load = ++this.#load
         this.#overtake()
         // A frame that is taken away never loads, so an overtaken load has to be told.

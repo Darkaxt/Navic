@@ -337,6 +337,47 @@ test('a spread that finishes loading after the direction changed reports nothing
   assert.deepEqual(visiblePageIndices(renderer), [4, 3])
 })
 
+test('a direction change while the next spread loads keeps the page asked for', async () => {
+  for (const [width, height] of [[1480, 924], [924, 1480]]) {
+    for (const [dir, other] of [['ltr', 'rtl'], ['rtl', 'ltr']]) {
+      for (let from = 0; from < 6; from++) {
+        for (let to = 0; to < 6; to++) {
+          const { runtime, renderer, relocations } = createComicRuntime({ pageCount: 6, width, height, dir })
+          await renderer.goTo({ index: from })
+          relocations.length = 0
+          const loading = renderer.goTo({ index: to })
+          await Promise.resolve()
+          assert.equal(renderer.index, to, `${dir} ${width}: ${from} to ${to} while loading`)
+          runtime.applyReaderDirection(other)
+          await loading
+          await new Promise(resolve => setTimeout(resolve, 1))
+          assert.equal(renderer.index, to)
+          assert.ok(visiblePageIndices(renderer).includes(to), `${dir} ${width}: ${from} to ${to}`)
+          assert.ok(relocations.every(pos => pos?.pageIndex === to), JSON.stringify(relocations))
+        }
+      }
+    }
+  }
+})
+
+test('turning on while a spread loads in portrait goes to its other page', async () => {
+  for (const dir of ['ltr', 'rtl']) {
+    const { renderer } = createComicRuntime({ pageCount: 6, width: 924, height: 1480, dir })
+    await renderer.goTo({ index: 0 })
+    let loading = renderer.goTo({ index: 3 })
+    await Promise.resolve()
+    await renderer.next()
+    await loading
+    assert.equal(renderer.index, 4)
+    assert.deepEqual(visiblePageIndices(renderer), [4])
+    loading = renderer.goTo({ index: 2 })
+    await Promise.resolve()
+    await renderer.prev()
+    await loading
+    assert.deepEqual(visiblePageIndices(renderer), [1])
+  }
+})
+
 test('a comic page called cover is a page like the others', async () => {
   const { runtime, renderer, book } = createComicRuntime({ pageCount: 3, width: 1480, height: 924 })
   book.sections[0].id = '00-cover.jpg'
