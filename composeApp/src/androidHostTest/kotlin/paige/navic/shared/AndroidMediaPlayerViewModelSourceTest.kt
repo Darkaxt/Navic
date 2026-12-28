@@ -3,6 +3,7 @@ package paige.navic.shared
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -106,12 +107,10 @@ class AndroidMediaPlayerViewModelSourceTest {
 		assertContains(cancelStart, "bulkPlaybackCoordinator.cancelFromUser")
 		assertContains(cancelStart, "pause()")
 		assertContains(cancelStart, "controller?.stop()")
-		listOf("clearQueue")
-			.forEach { command ->
-				val body = viewModel.substringAfter("override fun $command(")
-					.substringAfter("{").trimStart()
-				assertTrue(body.startsWith("bulkPlaybackCoordinator.cancel()"), command)
-			}
+		// Cancelling can resume a waiting queue edit at once, so the edits are dropped first.
+		val clear = viewModel.substringAfter("override fun clearQueue(").substringAfter("{")
+			.substringBefore("viewModelScope.launch").trim().lines().map(String::trim)
+		assertEquals(listOf("queueEditor.onQueueCleared()", "bulkPlaybackCoordinator.cancel()"), clear.take(2))
 		val pause = viewModel.substringAfter("override fun pause()").substringBefore("private fun cancelTransportCommand")
 		assertContains(pause, "bulkPlaybackCoordinator.cancel(invalidateRestore = false)")
 		assertContains(pause, "cancelTransportCommand()")

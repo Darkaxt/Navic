@@ -5,10 +5,12 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
@@ -93,6 +95,26 @@ class AndroidPlaybackQueueEditorTest {
 		assertEquals(listOf("new"), f.engine())
 		assertEquals(f.engine(), f.shown())
 		assertEquals(1, f.notices)
+	}
+
+	@Test
+	fun anEditResumedInsideTheClearIsAlreadyDropped() = check(listOf("a")) { f ->
+		// The clear cancels a restore, and on the main thread the edit waiting for it resumes at once.
+		val restore = CompletableDeferred<Unit>()
+		val waiting = object : AndroidPlaybackStateSynchronizer by f.synchronizer {
+			override suspend fun awaitQueue(state: () -> PlayerUiState) = restore.await()
+		}
+		val immediate = UnconfinedTestDispatcher(testScheduler)
+		val editor = AndroidPlaybackQueueEditor(CoroutineScope(immediate), f.connected, f.failed, f.state, f.boundary,
+			{}, waiting, {}, {}, {}, ::item, immediate)
+		f.player.setMediaItem(item(song("a")))
+		f.connected.value = f.player
+		editor.enqueue(listOf(song("x")), next = false) { f.notices++ }
+		editor.onQueueCleared()
+		restore.complete(Unit)
+		assertEquals(listOf("a"), f.engine())
+		assertEquals(listOf("a"), f.shown())
+		assertEquals(0, f.notices)
 	}
 
 	@Test
