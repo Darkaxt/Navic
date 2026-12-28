@@ -9,9 +9,10 @@ internal class ReaderPageRasterLayoutNames {
 	private val observedByPlanned = linkedMapOf<String, MutableSet<String>>()
 
 	fun link(planned: String, observed: String) {
+		if (observed == planned) return
 		// The layout in use goes last: an observed name belongs to the planned one seen latest.
 		val names = observedByPlanned.remove(planned) ?: mutableSetOf()
-		if (observed != planned) names += observed
+		names += observed
 		observedByPlanned[planned] = names
 	}
 
@@ -26,29 +27,29 @@ internal class ReaderPageRasterLayoutNames {
 /**
  * The same link read back from disk, for the book page's count: a background page keeps the digest
  * of the planned key it serves. Planned keys also vary with the place in the book, so every stored
- * planned page is tried.
+ * planned page is tried. Planned pages keep their viewport in CSS pixels, background pages in
+ * device pixels.
  */
 internal fun readerStoredLayoutNames(
 	entries: Collection<ReaderPageRasterManifestEntry>,
 	newest: ReaderPageRasterKey
 ): Set<String> {
-	val layout = entries.filter { entry ->
-		entry.key.publicationHash == newest.publicationHash && entry.key.pageCount == newest.pageCount &&
-			entry.key.viewportWidth == newest.viewportWidth && entry.key.viewportHeight == newest.viewportHeight
-	}
-	val observed = layout.filter { entry -> entry.issuedDigest != null }
-	return layout.asSequence()
-		.filter { entry -> entry.issuedDigest == null }
+	val (planned, observed) = entries
+		.filter { it.key.publicationHash == newest.publicationHash && it.key.pageCount == newest.pageCount }
+		.partition { entry -> entry.issuedDigest == null }
+	return planned.asSequence()
 		.map { entry -> entry.key }
-		.distinctBy { key -> key.profile }
-		.map { planned ->
-			observed.filter { entry ->
+		.distinctBy { key -> Triple(key.profile, key.viewportWidth, key.viewportHeight) }
+		.mapNotNull { key ->
+			observed.firstOrNull { entry ->
 				entry.issuedDigest == entry.key.copy(
-					paginationHash = planned.paginationHash,
-					layoutHash = planned.layoutHash,
-					decorationHash = planned.decorationHash
+					paginationHash = key.paginationHash,
+					layoutHash = key.layoutHash,
+					decorationHash = key.decorationHash,
+					viewportWidth = key.viewportWidth,
+					viewportHeight = key.viewportHeight
 				).digest
-			}.mapTo(mutableSetOf(planned.paginationHash)) { entry -> entry.key.paginationHash }
+			}?.let { entry -> setOf(key.paginationHash, entry.key.paginationHash) }
 		}
 		.filter { names -> newest.paginationHash in names }
 		.fold(setOf(newest.paginationHash)) { known, names -> known + names }

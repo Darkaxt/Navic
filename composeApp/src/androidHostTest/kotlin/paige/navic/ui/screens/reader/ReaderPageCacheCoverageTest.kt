@@ -45,12 +45,13 @@ class ReaderPageCacheCoverageTest {
 			val book = "book".readerPageRasterHash()
 			val live = entry(book, "navic-pagination-v1:1", ordinal = 0, pageCount = 4, lastAccess = 9L)
 			val background = listOf(1, 2, 3).map { ordinal ->
-				entry(book, "2", ordinal = ordinal, pageCount = 4, lastAccess = 5L).let { stored ->
-					stored.copy(
-						issuedDigest = stored.key.copy(paginationHash = live.key.paginationHash).digest,
-						aliasToken = "assets"
-					)
-				}
+				// A density of 1.5: background pages are measured in device pixels.
+				val stored = entry(book, "2", ordinal = ordinal, pageCount = 4, lastAccess = 5L)
+				stored.copy(
+					key = stored.key.copy(viewportWidth = 1500, viewportHeight = 1200),
+					issuedDigest = stored.key.copy(paginationHash = live.key.paginationHash).digest,
+					aliasToken = "assets"
+				)
 			}
 			val expected = ReaderPageCacheCoverage(cachedPages = 4, totalPages = 4)
 			assertTrue(ReaderPageRasterManifest(root).write(background + live))
