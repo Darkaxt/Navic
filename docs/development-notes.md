@@ -20,6 +20,8 @@ Rules and traps that the code alone does not make obvious. Status and open work 
 - PlayLikeCurl refuses page bitmaps whose `hasAlpha()` is true and logs only `reason=BITMAP`. Call `setHasAlpha(false)` on opaque renders; pages with cut regions keep their alpha.
 - Snap spine, gutter and page edges to device pixels in both the page and the curl, or a thin seam appears at the fold.
 - A log line `split=false paper=false` is normal for live captures and plates. Judge by pixels.
+- The closed cover before page 1 is a real curl page drawn from the cover view's own pixels (`closed-book:<leaf>`). It is never a page number and never saved as a position. Show the cover before hiding the curl surface, or page 1 flashes.
+- At startup the app deletes everything in `files/reader/reader-page-rasters/` that is not the current schema folder. For a cold-open test, move the cache out of that folder (for example to `files/reader/raster-backup-v1`), and check that the copy exists before removing the new one.
 
 ## Preparation and page turns
 
