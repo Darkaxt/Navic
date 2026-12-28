@@ -38,8 +38,12 @@ private const val ReaderPublicationCachePublicationDirectory = "reader-publicati
 private const val ReaderPublicationFetchLogTag = "ReaderPublicationRuntime"
 /** The cached file's server ETag, beside it, so an in-place rewrite on the server is noticed. */
 private const val ReaderPublicationEtagFileName = "publication.etag"
-/** The old book, beside the new one until its pages are gone too; found at an open, a replacement was interrupted. */
+/**
+ * During a replacement the old book stands beside the new one, with the new one's ETag (empty: none) in a
+ * file of its own. Both found at an open: the replacement was interrupted.
+ */
 private const val ReaderPreviousPublicationSuffix = ".previous"
+private const val ReaderPendingEtagFileName = "$ReaderPublicationEtagFileName.next"
 private const val ReaderPublicationRevalidationTimeoutMillis = 4_000L
 
 /** One writer per cached book, process-wide: a reader open during a background prefetch waits instead of double-writing. */
@@ -136,6 +140,7 @@ class BinderyReaderPublicationResolver(
 			validator?.etag?.takeIf { it.isNotBlank() && it != storedEtag }?.let(etagFile::writeStoredEtag)
 			true
 		} else {
+			val etag = validator?.etag?.takeIf { it.isNotBlank() }
 			try {
 				val bytes = if (devSource) request.fetchReaderDevSourceBytes() else fetchResourceBytes(resourceHref)
 				publicationFile.writeBytesAtomically(bytes) { staged ->
@@ -151,16 +156,19 @@ class BinderyReaderPublicationResolver(
 						check(!cached) { "Downloaded reader publication is not a valid $publicationExtension file" }
 						Logger.w(ReaderPublicationFetchLogTag, "Opening first $publicationExtension download despite an unrecognized format")
 					}
-					if (cached) replaceCached(request, staged, publicationFile, cacheKey) else staged.moveOver(publicationFile)
+					if (cached) {
+						replaceCached(request, staged, etag, publicationFile, cacheKey)
+					} else {
+						staged.moveOver(publicationFile)
+						if (etag != null) etagFile.writeStoredEtag(etag) else etagFile.delete()
+					}
 				}
-				val etag = validator?.etag?.takeIf { it.isNotBlank() }
-				if (etag != null) etagFile.writeStoredEtag(etag) else etagFile.delete()
 				false
 			} catch (error: CancellationException) {
 				throw error
 			} catch (error: Exception) {
 				// With the old book still aside nothing here is safe to show; the next open puts it right.
-				if (!cached || publicationFile.previousPublication().exists()) throw error
+				if (!cached || publicationFile.replacementIsPending()) throw error
 				Logger.w(ReaderPublicationFetchLogTag, "Keeping the cached publication after replacement failed", error)
 				true
 			}
@@ -174,19 +182,22 @@ class BinderyReaderPublicationResolver(
 	private fun replaceCached(
 		request: ReaderPublicationResourceRequest,
 		staged: File,
+		etag: String?,
 		publicationFile: File,
 		cacheKey: String
 	) {
 		val previous = publicationFile.previousPublication()
+		check(!previous.exists()) { "An earlier replacement is not finished" }
+		publicationFile.pendingEtag().writeBytesAtomically(etag.orEmpty().encodeToByteArray())
 		publicationFile.moveOver(previous)
 		try {
 			staged.moveOver(publicationFile)
 			dropDerivedFiles(request, publicationFile, cacheKey)
 		} catch (error: Throwable) {
-			runCatching { previous.moveOver(publicationFile) }.onFailure { error.addSuppressed(it) }
+			runCatching { publicationFile.returnToPreviousPublication() }.onFailure { error.addSuppressed(it) }
 			throw error
 		}
-		if (!previous.delete()) Logger.w(ReaderPublicationFetchLogTag, "Replaced publication could not be removed")
+		publicationFile.finishReplacement()
 	}
 
 	/** The app stopped inside [replaceCached]: the old pages may still be there beside the new book. */
@@ -195,13 +206,15 @@ class BinderyReaderPublicationResolver(
 		publicationFile: File,
 		cacheKey: String
 	) {
-		val previous = publicationFile.previousPublication()
-		if (!previous.isFile) return
+		if (!publicationFile.previousPublication().isFile) return
 		val promoted = publicationFile.isFile && publicationFile.length() > 0L
-		val finished = promoted && runCatching { dropDerivedFiles(request, publicationFile, cacheKey) }
+		val finished = promoted && runCatching {
+			// Without its pending ETag the replacement was complete: the pages are the new book's.
+			if (publicationFile.replacementIsPending()) dropDerivedFiles(request, publicationFile, cacheKey)
+		}
 			.onFailure { Logger.w(ReaderPublicationFetchLogTag, "Returning to the previous publication", it) }
 			.isSuccess
-		if (finished) previous.delete() else previous.moveOver(publicationFile)
+		if (finished) publicationFile.finishReplacement() else publicationFile.returnToPreviousPublication()
 	}
 
 	/**
@@ -395,6 +408,30 @@ private fun File.moveOver(target: File) {
 }
 
 private fun File.previousPublication(): File = resolveSibling(name + ReaderPreviousPublicationSuffix)
+
+private fun File.pendingEtag(): File = resolveSibling(ReaderPendingEtagFileName)
+
+private fun File.replacementIsPending(): Boolean = previousPublication().exists() && pendingEtag().exists()
+
+private fun File.returnToPreviousPublication() {
+	previousPublication().moveOver(this)
+	pendingEtag().delete()
+}
+
+/** Gives the new book its ETag, then lets the old one go. What fails here is done again at the next open. */
+private fun File.finishReplacement() {
+	val pending = pendingEtag()
+	val etagFile = resolveSibling(ReaderPublicationEtagFileName)
+	runCatching {
+		if (pending.length() > 0L) {
+			pending.moveOver(etagFile)
+		} else if (pending.exists()) {
+			check(etagFile.delete() || !etagFile.exists()) { "Old ETag could not be removed" }
+			check(pending.delete()) { "Pending ETag could not be removed" }
+		}
+		check(previousPublication().delete()) { "Replaced publication could not be removed" }
+	}.onFailure { Logger.w(ReaderPublicationFetchLogTag, "Reader publication replacement is not finished", it) }
+}
 
 /** Format sanity checks before replacing a usable download, not a second reader/parser. */
 private fun File.isReaderPublication(extension: String): Boolean = when (extension) {

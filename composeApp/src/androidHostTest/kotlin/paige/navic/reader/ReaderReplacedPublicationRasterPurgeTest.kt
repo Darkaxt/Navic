@@ -373,7 +373,8 @@ class ReaderReplacedPublicationRasterPurgeTest {
 			assertContentEquals(oldBytes, kept.publicationFile.readBytes())
 			assertEquals("old-page", cache.read(key)?.value)
 			assertEquals(key, cache.aliasedKey("issued-r", "token-1"))
-			assertFalse(kept.publicationFile.resolveSibling("publication.epub.previous").exists())
+			assertEquals(listOf("publication.epub", "publication.etag"), kept.publicationFile.parentFile!!.list()!!.sorted())
+			assertEquals("etag-1", kept.publicationFile.resolveSibling("publication.etag").readText())
 
 			server.failLate = false
 			val replaced = server.resolver().resolve(replacedBook)
@@ -382,7 +383,8 @@ class ReaderReplacedPublicationRasterPurgeTest {
 			assertNull(cache.read(key))
 			assertNull(cache.aliasedKey("issued-r", "token-1"))
 			assertEquals(listOf("book-r"), server.replaced)
-			assertFalse(replaced.publicationFile.resolveSibling("publication.epub.previous").exists())
+			assertEquals(listOf("publication.epub", "publication.etag"), replaced.publicationFile.parentFile!!.list()!!.sorted())
+			assertEquals("etag-2", replaced.publicationFile.resolveSibling("publication.etag").readText())
 		} finally {
 			cache.close()
 		}
@@ -393,6 +395,7 @@ class ReaderReplacedPublicationRasterPurgeTest {
 		val first = server.resolver().resolve(replacedBook)
 		val key = descriptorFor(first.publicationUrl).key(ReaderPageBitmapQuality.Balanced)
 		val previous = first.publicationFile.resolveSibling("publication.epub.previous")
+		val pendingEtag = first.publicationFile.resolveSibling("publication.etag.next")
 		val oldBytes = server.bytes
 		val cache = server.openCache()
 		try {
@@ -400,13 +403,16 @@ class ReaderReplacedPublicationRasterPurgeTest {
 			server.online = false
 
 			// Stopped between the two moves: only the old book exists, aside.
+			pendingEtag.writeText("etag-2")
 			assertTrue(first.publicationFile.renameTo(previous))
 			assertContentEquals(oldBytes, server.resolver().resolve(replacedBook).publicationFile.readBytes())
 			assertEquals("old-page", cache.read(key)?.value)
 			assertFalse(previous.exists())
+			assertEquals("etag-1", first.publicationFile.resolveSibling("publication.etag").readText())
 
 			// Stopped after them: the new book is in place, the pages are still the old ones.
 			server.replace()
+			pendingEtag.writeText("etag-2")
 			previous.writeBytes(oldBytes)
 			first.publicationFile.writeBytes(server.bytes)
 			assertContentEquals(server.bytes, server.resolver().resolve(replacedBook).publicationFile.readBytes())
@@ -414,6 +420,27 @@ class ReaderReplacedPublicationRasterPurgeTest {
 			assertFalse(previous.exists())
 		} finally {
 			cache.close()
+		}
+
+		// Its new pages stay: online again the server has the same book, also when the old file is still there.
+		val reopened = server.openCache()
+		try {
+			assertTrue(reopened.write(key, pageMetadata, "new-page").persisted)
+			assertTrue(reopened.recordAlias(key, "issued-r", "token-2"))
+			server.online = true
+			previous.writeBytes(oldBytes)
+			assertTrue(server.resolver().resolve(replacedBook).fromCache)
+			assertEquals("new-page", reopened.read(key)?.value)
+			assertEquals(key, reopened.aliasedKey("issued-r", "token-2"))
+			assertFalse(previous.exists())
+
+			// The server going back to the old book is a change like any other.
+			server.bytes = oldBytes
+			server.etag = "etag-1"
+			assertFalse(server.resolver().resolve(replacedBook).fromCache)
+			assertNull(reopened.read(key))
+		} finally {
+			reopened.close()
 		}
 	}
 
