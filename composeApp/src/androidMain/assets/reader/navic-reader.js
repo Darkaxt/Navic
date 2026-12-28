@@ -1040,6 +1040,11 @@ class NavicReaderRuntime {
         this.rejectOverlayFragment(fragment, 'user-relocation-active')
         return
       }
+      if (this.mediaOverlayFragmentElementStatus?.(fragment)?.status === 'missing-element') {
+        readerTrace('media-overlay-follow:missing-element', { state: 'rejected', matched: false, reason: 'missing-fragment-element' })
+        this.rejectOverlayFragment(fragment, 'missing-fragment-element')
+        return
+      }
       if (this.mediaOverlayFragmentAlreadyVisible(fragment)) {
         readerTrace('media-overlay-follow:visible', {
           state: 'ready',
@@ -1135,14 +1140,15 @@ class NavicReaderRuntime {
     if (rawPainted != null) return rawPainted
     const textStart = Number(fragment?.textStart)
     const textEnd = Number(fragment?.textEnd)
-    if (!Number.isFinite(textStart) || !Number.isFinite(textEnd) || textEnd <= textStart) return false
+    const hasTextRange = Number.isFinite(textStart) && Number.isFinite(textEnd) && textEnd > textStart
+    if (!hasTextRange && !fragment?.fragmentId) return false
     const overlayKey = fragment?.overlayKey || ReaderMediaOverlayActiveRangeKey
     const suppressDiagnostic = Boolean(fragment?.suppressDiagnostic)
     const highlightColor = this.readerMediaOverlayHighlightColor()
     const highlightDraw = this.readerMediaOverlayHighlightDraw()
     const rawPaintEnd = this.clampedMediaOverlayProgressEnd(textStart, textEnd, fragment)
     const paintEnd = Math.min(textEnd, Math.max(textStart + 1, rawPaintEnd))
-    if (paintEnd <= textStart) return true
+    if (hasTextRange && paintEnd <= textStart) return true
     let highlighted = false
     for (const content of this.contentEntries()) {
       const resolution = this.resolveMediaOverlayTextRange(content, fragment, paintEnd)
@@ -1150,7 +1156,7 @@ class NavicReaderRuntime {
       if (!suppressDiagnostic) {
         this.postMediaOverlayRangeDiagnostic(
           fragment,
-          { start: textStart, end: textEnd },
+          { start: resolution.textStart, end: resolution.textEnd },
           resolution.resolvedRange,
           resolution.resolvedPaintEnd,
           resolution.resolvedRawPaintEnd

@@ -72,6 +72,8 @@ data class ReaderControllerState(
 	val activeMediaOverlayAnchorReceipt: ReaderWhispersyncAnchorReceipt? = null,
 	// The engine confirmed the active overlay without an anchor receipt (anchor refused).
 	val activeMediaOverlayAnchorRefused: Boolean = false,
+	val pendingMediaOverlayFollow: ReaderOverlayFragment? = null,
+	val followedMediaOverlayRequestId: Long? = null,
 	val audioMetadataLabel: String? = null,
 	val lastContentActionClaim: ReaderContentActionClaim? = null,
 	val errorMessage: String? = null,

@@ -47,6 +47,9 @@ internal object ReaderOverlayReducer {
 					state = controller.state.copy(
 						activeMediaOverlay = fragment,
 						activeMediaOverlayAnchorReceipt = null,
+						pendingMediaOverlayFollow = null,
+						followedMediaOverlayRequestId = controller.state.followedMediaOverlayRequestId
+							?.takeIf { it == fragment.overlayRequestId },
 						audioMetadataLabel = fragment.label
 					)
 				),
@@ -83,6 +86,8 @@ internal object ReaderOverlayReducer {
 					state = state.copy(
 						activeMediaOverlay = null,
 						activeMediaOverlayAnchorReceipt = null,
+						pendingMediaOverlayFollow = null,
+						followedMediaOverlayRequestId = null,
 						audioMetadataLabel = null
 					)
 				),
@@ -116,6 +121,23 @@ internal object ReaderOverlayReducer {
 		}
 		val requestId = event.fragment.overlayRequestId
 		val activeRequestId = currentWhispersync.sync.activeOverlayRequestId
+		if (
+			currentWhispersync.timeline == null &&
+			requestId != null &&
+			state.activeMediaOverlay?.overlayRequestId == requestId
+		) {
+			return ReaderControllerStep(
+				controller = controller.copy(
+					state = state.copy(
+						activeMediaOverlay = event.fragment,
+						activeMediaOverlayAnchorReceipt = event.anchorReceipt,
+						activeMediaOverlayAnchorRefused = event.anchorReceipt == null,
+						pendingMediaOverlayFollow = null,
+						audioMetadataLabel = event.fragment.label
+					)
+				)
+			)
+		}
 		if (requestId != activeRequestId) return ReaderControllerStep(controller)
 
 		val wasConfirmed = currentWhispersync.sync.hasConfirmedOverlay(requestId)
@@ -224,6 +246,70 @@ internal object ReaderOverlayReducer {
 			} else {
 				ReaderControllerStep(controller)
 			}
+		}
+		if (
+			state.whispersync.timeline == null &&
+			state.activeMediaOverlay?.overlayRequestId == requestId
+		) {
+			val fragment = state.activeMediaOverlay
+			val userNavigationPending = state.whispersync.pendingCausalIntent?.provenance ==
+				ReaderWhispersyncEventProvenance.UserNavigation
+			if (
+				event.reason == "outside-visible-page" &&
+				state.chrome.readaloudPlayback.isPlaying &&
+				!userNavigationPending
+			) {
+				when (normalizedReaderWhispersyncPageBoundaryBehavior(state.chrome.settings.whispersyncPageBoundary)) {
+					ReaderWhispersyncPageBoundaryBehavior.TurnPageAutomatically -> {
+						val targetHref = fragment.textHref?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
+							val id = fragment.fragmentId?.trim()?.takeIf { it.isNotEmpty() }
+							if (id != null && !href.contains('#')) "$href#$id" else href
+						}
+						if (state.followedMediaOverlayRequestId != requestId && targetHref != null) {
+							return ReaderControllerStep(
+								controller = controller.copy(
+									state = state.copy(
+										pendingMediaOverlayFollow = fragment,
+										followedMediaOverlayRequestId = requestId
+									)
+								),
+								engineCommands = listOf(
+									ReaderEngineCommand.NavigateTo(
+										locator = ReaderLocator(href = targetHref),
+										relocationReason = "media-overlay-follow"
+									)
+								)
+							)
+						}
+					}
+					ReaderWhispersyncPageBoundaryBehavior.PauseAtVisiblePageEnd -> {
+						return ReaderControllerStep(
+							controller = controller.copy(
+								state = state.copy(
+									activeMediaOverlay = null,
+									activeMediaOverlayAnchorReceipt = null,
+									pendingMediaOverlayFollow = null,
+									audioMetadataLabel = null
+								)
+							),
+							readaloudPlaybackCommand = ReaderReadaloudPlaybackCommand.Pause
+						)
+					}
+				}
+			}
+			val currentFragmentId = fragment.fragmentId
+			val shouldClear = event.fragmentId == null || event.fragmentId == currentFragmentId
+			return ReaderControllerStep(
+				controller = controller.copy(
+					state = state.copy(
+						activeMediaOverlay = state.activeMediaOverlay.takeUnless { shouldClear },
+						activeMediaOverlayAnchorReceipt =
+							state.activeMediaOverlayAnchorReceipt.takeUnless { shouldClear },
+						pendingMediaOverlayFollow = null,
+						audioMetadataLabel = state.audioMetadataLabel.takeUnless { shouldClear }
+					)
+				)
+			)
 		}
 		if (requestId != currentSync.activeOverlayRequestId) {
 			return ReaderControllerStep(controller)

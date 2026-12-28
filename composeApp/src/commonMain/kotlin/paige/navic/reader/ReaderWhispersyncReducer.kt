@@ -1990,6 +1990,8 @@ private fun ReaderController.withWhispersyncCausalIntent(
 			),
 			activeMediaOverlay = state.activeMediaOverlay.takeUnless { navigation },
 			activeMediaOverlayAnchorReceipt = state.activeMediaOverlayAnchorReceipt.takeUnless { navigation },
+			pendingMediaOverlayFollow = state.pendingMediaOverlayFollow.takeUnless { navigation },
+			followedMediaOverlayRequestId = state.followedMediaOverlayRequestId.takeUnless { navigation },
 			audioMetadataLabel = state.audioMetadataLabel.takeUnless { navigation }
 		)
 	)
@@ -2021,13 +2023,18 @@ private fun ReaderController.reduceWhispersyncRelocated(
 		destinationCommitIdentity == state.destinationCommitIdentity
 	val settlementMatched = pending?.requiresPageTurnSettlement != true || settledByNativeCurl
 	if (!sequenceMatched || !destinationMatched || !settlementMatched) {
+		val pendingFollow = state.pendingMediaOverlayFollow.takeIf { pending == null }
 		return ReaderControllerStep(
-			copy(
+			controller = copy(
 				state = state.copy(
 					whispersync = currentWhispersync.copy(
 						lastEventProvenance = ReaderWhispersyncEventProvenance.PresentationMaintenance
-					)
+					),
+					pendingMediaOverlayFollow = if (pendingFollow != null) null else state.pendingMediaOverlayFollow
 				)
+			),
+			engineCommands = listOfNotNull(
+				pendingFollow?.let(ReaderEngineCommand::ApplyMediaOverlay)
 			)
 		)
 	}
@@ -2053,6 +2060,8 @@ private fun ReaderController.reduceWhispersyncRelocated(
 				),
 				activeMediaOverlay = null,
 				activeMediaOverlayAnchorReceipt = null,
+				pendingMediaOverlayFollow = null,
+				followedMediaOverlayRequestId = null,
 				audioMetadataLabel = null
 			)
 		),

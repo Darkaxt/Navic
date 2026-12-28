@@ -14,6 +14,7 @@ import {
   readerMediaOverlayHighlightDrawForSettings,
 } from './navic-reader-overlay-paint.js'
 import {
+  ReaderCueV1DomUtf16Mode,
   ReaderWordSyncV1ExtractedUtf8Mode,
   retryReaderWordSyncOverlayFragment,
   routeReaderOverlayCoordinateMode,
@@ -214,15 +215,74 @@ function mediaOverlayAnimationKeyForFragment(fragment) {
   ].join('|')
 }
 
+function isSmilFragmentIdOverlay(fragment) {
+  if (validatedReaderOverlayCoordinateMode(fragment) !== ReaderCueV1DomUtf16Mode) return false
+  if (typeof fragment?.fragmentId !== 'string' || !fragment.fragmentId.trim()) return false
+  const textStart = Number(fragment?.textStart)
+  const textEnd = Number(fragment?.textEnd)
+  return !(Number.isFinite(textStart) && Number.isFinite(textEnd) && textEnd > textStart)
+}
+
+function resolveMediaOverlayFragmentElement(content, fragment) {
+  if (!isSmilFragmentIdOverlay(fragment) || !content?.doc) return null
+  const section = Number.isFinite(Number(content?.index))
+    ? this.view?.book?.sections?.[Math.floor(Number(content.index))]
+    : null
+  const sectionHref = section?.href || content?.href || ''
+  if (fragment.textHref && sectionHref && !readerHrefMatches(sectionHref, fragment.textHref)) return null
+  const element = content.doc.getElementById?.(fragment.fragmentId)
+  if (!element) return { chapterMatched: true, element: null }
+  const entries = readerMediaOverlayTextEntries(content.doc)
+  let firstEntry = null
+  let lastEntry = null
+  for (const entry of entries) {
+    if (entry.end <= entry.start) continue
+    if (typeof element.contains === 'function' ? element.contains(entry.node) : entry.node === element) {
+      if (!firstEntry) firstEntry = entry
+      lastEntry = entry
+    }
+  }
+  if (!firstEntry || !lastEntry || lastEntry.end <= firstEntry.start) {
+    return { chapterMatched: true, element, textStart: null, textEnd: null }
+  }
+  return {
+    chapterMatched: true,
+    element,
+    textStart: firstEntry.start,
+    textEnd: lastEntry.end,
+    firstEntry,
+    lastEntry,
+  }
+}
+
+function mediaOverlayFragmentElementStatus(fragment) {
+  if (!isSmilFragmentIdOverlay(fragment)) return null
+  let chapterMatched = false
+  for (const content of this.contentEntries?.() || []) {
+    const resolved = resolveMediaOverlayFragmentElement.call(this, content, fragment)
+    if (!resolved) continue
+    chapterMatched = true
+    if (resolved.firstEntry && resolved.lastEntry) {
+      return { status: 'found', content, ...resolved }
+    }
+  }
+  return { status: chapterMatched ? 'missing-element' : 'chapter-not-mounted' }
+}
+
 function mediaOverlayFragmentAlreadyVisible(fragment) {
   const coordinateMode = validatedReaderOverlayCoordinateMode(fragment)
   if (!coordinateMode) return false
   if (coordinateMode === ReaderWordSyncV1ExtractedUtf8Mode) {
     return this.rawTextProvenance.rangeIsVisible(fragment, this.committedVisibleTextRange)
   }
-  const textStart = Number(fragment?.textStart)
-  const textEnd = Number(fragment?.textEnd)
-  if (!Number.isFinite(textStart) || !Number.isFinite(textEnd) || textEnd <= textStart) return false
+  let textStart = Number(fragment?.textStart)
+  let textEnd = Number(fragment?.textEnd)
+  if (!Number.isFinite(textStart) || !Number.isFinite(textEnd) || textEnd <= textStart) {
+    const elementStatus = this.mediaOverlayFragmentElementStatus?.(fragment)
+    if (elementStatus?.status !== 'found') return false
+    textStart = elementStatus.textStart
+    textEnd = elementStatus.textEnd
+  }
   const visibleRange = this.currentVisibleTextRangeForHref?.(fragment?.textHref || '')
   if (!visibleRange) return false
   return textEnd > Number(visibleRange.visibleStart) && textStart < Number(visibleRange.visibleEnd)
@@ -297,7 +357,31 @@ function resolveMediaOverlayTextRange(content, fragment, paintEnd = fragment?.te
   if (!validatedReaderOverlayCoordinateMode(fragment)) return null
   const textStart = Number(fragment?.textStart)
   const textEnd = Number(fragment?.textEnd)
-  if (!Number.isFinite(textStart) || !Number.isFinite(textEnd) || textEnd <= textStart) return null
+  if (!Number.isFinite(textStart) || !Number.isFinite(textEnd) || textEnd <= textStart) {
+    const resolved = resolveMediaOverlayFragmentElement.call(this, content, fragment)
+    if (!resolved?.firstEntry || !resolved?.lastEntry || !content?.doc?.createRange) return null
+    try {
+      const range = content.doc.createRange()
+      range.setStart(resolved.firstEntry.node, 0)
+      range.setEnd(resolved.lastEntry.node, resolved.lastEntry.text.length)
+      if (range.collapsed) return null
+      return {
+        range,
+        resolvedRange: {
+          textStart: resolved.textStart,
+          textEnd: resolved.textEnd,
+          matched: true,
+          locator: 'fragment-id',
+        },
+        resolvedPaintEnd: resolved.textEnd,
+        resolvedRawPaintEnd: resolved.textEnd,
+        textStart: resolved.textStart,
+        textEnd: resolved.textEnd,
+      }
+    } catch (_) {
+      return null
+    }
+  }
   const section = Number.isFinite(Number(content?.index))
     ? this.view?.book?.sections?.[Math.floor(Number(content.index))]
     : null
@@ -380,6 +464,7 @@ export const NavicReaderMediaOverlayMethods = {
   mediaOverlayPlayedKeyForFragment,
   mediaOverlayAnimationKeyForFragment,
   postOverlayFragmentInactive,
+  mediaOverlayFragmentElementStatus,
   mediaOverlayFragmentAlreadyVisible,
   mediaOverlayFragmentProgressAlreadyVisible,
   rememberPlayedMediaOverlayFragment,
