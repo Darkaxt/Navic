@@ -147,7 +147,7 @@ class ReaderRuntimeNavigationFlowTest {
 		assertContains(bridgeText, "fixedLayoutCurrentPageIndex()")
 		assertContains(performPageTurn, "directFixedLayoutPageTarget = this.fixedLayoutAdjacentPageTarget(direction)")
 		assertContains(performPageTurn, "if (directFixedLayoutPageTarget != null)")
-		assertContains(performPageTurn, "await this.view.goTo({ index: directFixedLayoutPageTarget })")
+		assertContains(performPageTurn, "await this.view.renderer.goTo({ index: directFixedLayoutPageTarget })")
 		assertContains(performPageTurn, "page-turn:fixed-direct")
 		assertFalse(
 			performPageTurn.contains("page-turn:fixed-fallback"),
@@ -187,7 +187,7 @@ class ReaderRuntimeNavigationFlowTest {
 		assertContains(startPageTurn, "this.pageTurnPromise = null")
 		assertContains(bridgeText, "startNextQueuedPageTurn()")
 		assertContains(performPageTurn, "directFixedLayoutPageTarget = this.fixedLayoutAdjacentPageTarget(direction)")
-		assertContains(performPageTurn, "await this.view.goTo({ index: directFixedLayoutPageTarget })")
+		assertContains(performPageTurn, "await this.view.renderer.goTo({ index: directFixedLayoutPageTarget })")
 		assertTrue(
 			startPageTurn.indexOf("this.pageTurnPromise = completionPromise") <
 				startPageTurn.indexOf("return completionPromise"),
@@ -375,9 +375,9 @@ class ReaderRuntimeNavigationFlowTest {
 		assertContains(performPageTurn, "directFixedLayoutPageTarget = this.fixedLayoutAdjacentPageTarget(direction)")
 		assertContains(performPageTurn, "if (directFixedLayoutPageTarget != null)")
 		assertContains(performPageTurn, "page-turn:fixed-direct")
-		assertContains(performPageTurn, "await this.view.goTo({ index: directFixedLayoutPageTarget })")
+		assertContains(performPageTurn, "await this.view.renderer.goTo({ index: directFixedLayoutPageTarget })")
 		assertTrue(
-			performPageTurn.indexOf("await this.view.goTo({ index: directFixedLayoutPageTarget })") <
+			performPageTurn.indexOf("await this.view.renderer.goTo({ index: directFixedLayoutPageTarget })") <
 				performPageTurn.indexOf("this.issueReflowablePageTurn(direction)"),
 			"Fixed-layout/PDF tap navigation should go directly to the indexed adjacent page before the reflowable command path."
 		)

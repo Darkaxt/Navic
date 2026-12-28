@@ -3422,12 +3422,14 @@ async function performPageTurn(direction) {
       })
       this.fixedLayoutNavigationPageIndex = directFixedLayoutPageTarget
       this.fixedLayoutNavigationDirection = direction
-      const committed = await this.view.goTo({ index: directFixedLayoutPageTarget })
+      // The renderer takes a page index; the view reads such an object as an href and finds no page.
+      const committed = await this.view.renderer.goTo({ index: directFixedLayoutPageTarget })
       if (committed === false) {
         this.fixedLayoutNavigationPageIndex = previousFixedLayoutPageIndex
         this.fixedLayoutNavigationDirection = previousFixedLayoutDirection
         return false
       }
+      this.view.history?.pushState?.(directFixedLayoutPageTarget)
     } else {
       controlledRelocationOwner = this.beginControlledRelocation(`page-turn:${direction}`)
       const pageTurnIssued = this.issueReflowablePageTurn(direction)

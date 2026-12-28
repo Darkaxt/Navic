@@ -1522,12 +1522,12 @@ class ReaderRuntimeAssetsTest {
 
 		assertContains(
 			fixedDirectBlock,
-			"this.view.goTo({ index: directFixedLayoutPageTarget })",
-			message = "Foliate fixed-layout goTo expects a resolved target object. Passing a raw page number makes PDF tap/drag turns no-op."
+			"this.view.renderer.goTo({ index: directFixedLayoutPageTarget })",
+			message = "Only the fixed-layout renderer takes a page index; the view resolves such an object as an href and stays put."
 		)
 		assertFalse(
-			fixedDirectBlock.contains("this.view.goTo(directFixedLayoutPageTarget)"),
-			"PDF/fixed-layout navigation must not pass a raw number to Foliate goTo."
+			fixedDirectBlock.contains("this.view.goTo("),
+			"PDF/fixed-layout page turns must not go through the view's href resolution."
 		)
 	}
 
