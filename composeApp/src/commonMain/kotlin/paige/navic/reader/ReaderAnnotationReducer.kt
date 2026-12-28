@@ -84,6 +84,27 @@ internal object ReaderAnnotationReducer {
 			controller.copy(state = controller.state.copy(annotationPopup = null))
 		)
 
+	/**
+	 * Sends the open edition's saved marks to the renderer after every publication-ready event,
+	 * including reopen, edition switch and renderer rebuild after WebView process loss.
+	 */
+	fun onPublicationReady(controller: ReaderController): ReaderControllerStep {
+		val readyController = controller.copy(state = controller.state.copy(publicationReady = true))
+		val publication = readyController.state.publication ?: return ReaderControllerStep(readyController)
+		val marks = readyController.state.annotations.annotationsForEdition(
+			publication.bookId,
+			publication.markEdition
+		)
+		return ReaderControllerStep(
+			controller = readyController,
+			engineCommands = if (marks.isEmpty()) {
+				emptyList()
+			} else {
+				listOf(ReaderEngineCommand.ApplyAnnotations(marks))
+			}
+		)
+	}
+
 	/** Deletes one saved mark; the page then shows the marks of the open edition that are left. */
 	fun remove(controller: ReaderController, annotationId: String): ReaderControllerStep {
 		val state = controller.state

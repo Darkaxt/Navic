@@ -55,6 +55,7 @@ data class ReaderController(
 					search = ReaderSearchState(),
 					selection = null,
 					selectionNoteDraft = null,
+					publicationReady = false,
 					paginationProfile = ReaderPaginationProfileStatus(),
 					readerSettingsPresentationSnapshotKey =
 						normalizedRequest.settings.readerPageRasterSnapshotKey(),
@@ -80,7 +81,7 @@ data class ReaderController(
 		return when (event) {
 			ReaderEngineEvent.PublicationReady -> {
 				val decision = progressSaveGate.onEngineEvent(event)
-				ReaderControllerStep(copy(progressSaveGate = decision.state))
+				ReaderAnnotationReducer.onPublicationReady(copy(progressSaveGate = decision.state))
 			}
 			is ReaderEngineEvent.Relocated -> {
 				val decision = if (event.locator.isWhispersyncAudioFollowRelocation()) {
