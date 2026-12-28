@@ -18,7 +18,26 @@ enum class ReaderPagePreparationGestureDisposition {
 	ConsumeWhilePreparing
 }
 
-fun readerPageTurnContentReadyKey(profile: ReaderPaginationProfileStatus): String? {
+/**
+ * Only horizontal paged reflowable books use PlayLikeCurl page rasters; PDFs, vertical paged and
+ * continuous strip modes open and read directly without raster preparation.
+ */
+fun readerPageCurlSupportedForFlow(
+	publicationFormat: ReaderPublicationFormat,
+	flowMode: String?,
+	paged: Boolean?
+): Boolean =
+	publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl) &&
+		normalizedReaderFlowMode(flowMode, paged) == ReaderFlowPaged
+
+fun readerPageTurnContentReadyKey(
+	profile: ReaderPaginationProfileStatus,
+	requiresPaginationProfile: Boolean = true,
+	publicationReady: Boolean = false
+): String? {
+	if (!requiresPaginationProfile) {
+		return if (publicationReady) "publication-ready" else null
+	}
 	if (profile.status != "cached" && profile.status != "ready") return null
 	val fingerprint = profile.fingerprint?.takeIf { it.isNotBlank() } ?: return null
 	val pageCount = profile.pageCount?.takeIf { it > 0 } ?: return null

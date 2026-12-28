@@ -60,6 +60,7 @@ data class ReaderControllerState(
 	val annotations: ReaderAnnotationState = ReaderAnnotationState(),
 	val bookmarks: ReaderBookmarkState = ReaderBookmarkState(),
 	val readingProgress: ReaderReadingProgressState = ReaderReadingProgressState(),
+	val publicationReady: Boolean = false,
 	val paginationProfile: ReaderPaginationProfileStatus = ReaderPaginationProfileStatus(),
 	val readerSettingsPresentationSnapshotKey: Int? = null,
 	val foliateSessionId: String? = null,

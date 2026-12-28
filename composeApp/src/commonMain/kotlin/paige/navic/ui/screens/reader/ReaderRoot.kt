@@ -63,6 +63,7 @@ import paige.navic.reader.productionDiagnosticSurface
 import paige.navic.reader.readerEffectiveWhispersyncHighlight
 import paige.navic.reader.readerPageLayoutKey
 import paige.navic.reader.readerPageRasterSnapshotKey
+import paige.navic.reader.readerPageCurlSupportedForFlow
 import paige.navic.reader.readerPageTurnContentReadyKey
 import paige.navic.reader.supportsReaderEngineCapability
 import paige.navic.reader.whispersyncAnchorAuthorityOverlayActive
@@ -165,7 +166,12 @@ internal fun KomikkuReaderRoot(
 	var pagePreparationRetryKey by remember { mutableStateOf(0) }
 	var bookPreparationProgress by remember { mutableStateOf(ReaderBookPreparationProgress()) }
 	var bookPreparationRetryKey by remember { mutableStateOf(0) }
-	val bookPreparationActive = reader.prepareBookPages
+	val horizontalPagedCurlSupported = readerPageCurlSupportedForFlow(
+		publicationFormat = publicationFormat,
+		flowMode = controllerState.chrome.settings.flowMode,
+		paged = controllerState.chrome.settings.paged
+	)
+	val bookPreparationActive = reader.prepareBookPages && horizontalPagedCurlSupported
 	// "Book" cache scope: the opening screen also shows the whole book's cached share.
 	val bookCacheScope = !bookPreparationActive &&
 		normalizeReaderPageCacheScope(controllerState.chrome.settings.pageCacheScope) == ReaderPageCacheScope.FullBook
@@ -267,8 +273,9 @@ internal fun KomikkuReaderRoot(
 				controllerState.chrome.settings.flowMode,
 				controllerState.chrome.settings.paged
 			) == ReaderFlowPagedVertical,
-			// PDFs have no prepared page images: a curl there waits forever on "Preparing book".
-			pageTurnCanvasEnabled = pageCurlSupported &&
+			// Only horizontal paged reflowable books use prepared curl page images; PDFs, vertical
+			// paged and strip modes open and read directly without raster preparation.
+			pageTurnCanvasEnabled = horizontalPagedCurlSupported &&
 				normalizedReaderDragAnimationMode(controllerState.chrome.settings.dragAnimationMode) ==
 					ReaderDragAnimationCanvas,
 			livingPlatesEnabled = pageCurlSupported && readerLivingPlatesEnabled(
@@ -287,7 +294,9 @@ internal fun KomikkuReaderRoot(
 				?: controllerState.chrome.settings.readerPageRasterSnapshotKey(),
 			pageTurnLayoutKey = controllerState.chrome.settings.readerPageLayoutKey(),
 			pageTurnContentReadyKey = readerPageTurnContentReadyKey(
-				controllerState.paginationProfile
+				profile = controllerState.paginationProfile,
+				requiresPaginationProfile = horizontalPagedCurlSupported,
+				publicationReady = controllerState.publicationReady
 			),
 			pageTurnPaginationStatus = controllerState.paginationProfile.status,
 			pageTurnVisualPageIndex = controllerState.chrome.currentLocator?.pageIndex,
