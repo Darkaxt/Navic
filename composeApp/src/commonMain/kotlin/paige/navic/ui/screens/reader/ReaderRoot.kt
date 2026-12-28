@@ -41,6 +41,7 @@ import paige.navic.reader.ReaderPagePreparationState
 import paige.navic.reader.ReaderPageCurlTurnPhase
 import paige.navic.reader.ReaderPageTurnDirection
 import paige.navic.reader.ReaderPublicationFormat
+import paige.navic.reader.ReaderPublicationKind
 import paige.navic.reader.ReaderReadaloudPlaybackCommand
 import paige.navic.reader.ReaderReadaloudPlaybackUiState
 import paige.navic.reader.ReaderSearchResult
@@ -733,6 +734,7 @@ private fun KomikkuComposeOverlay(
 				hasBookSettings = hasBookSettings,
 				publicationFormat = publicationFormat,
 				whispersyncCapable = whispersyncCapable,
+				embeddedNarration = controllerState.publication?.kind == ReaderPublicationKind.Readaloud,
 				listeningSettings = listeningSettings,
 				readaloudPlaybackState = readaloudPlaybackState ?: ReaderReadaloudPlaybackUiState(),
 				onSettingsChange = onSettingsChange,

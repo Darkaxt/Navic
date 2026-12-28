@@ -213,11 +213,12 @@ internal val ReaderWhispersyncHighlightColorOptions = listOf(
 
 internal fun komikkuSettingsTabs(
 	publicationFormat: ReaderPublicationFormat,
-	whispersyncCapable: Boolean
+	whispersyncCapable: Boolean,
+	embeddedNarration: Boolean = false
 ): List<KomikkuSettingsTab> =
 	buildList {
 		add(KomikkuSettingsTab.Reading)
-		if (whispersyncCapable) add(KomikkuSettingsTab.Listening)
+		if (whispersyncCapable || embeddedNarration) add(KomikkuSettingsTab.Listening)
 		add(KomikkuSettingsTab.General)
 		if (publicationFormat == ReaderPublicationFormat.Pdf) add(KomikkuSettingsTab.PdfImage)
 		add(KomikkuSettingsTab.CustomFilter)
@@ -232,6 +233,7 @@ internal fun KomikkuReaderSettingsDialog(
 	hasBookSettings: Boolean,
 	publicationFormat: ReaderPublicationFormat,
 	whispersyncCapable: Boolean = false,
+	embeddedNarration: Boolean = false,
 	listeningSettings: ReaderListeningSettings = defaultReaderListeningSettings(),
 	readaloudPlaybackState: ReaderReadaloudPlaybackUiState = ReaderReadaloudPlaybackUiState(),
 	onSettingsChange: (ReaderSettings) -> Unit,
@@ -247,7 +249,7 @@ internal fun KomikkuReaderSettingsDialog(
 	onDismissRequest: () -> Unit
 ) {
 	// Ported from Komikku ReaderSettingsDialog: tabbed overlay above content, never a docked panel.
-	val tabs = komikkuSettingsTabs(publicationFormat, whispersyncCapable)
+	val tabs = komikkuSettingsTabs(publicationFormat, whispersyncCapable, embeddedNarration)
 	val pagerState = rememberPagerState(
 		initialPage = initialTab.coerceIn(tabs.indices),
 		pageCount = { tabs.size }
@@ -299,6 +301,7 @@ internal fun KomikkuReaderSettingsDialog(
 					)
 					KomikkuSettingsTab.Listening -> KomikkuListeningSettingsPage(
 						listeningSettings = listeningSettings,
+						whispersyncCapable = whispersyncCapable,
 						onListeningSettingsChange = onListeningSettingsChange,
 						onWhispersyncPlaybackCommand = onWhispersyncPlaybackCommand
 					)

@@ -37,6 +37,13 @@ sealed interface ReaderOverlayInteraction {
 	data object PullUp : ReaderOverlayInteraction
 }
 
+internal fun ReaderControllerState.withoutNarrationMarks(): ReaderControllerState = copy(
+	pendingMediaOverlayFollow = null,
+	followedMediaOverlayRequestId = null,
+	unmarkedMediaOverlay = null,
+	mediaOverlayMarkedOnPage = false
+)
+
 internal object ReaderOverlayReducer {
 	fun apply(controller: ReaderController, fragment: ReaderOverlayFragment): ReaderControllerStep =
 		if (!controller.state.supportsReaderEngineCapability(ReaderEngineCapability.MediaOverlay)) {

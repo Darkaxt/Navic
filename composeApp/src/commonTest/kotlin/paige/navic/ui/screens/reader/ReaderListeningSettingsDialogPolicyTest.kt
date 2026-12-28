@@ -24,6 +24,17 @@ class ReaderListeningSettingsDialogPolicyTest {
 	}
 
 	@Test
+	fun aBookWithItsOwnNarrationHasTheListeningTab() {
+		assertTrue(
+			komikkuSettingsTabs(
+				publicationFormat = ReaderPublicationFormat.Epub,
+				whispersyncCapable = false,
+				embeddedNarration = true
+			).contains(KomikkuSettingsTab.Listening)
+		)
+	}
+
+	@Test
 	fun pdfKeepsImageTabAndCanStillExposeListeningWhenRouteIsCapable() {
 		val tabs = komikkuSettingsTabs(
 			publicationFormat = ReaderPublicationFormat.Pdf,

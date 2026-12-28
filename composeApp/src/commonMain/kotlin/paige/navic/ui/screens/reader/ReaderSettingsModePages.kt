@@ -175,46 +175,50 @@ private fun readerPaperLabel(value: String): String = value.replaceFirstChar { i
 @Composable
 internal fun KomikkuListeningSettingsPage(
 	listeningSettings: ReaderListeningSettings,
+	whispersyncCapable: Boolean,
 	onListeningSettingsChange: (ReaderListeningSettings) -> Unit,
 	onWhispersyncPlaybackCommand: (ReaderReadaloudPlaybackCommand) -> Unit
 ) {
 	KomikkuSettingsDialogPage(title = "Listening mode") {
-		CheckboxItem(
-			label = "Whispersync",
-			checked = listeningSettings.listeningEnabled,
-			onClick = {
-				val nextEnabled = !listeningSettings.listeningEnabled
-				onListeningSettingsChange(listeningSettings.copy(listeningEnabled = nextEnabled))
-				onWhispersyncPlaybackCommand(
-					if (nextEnabled) ReaderReadaloudPlaybackCommand.Play
-					else ReaderReadaloudPlaybackCommand.StopAndReset
-				)
-			}
-		)
-		SettingsSelectableChipRow(
-			title = "Playback speed",
-			options = ReaderWhispersyncSpeedOptions.map { speed ->
-				speed.toString() to readerReadaloudPlaybackSpeedLabel(speed)
-			},
-			selectedValue = listeningSettings.playbackSpeed.toString(),
-			onSelect = { selected ->
-				val speed = selected.toFloatOrNull() ?: return@SettingsSelectableChipRow
-				onListeningSettingsChange(listeningSettings.copy(playbackSpeed = speed))
-				onWhispersyncPlaybackCommand(ReaderReadaloudPlaybackCommand.SetSpeed(speed))
-			}
-		)
-		SliderItem(
-			label = "Whispersync lead",
-			value = normalizedReaderWhispersyncHighlightLeadMs(listeningSettings.highlightLeadMs),
-			valueRange = MinReaderWhispersyncHighlightLeadMs..MaxReaderWhispersyncHighlightLeadMs,
-			steps = 5,
-			valueString = readerMillisecondsAsSecondsString(
-				normalizedReaderWhispersyncHighlightLeadMs(listeningSettings.highlightLeadMs)
-			),
-			onChange = { highlightLeadMs ->
-				onListeningSettingsChange(listeningSettings.copy(highlightLeadMs = highlightLeadMs))
-			}
-		)
+		// Built-in narration has the marks and the page boundary, not the audiobook sync controls.
+		if (whispersyncCapable) {
+			CheckboxItem(
+				label = "Whispersync",
+				checked = listeningSettings.listeningEnabled,
+				onClick = {
+					val nextEnabled = !listeningSettings.listeningEnabled
+					onListeningSettingsChange(listeningSettings.copy(listeningEnabled = nextEnabled))
+					onWhispersyncPlaybackCommand(
+						if (nextEnabled) ReaderReadaloudPlaybackCommand.Play
+						else ReaderReadaloudPlaybackCommand.StopAndReset
+					)
+				}
+			)
+			SettingsSelectableChipRow(
+				title = "Playback speed",
+				options = ReaderWhispersyncSpeedOptions.map { speed ->
+					speed.toString() to readerReadaloudPlaybackSpeedLabel(speed)
+				},
+				selectedValue = listeningSettings.playbackSpeed.toString(),
+				onSelect = { selected ->
+					val speed = selected.toFloatOrNull() ?: return@SettingsSelectableChipRow
+					onListeningSettingsChange(listeningSettings.copy(playbackSpeed = speed))
+					onWhispersyncPlaybackCommand(ReaderReadaloudPlaybackCommand.SetSpeed(speed))
+				}
+			)
+			SliderItem(
+				label = "Whispersync lead",
+				value = normalizedReaderWhispersyncHighlightLeadMs(listeningSettings.highlightLeadMs),
+				valueRange = MinReaderWhispersyncHighlightLeadMs..MaxReaderWhispersyncHighlightLeadMs,
+				steps = 5,
+				valueString = readerMillisecondsAsSecondsString(
+					normalizedReaderWhispersyncHighlightLeadMs(listeningSettings.highlightLeadMs)
+				),
+				onChange = { highlightLeadMs ->
+					onListeningSettingsChange(listeningSettings.copy(highlightLeadMs = highlightLeadMs))
+				}
+			)
+		}
 		SettingsSelectableChipRow(
 			title = "Highlight color",
 			options = listOf(ReaderHighlightMatchPaperValue to "Match paper") +
@@ -277,11 +281,13 @@ internal fun KomikkuListeningSettingsPage(
 					?.let { onListeningSettingsChange(listeningSettings.copy(pageBoundaryBehavior = it)) }
 			}
 		)
-		SettingsSelectableChipRow(
-			title = "Long press",
-			options = listOf("seek-audio-to-text" to "Seek audio to text"),
-			selectedValue = listeningSettings.longPressBehavior.value,
-			onSelect = {}
-		)
+		if (whispersyncCapable) {
+			SettingsSelectableChipRow(
+				title = "Long press",
+				options = listOf("seek-audio-to-text" to "Seek audio to text"),
+				selectedValue = listeningSettings.longPressBehavior.value,
+				onSelect = {}
+			)
+		}
 	}
 }

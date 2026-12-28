@@ -27,7 +27,7 @@ data class ReaderController(
 		return ReaderControllerStep(
 			controller = copy(
 				progressSaveGate = progressSaveGate.reset(),
-				state = state.copy(
+				state = state.withoutNarrationMarks().copy(
 					publication = normalizedRequest.publication,
 					activeEngine = normalizedRequest.publication.format,
 					chrome = state.chrome.copy(
@@ -66,10 +66,6 @@ data class ReaderController(
 					rawTextProvenanceById = emptyMap(),
 					activeMediaOverlay = null,
 					activeMediaOverlayAnchorReceipt = null,
-					pendingMediaOverlayFollow = null,
-					followedMediaOverlayRequestId = null,
-					unmarkedMediaOverlay = null,
-					mediaOverlayMarkedOnPage = false,
 					audioMetadataLabel = null,
 					lastContentActionClaim = null
 				)
