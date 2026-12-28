@@ -427,3 +427,26 @@ test('marksFollowTheBookAcrossChaptersAndAudioFiles', async () => {
   await runtime.applyOverlayFragment(s1)
   assert.deepEqual(marks(), ['now:First sentence.'], 'going back unmarks what comes after')
 })
+
+test('turningTheScreenReturnsToTheNarratedSentenceOnlyWhileItIsOnThePage', () => {
+  const document = { defaultView: { Range: { START_TO_END: 1, END_TO_START: 3 } } }
+  const range = (start, end) => ({
+    start, end, collapsed: start === end, startContainer: { ownerDocument: document, isConnected: true },
+    compareBoundaryPoints(how, other) { return how === 3 ? this.start - other.end : this.end - other.start },
+  })
+  const sentence = range(0, 15)
+  const anchorWithPage = page => {
+    const anchors = []
+    const anchored = wordSync.anchorReaderRelayoutToLiveOverlay({
+      mediaOverlayActiveFragment: { textHref: 'EPUB/c1.xhtml', fragmentId: 's1' },
+      mediaOverlayActiveRanges: [sentence],
+      committedVisibleTextRange: page,
+      view: { renderer: { anchorRelayoutToRange: chosen => anchors.push(chosen) === 1 } },
+    })
+    return [anchored, anchors]
+  }
+  assert.deepEqual(anchorWithPage({ domRange: range(0, 60) }), [true, [sentence]])
+  assert.deepEqual(anchorWithPage({ domRange: range(10, 60) }), [true, [sentence]], 'its end is still on the page')
+  assert.deepEqual(anchorWithPage({ domRange: range(15, 60) }), [false, []], 'the reader scrolled past it')
+  assert.deepEqual(anchorWithPage(null), [false, []])
+})

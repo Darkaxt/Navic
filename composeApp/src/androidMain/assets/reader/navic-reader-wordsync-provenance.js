@@ -70,6 +70,19 @@ export const validatedReaderOverlayCoordinateMode = fragment => {
   return mode
 }
 
+const readerRangeOverlapsVisible = (range, visibleRange) => {
+  const committedRange = visibleRange?.domRange || visibleRange
+  if (!range || !committedRange ||
+    range.startContainer?.ownerDocument !== committedRange.startContainer?.ownerDocument) return false
+  try {
+    const RangeClass = range.startContainer.ownerDocument.defaultView?.Range || globalThis.Range
+    return range.compareBoundaryPoints(RangeClass.END_TO_START, committedRange) < 0 &&
+      range.compareBoundaryPoints(RangeClass.START_TO_END, committedRange) > 0
+  } catch (_) {
+    return false
+  }
+}
+
 // #51: while Whispersync presents a visible word, a relayout (rotation) restores the page holding it.
 // Logs `wordsync-relayout-anchor:<fragment>,<visible>,<range>,<anchored>` (0/1 each).
 export const anchorReaderRelayoutToLiveOverlay = runtime => {
@@ -85,8 +98,9 @@ export const anchorReaderRelayoutToLiveOverlay = runtime => {
       return visible ? runtime.rawTextProvenance.resolveRange(fragment) || null : null
     },
     cue: () => {
-      visible = 1
-      return runtime.mediaOverlayActiveRanges?.find(candidate => candidate && !candidate.collapsed) || null
+      const active = runtime.mediaOverlayActiveRanges?.find(candidate => candidate && !candidate.collapsed)
+      visible = active && readerRangeOverlapsVisible(active, runtime.committedVisibleTextRange) ? 1 : 0
+      return visible ? active : null
     },
     reject: () => null,
   })
@@ -1639,17 +1653,7 @@ export class ReaderWordSyncProvenanceStore {
   }
 
   rangeIsVisible(fragment, visibleRange) {
-    const rawRange = this.resolveRange(fragment)
-    const committedRange = visibleRange?.domRange || visibleRange
-    if (!rawRange || !committedRange ||
-      rawRange.startContainer?.ownerDocument !== committedRange.startContainer?.ownerDocument) return false
-    try {
-      const RangeClass = rawRange.startContainer.ownerDocument.defaultView?.Range || globalThis.Range
-      return rawRange.compareBoundaryPoints(RangeClass.END_TO_START, committedRange) < 0 &&
-        rawRange.compareBoundaryPoints(RangeClass.START_TO_END, committedRange) > 0
-    } catch (_) {
-      return false
-    }
+    return readerRangeOverlapsVisible(this.resolveRange(fragment), visibleRange)
   }
 
   rawFieldsForRange(range) {
