@@ -3250,13 +3250,14 @@ async function scrollViewport(direction) {
   if (!this.view) return
   const scrollDirection = direction === 'up' ? 'up' : 'down'
   const renderer = this.view?.renderer
-  if (!renderer?.scrolled || typeof renderer.scrollBy !== 'function') {
+  const turnsPage = !renderer?.scrolled || (scrollDirection === 'down'
+    ? renderer.viewSize - renderer.end <= ScrollEdgeTurnSlop
+    : renderer.start <= ScrollEdgeTurnSlop)
+  if (turnsPage) {
     return scrollDirection === 'down' ? this.nextPage() : this.previousPage()
   }
   const viewportSize = Number(renderer.size) || Number(readerViewportSize().height) || 0
   const scrollDistance = Math.max(1, Math.round(viewportSize * ViewportScrollStepRatio))
-  const delta = scrollDirection === 'down' ? scrollDistance : -scrollDistance
-  const scrollsAlongHeight = renderer.sideProp !== 'width'
   log('viewport-scroll:start', scrollDirection, `distance=${scrollDistance}`)
   readerTrace('viewport-scroll:start', {
     direction: scrollDirection,
@@ -3265,12 +3266,9 @@ async function scrollViewport(direction) {
     end: renderer.end,
     viewSize: renderer.viewSize,
   })
-  if (scrollsAlongHeight) {
-    renderer.scrollBy(delta, 0)
-  } else {
-    renderer.scrollBy(0, delta)
-  }
-  this.applyReaderViewportLayout(`viewport-scroll:${scrollDirection}`)
+  // No relayout after this: it would put the page back at its previous anchor (#146). Not scrollBy
+  // either, whose bounds are those of the last paged move.
+  await (scrollDirection === 'down' ? renderer.next(scrollDistance) : renderer.prev(scrollDistance))
   requestAnimationFrame(() => {
     this.logContentLayout(`viewport-scroll:${scrollDirection}`)
     readerTrace('viewport-scroll:done', {

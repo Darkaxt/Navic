@@ -155,3 +155,29 @@ test('aBookOpenedInASavedStripModeGetsTheScrollingLayout', async () => {
     assert.equal(attributes.flow, flow, flowMode)
   }
 })
+
+test('aTapInAStripModeScrollsThePageAndTurnsTheChapterOnlyAtItsEdge', async () => {
+  globalThis.requestAnimationFrame = () => 0
+  const calls = []
+  const renderer = {
+    scrolled: true, size: 900, viewSize: 5000, start: 1000,
+    get end() { return this.start + this.size },
+    next: async distance => { calls.push(['next', distance]) },
+    prev: async distance => { calls.push(['prev', distance]) },
+  }
+  const runtime = {
+    view: { renderer },
+    nextPage: () => calls.push(['nextPage']),
+    previousPage: () => calls.push(['previousPage']),
+    applyReaderViewportLayout: () => calls.push(['relayout']),
+    logContentLayout() {},
+  }
+  const scroll = direction => NavicReaderPageTurnMethods.scrollViewport.call(runtime, direction)
+  await scroll('down')
+  await scroll('up')
+  renderer.start = 4099
+  await scroll('down')
+  renderer.start = 0
+  await scroll('up')
+  assert.deepEqual(calls, [['next', 675], ['prev', 675], ['nextPage'], ['previousPage']])
+})
