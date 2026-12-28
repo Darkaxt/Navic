@@ -161,11 +161,12 @@ internal fun Modifier.readerMenuGlass(shape: Shape, fallback: Color): Modifier {
 /**
  * A sheet opened from the menu (settings, contents): the menu's glass and colours while the menu
  * is frosted. The page is copied again when the sheet opens, since a chapter jump may have changed
- * it under the open menu; the menu's copy stays until the new one arrives.
+ * it under the open menu, and whenever it changes under the sheet: the filter tab hides the bars,
+ * which then no longer ask. The old copy stays until the new one arrives.
  */
 @Composable
 internal fun ReaderFrostedMenuSheet(content: @Composable () -> Unit) {
-	LaunchedEffect(Unit) {
+	LaunchedEffect(ReaderPageBackdropSource.pageChanges) {
 		if (ReaderPageBackdropSource.current == null) return@LaunchedEffect
 		ReaderPageBackdropSource.capture?.invoke { captured ->
 			if (captured != null) ReaderPageBackdropSource.current = captured

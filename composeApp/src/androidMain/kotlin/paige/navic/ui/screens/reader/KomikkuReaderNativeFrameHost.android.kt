@@ -2440,6 +2440,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			layoutRegeneration = regeneratingReadableLayout
 		)
 		requestPageTurnPrewarmWhenReady()
+		// The vertical and strip modes report no new ready key after a settings change.
+		refreshPageBackdropWhenSettled()
 	}
 
 	fun setPageTurnContentReadyKey(contentReadyKey: String?) {

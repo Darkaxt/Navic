@@ -46,6 +46,17 @@ class ReaderFrostedBackdropRefreshSourceTest {
 		)
 		val ready = host.substringAfterLast("fun setPageTurnContentReadyKey(").substringBefore("\n\t}\n")
 		assertContains(ready.substringAfter("if (contentReadyKey == null) return"), "refreshPageBackdropWhenSettled()")
+		// The vertical and strip modes keep one ready key: a changed setting asks by itself.
+		val settings = host.substringAfterLast("fun setPageTurnSnapshotKey(").substringBefore("\n\t}\n")
+		assertContains(settings.substringAfter("pageTurnSnapshotKey = snapshotKey"), "refreshPageBackdropWhenSettled()")
+	}
+
+	// The filter tab hides the bars, so a turned screen left the settings sheet with the old page.
+	@Test
+	fun anOpenSheetRecapturesByItself() {
+		val sheet = menu.substringAfter("internal fun ReaderFrostedMenuSheet(").substringBefore("\n}\n")
+		assertContains(sheet, "LaunchedEffect(ReaderPageBackdropSource.pageChanges) {")
+		assertContains(sheet, "if (captured != null) ReaderPageBackdropSource.current = captured")
 	}
 
 	@Test
