@@ -149,6 +149,8 @@ function applyReaderViewportLayout(label = 'unknown', options = {}) {
     renderer.setAttribute('bottom-margin', readerFoliateBottomMargin(pageBox, this.readerSettings))
     applyReaderFoliateGap(renderer, pageBox)
     renderer.dataset.navicAdaptivePageBox = JSON.stringify(pageBox)
+    // Also here: applySettings runs before the renderer exists when a book opens.
+    renderer.setAttribute('flow', readerFoliateFlow(readerFlowMode(this.readerSettings)))
   }
   this.applyPdfImageSettings(this.readerSettings)
   if (renderer) {

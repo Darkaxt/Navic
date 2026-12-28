@@ -133,3 +133,25 @@ test('scrolledEdgeTurnGesturesTurnChapterOnlyWhenStartedAtEdgeAndNotSelecting', 
   doc.dispatch('touchend', fakeTouchEvent('touchend', 250, { touches: 0 }))
   assert.deepEqual(turns, ['previous', 'next'])
 })
+
+test('aBookOpenedInASavedStripModeGetsTheScrollingLayout', async () => {
+  const { NavicReaderViewportMethods } =
+    await import('../../composeApp/src/androidMain/assets/reader/navic-reader-viewport.js')
+  const element = () => ({ style: { setProperty() {} }, dataset: {}, localName: 'foliate-paginator' })
+  globalThis.window.innerWidth = 1480
+  globalThis.window.innerHeight = 924
+  globalThis.document.documentElement = element()
+  globalThis.document.body = element()
+  globalThis.requestAnimationFrame = () => 0
+  for (const [flowMode, flow] of [
+    ['scrolled', 'scrolled'], ['scrolled-gaps', 'scrolled'], ['paged', 'paginated'], ['paged-vertical', 'paginated'],
+  ]) {
+    const attributes = {}
+    const renderer = { ...element(), setAttribute: (name, value) => { attributes[name] = value }, removeAttribute: name => { delete attributes[name] } }
+    const runtime = new Proxy({ readerSettings: { flowMode, paged: !flowMode.startsWith('scrolled') }, view: { ...element(), renderer } }, {
+      get: (target, key) => key in target ? target[key] : key.startsWith?.('apply') || key.startsWith?.('render') || key.startsWith?.('schedule') || key.startsWith?.('sync') ? () => {} : undefined,
+    })
+    NavicReaderViewportMethods.applyReaderViewportLayout.call(runtime, 'view-opened')
+    assert.equal(attributes.flow, flow, flowMode)
+  }
+})
