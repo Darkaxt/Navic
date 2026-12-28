@@ -26,6 +26,17 @@ class StorytellerMediaOverlayParserTest {
 	}
 
 	@Test
+	fun aClipWhoseChapterLacksItsElementKeepsItsAudioButNamesNoElement() {
+		val timeline = StorytellerMediaOverlayParser.parse(
+			storytellerEpubFixture { body -> body.replace("id=\"frag-2\"", "id=\"other\"") }
+		)
+
+		assertEquals(listOf("frag-1", null), timeline.clips.map { it.fragmentId })
+		assertEquals(5.0, timeline.clips.last().startSeconds)
+		assertEquals(8.0, timeline.clips.last().endSeconds)
+	}
+
+	@Test
 	fun mapsAudioPositionsToReaderOverlayAndTextFragmentsBackToAudioSeek() {
 		val timeline = StorytellerMediaOverlayParser.parse(storytellerEpubFixture())
 
@@ -115,7 +126,7 @@ class StorytellerMediaOverlayParserTest {
 		assertEquals("mp3 / 128 kbps / 44.1 kHz / stereo", labels?.formatLabel)
 	}
 
-	private fun storytellerEpubFixture(): ByteArray {
+	private fun storytellerEpubFixture(edit: (String) -> String = { it }): ByteArray {
 		val entries = mapOf(
 			"META-INF/container.xml" to """
 				<?xml version="1.0" encoding="UTF-8"?>
@@ -189,7 +200,7 @@ class StorytellerMediaOverlayParserTest {
 			ZipOutputStream(output).use { zip ->
 				entries.forEach { (path, body) ->
 					zip.putNextEntry(ZipEntry(path))
-					zip.write(body.encodeToByteArray())
+					zip.write(edit(body).encodeToByteArray())
 					zip.closeEntry()
 				}
 			}

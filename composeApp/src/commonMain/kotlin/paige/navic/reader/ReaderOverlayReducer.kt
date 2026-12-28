@@ -48,6 +48,7 @@ internal object ReaderOverlayReducer {
 						activeMediaOverlay = fragment,
 						activeMediaOverlayAnchorReceipt = null,
 						pendingMediaOverlayFollow = null,
+						unmarkedMediaOverlay = null,
 						followedMediaOverlayRequestId = controller.state.followedMediaOverlayRequestId
 							?.takeIf { it == fragment.overlayRequestId },
 						audioMetadataLabel = fragment.label
@@ -56,6 +57,27 @@ internal object ReaderOverlayReducer {
 				engineCommands = listOf(ReaderEngineCommand.ApplyMediaOverlay(fragment))
 			)
 		}
+
+	/**
+	 * A sentence whose mark no page took (a seek while paused, the pause at a page's end, a page turned
+	 * by hand) is not announced again by the player: Play applies it once more.
+	 */
+	fun onNarrationResumed(before: ReaderControllerState, step: ReaderControllerStep): ReaderControllerStep {
+		val state = step.controller.state
+		val playback = state.chrome.readaloudPlayback
+		val fragment = state.unmarkedMediaOverlay
+		if (
+			fragment == null || state.whispersync.timeline != null ||
+			before.chrome.readaloudPlayback.isPlaying || !playback.isPlaying || !playback.syncEnabled
+		) {
+			return step
+		}
+		val applied = apply(step.controller, fragment)
+		return step.copy(
+			controller = applied.controller,
+			engineCommands = step.engineCommands + applied.engineCommands
+		)
+	}
 
 	fun updateProgress(controller: ReaderController, fragment: ReaderOverlayFragment): ReaderControllerStep =
 		if (!controller.state.supportsReaderEngineCapability(ReaderEngineCapability.MediaOverlay)) {
@@ -88,13 +110,14 @@ internal object ReaderOverlayReducer {
 						activeMediaOverlayAnchorReceipt = null,
 						pendingMediaOverlayFollow = null,
 						followedMediaOverlayRequestId = null,
+						unmarkedMediaOverlay = null,
 						audioMetadataLabel = null
 					)
 				),
 				engineCommands = listOf(ReaderEngineCommand.ClearMediaOverlay)
 			)
 		} else {
-			ReaderControllerStep(controller)
+			ReaderControllerStep(controller.copy(state = state.copy(unmarkedMediaOverlay = null)))
 		}
 	}
 
@@ -133,6 +156,7 @@ internal object ReaderOverlayReducer {
 						activeMediaOverlayAnchorReceipt = event.anchorReceipt,
 						activeMediaOverlayAnchorRefused = event.anchorReceipt == null,
 						pendingMediaOverlayFollow = null,
+						mediaOverlayMarkedOnPage = true,
 						audioMetadataLabel = event.fragment.label
 					)
 				)
@@ -282,13 +306,17 @@ internal object ReaderOverlayReducer {
 							)
 						}
 					}
-					ReaderWhispersyncPageBoundaryBehavior.PauseAtVisiblePageEnd -> {
+					// Only leaving a page whose sentences were marked is a page end: Play far from
+					// the narrated page reads on instead of pausing again at every sentence.
+					ReaderWhispersyncPageBoundaryBehavior.PauseAtVisiblePageEnd -> if (state.mediaOverlayMarkedOnPage) {
 						return ReaderControllerStep(
 							controller = controller.copy(
 								state = state.copy(
 									activeMediaOverlay = null,
 									activeMediaOverlayAnchorReceipt = null,
 									pendingMediaOverlayFollow = null,
+									unmarkedMediaOverlay = fragment,
+									mediaOverlayMarkedOnPage = false,
 									audioMetadataLabel = null
 								)
 							),
@@ -306,6 +334,9 @@ internal object ReaderOverlayReducer {
 						activeMediaOverlayAnchorReceipt =
 							state.activeMediaOverlayAnchorReceipt.takeUnless { shouldClear },
 						pendingMediaOverlayFollow = null,
+						unmarkedMediaOverlay = fragment.takeIf {
+							event.reason == "outside-visible-page" || event.reason == "user-relocation-active"
+						},
 						audioMetadataLabel = state.audioMetadataLabel.takeUnless { shouldClear }
 					)
 				)

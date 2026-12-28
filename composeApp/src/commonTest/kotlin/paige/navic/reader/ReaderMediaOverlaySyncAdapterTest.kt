@@ -107,6 +107,46 @@ class ReaderMediaOverlaySyncAdapterTest {
 	}
 
 	@Test
+	fun turningPagesInTheNarratedChapterKeepsTheNarrationsPlace() {
+		val timeline = mediaOverlayTimeline(chapterTwo = true)
+		val plan = readaloudPlaybackPlan()
+		val narrated = playbackPosition(positionMs = 5_500)
+		val active = ReaderOverlaySyncState(syncEnabled = true).onPlaybackPosition(plan, timeline, narrated)
+		fun turnTo(href: String, position: ReadaloudPlaybackPosition?) = active.onReaderInteraction(
+			plan,
+			timeline,
+			ReaderReadaloudReaderInteraction.UserNavigation(textHref = href, causalSequence = 7L),
+			position
+		)
+
+		val sameChapter = turnTo("EPUB/Text/chapter1.xhtml", narrated)
+		assertNull(sameChapter.audioSeekTarget)
+		assertEquals(active, sameChapter.state)
+		assertEquals(7L, sameChapter.consumedUserNavigationCausalSequence)
+		// The silence between two sentences still belongs to the chapter.
+		assertNull(turnTo("EPUB/Text/chapter1.xhtml", playbackPosition(positionMs = 4_000)).audioSeekTarget)
+
+		assertEquals(8_500, turnTo("EPUB/Text/chapter2.xhtml", narrated).audioSeekTarget?.positionMs)
+		// A link to a sentence is an explicit place.
+		assertEquals(1_250, turnTo("EPUB/Text/chapter1.xhtml#frag-1", narrated).audioSeekTarget?.positionMs)
+	}
+
+	@Test
+	fun aClipWithoutAnElementHasNoCueAndClearsThePreviousMark() {
+		val timeline = mediaOverlayTimeline().let { timeline ->
+			timeline.copy(clips = timeline.clips.mapIndexed { i, clip -> if (i == 1) clip.copy(fragmentId = null) else clip })
+		}
+		val plan = readaloudPlaybackPlan()
+		val first = ReaderOverlaySyncState(syncEnabled = true)
+			.onPlaybackPosition(plan, timeline, playbackPosition(positionMs = 1_500))
+		assertIs<ReaderEngineCommand.ApplyMediaOverlay>(first.engineCommand)
+
+		val second = first.onPlaybackPosition(plan, timeline, playbackPosition(positionMs = 5_500))
+		assertEquals(ReaderEngineCommand.ClearMediaOverlay, second.engineCommand)
+		assertNull(second.activeCueKey)
+	}
+
+	@Test
 	fun togglingSyncOffClearsActiveOverlayAndSuppressesLaterHighlightCommands() {
 		val timeline = mediaOverlayTimeline()
 		val plan = readaloudPlaybackPlan()
@@ -139,7 +179,7 @@ class ReaderMediaOverlaySyncAdapterTest {
 		assertEquals("frag-2", resumedCommand.fragment.fragmentId)
 	}
 
-	private fun mediaOverlayTimeline(): MediaOverlayTimeline =
+	private fun mediaOverlayTimeline(chapterTwo: Boolean = false): MediaOverlayTimeline =
 		MediaOverlayTimeline(
 			clips = listOf(
 				MediaOverlayClip(
@@ -158,6 +198,14 @@ class ReaderMediaOverlaySyncAdapterTest {
 					endSeconds = 8.0,
 					label = "Second"
 				)
+			) + listOfNotNull(
+				MediaOverlayClip(
+					audioResource = "EPUB/Audio/chapter1.mp3",
+					textResource = "EPUB/Text/chapter2.xhtml",
+					fragmentId = "frag-3",
+					startSeconds = 8.5,
+					endSeconds = 9.5
+				).takeIf { chapterTwo }
 			)
 		)
 

@@ -74,6 +74,10 @@ data class ReaderControllerState(
 	val activeMediaOverlayAnchorRefused: Boolean = false,
 	val pendingMediaOverlayFollow: ReaderOverlayFragment? = null,
 	val followedMediaOverlayRequestId: Long? = null,
+	/** The sentence being narrated while no page shows its mark; the next Play applies it again. */
+	val unmarkedMediaOverlay: ReaderOverlayFragment? = null,
+	/** A sentence was marked on this page, so narration leaving it has reached the page's end. */
+	val mediaOverlayMarkedOnPage: Boolean = false,
 	val audioMetadataLabel: String? = null,
 	val lastContentActionClaim: ReaderContentActionClaim? = null,
 	val errorMessage: String? = null,

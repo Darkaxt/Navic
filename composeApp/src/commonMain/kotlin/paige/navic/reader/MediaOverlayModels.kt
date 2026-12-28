@@ -74,6 +74,16 @@ data class MediaOverlayTimeline(
 		}
 	}
 
+	/** The chapter narrated at this position, also in the silence after one of its sentences. */
+	fun textResourceAt(audioResource: String, positionMs: Long): String? {
+		val normalizedAudioResource = normalizedMediaOverlayResource(audioResource)
+		val positionSeconds = positionMs.coerceAtLeast(0L) / 1000.0
+		val audioClips = clips.filter { normalizedMediaOverlayResource(it.audioResource) == normalizedAudioResource }
+		val clip = audioClips.filter { it.startSeconds <= positionSeconds }.maxByOrNull { it.startSeconds }
+			?: audioClips.minByOrNull { it.startSeconds }
+		return clip?.let { normalizedMediaOverlayResource(it.textResource) }
+	}
+
 	fun engineCommandForAudioPosition(
 		audioResource: String,
 		positionMs: Long,

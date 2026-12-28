@@ -36,7 +36,18 @@ class MediaOverlaySyncAdapter(
 ) : ReaderOverlayTimelineAdapter<MediaOverlayPlaybackInput, ReaderReadaloudReaderInteraction, ReadaloudAudioSeekTarget> {
 	override fun playbackCue(input: MediaOverlayPlaybackInput): ReaderOverlayCue? {
 		val audioResource = plan.audioResourceForOverlay(input.position) ?: return null
-		return timeline.activeClip(audioResource, input.position.positionMs)?.toOverlayCue()
+		// A clip that names no element of its chapter has nothing to mark or follow; the audio goes on.
+		return timeline.activeClip(audioResource, input.position.positionMs)
+			?.takeUnless { clip -> clip.fragmentId.isNullOrBlank() }
+			?.toOverlayCue()
+	}
+
+	/** Turning pages within the narrated chapter keeps the narration's place. */
+	fun narratesChapter(position: ReadaloudPlaybackPosition, textHref: String): Boolean {
+		if (textHref.contains('#')) return false
+		val audioResource = plan.audioResourceForOverlay(position) ?: return false
+		return timeline.textResourceAt(audioResource, position.positionMs) ==
+			normalizedMediaOverlayResource(textHref)
 	}
 
 	override fun readerTarget(
@@ -73,10 +84,20 @@ fun ReaderReadaloudSyncState.onPlaybackPosition(
 fun ReaderReadaloudSyncState.onReaderInteraction(
 	plan: ReadaloudPlaybackPlan,
 	timeline: MediaOverlayTimeline?,
-	interaction: ReaderReadaloudReaderInteraction
+	interaction: ReaderReadaloudReaderInteraction,
+	position: ReadaloudPlaybackPosition? = null
 ): ReaderReadaloudReaderEventStep {
 	if (timeline == null) return ReaderReadaloudReaderEventStep(this)
 	val adapter = MediaOverlaySyncAdapter(plan, timeline)
+	if (
+		interaction is ReaderReadaloudReaderInteraction.UserNavigation && position != null &&
+		adapter.narratesChapter(position, interaction.textHref)
+	) {
+		return ReaderReadaloudReaderEventStep(
+			state = this,
+			consumedUserNavigationCausalSequence = interaction.causalSequence
+		)
+	}
 	val step = followReaderTarget(adapter.readerTarget(interaction))
 	return ReaderReadaloudReaderEventStep(
 		state = step.state,

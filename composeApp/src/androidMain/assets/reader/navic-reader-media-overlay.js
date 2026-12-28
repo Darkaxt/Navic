@@ -255,7 +255,16 @@ function resolveMediaOverlayFragmentElement(content, fragment) {
   }
 }
 
+// Neither an element, a text range nor a quote: there is no place for a mark, on any page.
+function mediaOverlayFragmentNamesNoText(fragment) {
+  if (validatedReaderOverlayCoordinateMode(fragment) !== ReaderCueV1DomUtf16Mode) return false
+  if (typeof fragment?.fragmentId === 'string' && fragment.fragmentId.trim()) return false
+  if (typeof fragment?.ebookText === 'string' && fragment.ebookText.trim()) return false
+  return !(Number(fragment?.textEnd) > Number(fragment?.textStart))
+}
+
 function mediaOverlayFragmentElementStatus(fragment) {
+  if (mediaOverlayFragmentNamesNoText(fragment)) return { status: 'missing-element' }
   if (!isSmilFragmentIdOverlay(fragment)) return null
   let chapterMatched = false
   for (const content of this.contentEntries?.() || []) {

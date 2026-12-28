@@ -159,3 +159,16 @@ test('wordSyncFragmentsKeepTheirExactPath', () => {
   assert.equal(runtime.mediaOverlayFragmentAlreadyVisible(rawFragment), true)
   assert.equal(rawRangeVisibleCalls, 1)
 })
+
+test('aSentenceThatNamesNoTextIsRefusedInsteadOfLookedForOnAnotherPage', () => {
+  const doc = createFakeDoc([{ id: 's1', parts: ['First sentence.'] }])
+  const { runtime } = createRuntime({ visibleStart: 0, visibleEnd: 15, doc })
+  const status = fragment => runtime.mediaOverlayFragmentElementStatus(fragment)?.status ?? null
+
+  assert.equal(status({ textHref: 'EPUB/c1.xhtml' }), 'missing-element')
+  assert.equal(status({ textHref: 'EPUB/c2.xhtml', fragmentId: ' ' }), 'missing-element')
+  // An element of a chapter that isn't open may well exist; ranges and quotes have their own checks.
+  assert.equal(status({ textHref: 'EPUB/c2.xhtml', fragmentId: 's9' }), 'chapter-not-mounted')
+  assert.equal(status({ textHref: 'EPUB/c1.xhtml', textStart: 0, textEnd: 5 }), null)
+  assert.equal(status({ textHref: 'EPUB/c1.xhtml', ebookText: 'First' }), null)
+})

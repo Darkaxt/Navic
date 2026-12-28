@@ -346,15 +346,20 @@ object StorytellerMediaOverlayParser {
 		val endSeconds: Double,
 		val fallbackLabel: String?
 	) {
-		fun toMediaOverlayClip(textDocuments: Map<String, Document>): MediaOverlayClip =
-			MediaOverlayClip(
+		fun toMediaOverlayClip(textDocuments: Map<String, Document>): MediaOverlayClip {
+			val document = textDocuments[normalizedMediaOverlayResource(textResource)]
+			return MediaOverlayClip(
 				audioResource = audioResource,
 				textResource = textResource,
-				fragmentId = fragmentId,
+				// An id the chapter lacks can't be marked; an unread chapter keeps the benefit of the doubt.
+				fragmentId = fragmentId?.takeIf { id ->
+					document == null || document.navicMediaOverlayElementById(id) != null
+				},
 				startSeconds = startSeconds,
 				endSeconds = endSeconds,
 				label = textDocuments.fragmentLabel(textResource, fragmentId) ?: fallbackLabel
 			)
+		}
 	}
 
 	private data class StorytellerOpfAudioMetadata(

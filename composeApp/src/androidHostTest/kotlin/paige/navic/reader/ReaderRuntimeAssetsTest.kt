@@ -2094,13 +2094,18 @@ class ReaderRuntimeAssetsTest {
 		assertFalse(wrapper.contains("#goTo("), "The Boolean compatibility wrapper must not own layout or section navigation.")
 		assertFalse(wrapper.contains("#scrollToAnchor("), "The Boolean compatibility wrapper must not place pages independently.")
 
-		assertContains(expand, "if (signature === this.#layoutSignature) return false")
+		val unchangedExpansion = "if (signature === this.#layoutSignature) {"
+		assertContains(expand, unchangedExpansion)
+		assertContains(
+			expand.substringAfter(unchangedExpansion).substringBefore("\n        }"),
+			"this.#overlayer?.redraw()\n            return false"
+		)
 		assertContains(
 			expand,
 			"if (this.onBeforeExpand?.(signature) === false || this.#destroyed) return false"
 		)
 		assertTrue(
-			expand.indexOf("if (signature === this.#layoutSignature) return false") <
+			expand.indexOf(unchangedExpansion) <
 				expand.indexOf("this.onBeforeExpand?.(signature)"),
 			"Duplicate measured expansion signatures must be no-ops before invalidation or DOM writes."
 		)

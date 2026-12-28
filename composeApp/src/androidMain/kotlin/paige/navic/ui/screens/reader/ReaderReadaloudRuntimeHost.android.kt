@@ -241,7 +241,8 @@ actual fun ReaderReadaloudRuntimeHost(
 		val step = syncState.onReaderInteraction(
 			plan = activeRuntime.playbackPlan,
 			timeline = activeRuntime.timeline,
-			interaction = interaction
+			interaction = interaction,
+			position = controller.currentLoadedPosition()
 		)
 		step.consumedUserNavigationCausalSequence?.let {
 			consumedUserNavigationCausalSequence = it

@@ -66,6 +66,10 @@ data class ReaderController(
 					rawTextProvenanceById = emptyMap(),
 					activeMediaOverlay = null,
 					activeMediaOverlayAnchorReceipt = null,
+					pendingMediaOverlayFollow = null,
+					followedMediaOverlayRequestId = null,
+					unmarkedMediaOverlay = null,
+					mediaOverlayMarkedOnPage = false,
 					audioMetadataLabel = null,
 					lastContentActionClaim = null
 				)

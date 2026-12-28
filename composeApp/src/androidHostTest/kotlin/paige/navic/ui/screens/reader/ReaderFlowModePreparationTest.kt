@@ -33,6 +33,7 @@ import paige.navic.reader.readerPageCurlSupportedForFlow
 import paige.navic.reader.readerPagePreparationState
 import paige.navic.reader.readerPageTurnContentReadyKey
 import paige.navic.reader.readerPagedLayoutShowsTwoPages
+import paige.navic.reader.readerScrolledFlowSupportedForFlow
 import paige.navic.reader.withReaderAnimationLevel
 
 class ReaderFlowModePreparationTest {
@@ -216,5 +217,31 @@ class ReaderFlowModePreparationTest {
 			.substringBefore("private fun observeLegacyReaderPointerEvent(")
 		assertContains(scrolled, "viewerContentContainer.dispatchTouchEvent(event)")
 		assertFalse(scrolled.contains("super.dispatchTouchEvent"))
+		// A page that declines DOWN must not end the stream: its UP would never arrive.
+		assertContains(scrolled, "\n\t\treturn true\n")
+	}
+
+	@Test
+	fun onlyReflowableBooksTakeTheScrollingModes() {
+		val reflowable = setOf(
+			ReaderPublicationFormat.Epub,
+			ReaderPublicationFormat.Azw3,
+			ReaderPublicationFormat.Mobi,
+			ReaderPublicationFormat.Fb2
+		)
+		for (format in ReaderPublicationFormat.entries) {
+			for (flow in listOf(ReaderFlowScrolled, ReaderFlowScrolledGaps)) {
+				assertEquals(
+					format in reflowable,
+					readerScrolledFlowSupportedForFlow(format, flow, paged = false),
+					"$format $flow"
+				)
+			}
+			for (flow in listOf(ReaderFlowPaged, ReaderFlowPagedVertical)) {
+				assertFalse(readerScrolledFlowSupportedForFlow(format, flow, paged = true), "$format $flow")
+			}
+		}
+		val root = File("src/commonMain/kotlin/paige/navic/ui/screens/reader/ReaderRoot.kt").readText()
+		assertContains(root, "scrolledFlow = readerScrolledFlowSupportedForFlow(")
 	}
 }

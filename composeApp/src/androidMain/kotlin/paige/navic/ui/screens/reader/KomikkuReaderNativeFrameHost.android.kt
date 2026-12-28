@@ -312,16 +312,6 @@ internal fun readerLayoutReviewPreparationState(
 		state
 	}
 
-internal fun readerLegacyHostInterceptsPointerOnDown(
-	shellCoverVisible: Boolean,
-	scrolledFlow: Boolean
-): Boolean = !shellCoverVisible && !scrolledFlow
-
-internal fun readerLegacyHostHandlesReadableSwipe(
-	shellCoverVisible: Boolean,
-	scrolledFlow: Boolean
-): Boolean = shellCoverVisible || !scrolledFlow
-
 internal fun readerNativePresentationLayerVisibility(
 	shellCoverVisible: Boolean,
 	pagePreparationCoverVisible: Boolean,
@@ -3263,11 +3253,13 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 
 	/**
 	 * The curl surface lies above the page and takes every touch the view tree offers it, also while
-	 * the scrolling modes don't use it: they give the page its touches directly.
+	 * the scrolling modes don't use it: they give the page its touches directly. The host keeps the
+	 * stream, also when the page declines it, so the UP or CANCEL that ends it always arrives.
 	 */
 	private fun dispatchScrolledContentPointerEvent(event: MotionEvent): Boolean {
 		interceptLegacyReaderPointerEvent(event)
-		return observeLegacyReaderPointerEvent(event, viewerContentContainer.dispatchTouchEvent(event))
+		observeLegacyReaderPointerEvent(event, viewerContentContainer.dispatchTouchEvent(event))
+		return true
 	}
 
 	private fun observeLegacyReaderPointerEvent(event: MotionEvent, handled: Boolean): Boolean {

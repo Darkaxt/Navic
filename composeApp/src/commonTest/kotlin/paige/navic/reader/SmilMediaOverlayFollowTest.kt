@@ -89,7 +89,7 @@ class SmilMediaOverlayFollowTest {
 		val fragment = smilFragment("s4", requestId = 4L)
 		val applied = openedReadaloudController(
 			pageBoundary = ReaderWhispersyncPageBoundaryBehavior.PauseAtVisiblePageEnd
-		).applyMediaOverlay(fragment).controller
+		).marked(smilFragment("s3", requestId = 3L)).applyMediaOverlay(fragment).controller
 
 		val pauseStep = applied.onEngineEvent(
 			ReaderEngineEvent.MediaOverlayInactive(
@@ -102,6 +102,89 @@ class SmilMediaOverlayFollowTest {
 		assertEquals(ReaderReadaloudPlaybackCommand.Pause, pauseStep.readaloudPlaybackCommand)
 		assertNull(pauseStep.controller.state.activeMediaOverlay)
 	}
+
+	@Test
+	fun playAfterThePauseAtThePagesEndMarksTheWaitingSentenceAndDoesNotPauseAgain() {
+		val fragment = smilFragment("s4", requestId = 4L)
+		val paused = openedReadaloudController(
+			pageBoundary = ReaderWhispersyncPageBoundaryBehavior.PauseAtVisiblePageEnd
+		).marked(smilFragment("s3", requestId = 3L))
+			.applyMediaOverlay(fragment).controller
+			.refused(fragment).controller
+			.playing(false).controller
+		val turned = ReaderWhispersyncReducer.reserveUserNavigation(paused)
+
+		val resumed = turned.copy(
+			state = turned.state.copy(whispersync = turned.state.whispersync.copy(pendingCausalIntent = null))
+		).playing(true)
+		assertEquals(
+			listOf<ReaderEngineCommand>(ReaderEngineCommand.ApplyMediaOverlay(fragment)),
+			resumed.engineCommands
+		)
+		assertTrue(resumed.controller.playing(true).engineCommands.isEmpty(), "Play applies it once.")
+
+		// Still on another page: the narration goes on, also at the next sentence.
+		val elsewhere = resumed.controller.refused(fragment)
+		assertNull(elsewhere.readaloudPlaybackCommand)
+		val next = smilFragment("s5", requestId = 5L)
+		assertNull(elsewhere.controller.applyMediaOverlay(next).controller.refused(next).readaloudPlaybackCommand)
+	}
+
+	@Test
+	fun aSentenceSoughtWhilePausedIsFollowedOnPlay() {
+		val fragment = smilFragment("s4", requestId = 4L)
+		val sought = openedReadaloudController(isPlaying = false)
+			.applyMediaOverlay(fragment).controller
+			.refused(fragment)
+		assertTrue(sought.engineCommands.isEmpty())
+
+		val resumed = sought.controller.playing(true)
+		assertEquals(
+			listOf<ReaderEngineCommand>(ReaderEngineCommand.ApplyMediaOverlay(fragment)),
+			resumed.engineCommands
+		)
+		val follow = resumed.controller.refused(fragment)
+		assertIs<ReaderEngineCommand.NavigateTo>(follow.engineCommands.single())
+	}
+
+	@Test
+	fun playMarksTheSentenceAPageTurnTookTheMarkFrom() {
+		val fragment = smilFragment("s2", requestId = 2L)
+		val turned = ReaderWhispersyncReducer.reserveUserNavigation(
+			openedReadaloudController(isPlaying = false).marked(fragment)
+		)
+		assertNull(turned.state.activeMediaOverlay)
+		assertEquals(fragment, turned.state.unmarkedMediaOverlay)
+	}
+
+	@Test
+	fun aNewSentenceOrTheEndOfOneReplacesTheWaitingSentence() {
+		val fragment = smilFragment("s4", requestId = 4L)
+		val waiting = openedReadaloudController(isPlaying = false)
+			.applyMediaOverlay(fragment).controller
+			.refused(fragment).controller
+		assertEquals(fragment, waiting.state.unmarkedMediaOverlay)
+		assertTrue(waiting.clearMediaOverlay().controller.playing(true).engineCommands.isEmpty())
+		assertNull(waiting.applyMediaOverlay(smilFragment("s5", requestId = 5L)).controller.state.unmarkedMediaOverlay)
+	}
+
+	private fun ReaderController.marked(fragment: ReaderOverlayFragment): ReaderController =
+		applyMediaOverlay(fragment).controller
+			.onEngineEvent(ReaderEngineEvent.MediaOverlayActive(fragment = fragment)).controller
+
+	private fun ReaderController.refused(fragment: ReaderOverlayFragment): ReaderControllerStep =
+		onEngineEvent(
+			ReaderEngineEvent.MediaOverlayInactive(
+				fragmentId = fragment.fragmentId,
+				overlayRequestId = fragment.overlayRequestId,
+				reason = "outside-visible-page"
+			)
+		)
+
+	private fun ReaderController.playing(isPlaying: Boolean): ReaderControllerStep =
+		onReadaloudPlaybackState(
+			ReaderReadaloudPlaybackUiState(isAvailable = true, isPlaying = isPlaying, syncEnabled = true)
+		)
 
 	@Test
 	fun smilOutsideVisiblePageDoesNotFollowWhenUserJustTurnedPage() {

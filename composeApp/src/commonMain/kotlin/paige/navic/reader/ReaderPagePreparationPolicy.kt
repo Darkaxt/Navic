@@ -30,6 +30,17 @@ fun readerPageCurlSupportedForFlow(
 	publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl) &&
 		normalizedReaderFlowMode(flowMode, paged) == ReaderFlowPaged
 
+/** PDFs and comics have no scrolling modes: a saved strip preference must not take their swipes. */
+fun readerScrolledFlowSupportedForFlow(
+	publicationFormat: ReaderPublicationFormat,
+	flowMode: String?,
+	paged: Boolean?
+): Boolean =
+	publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl) &&
+		normalizedReaderFlowMode(flowMode, paged).let { flow ->
+			flow == ReaderFlowScrolled || flow == ReaderFlowScrolledGaps
+		}
+
 fun readerPageTurnContentReadyKey(
 	profile: ReaderPaginationProfileStatus,
 	requiresPaginationProfile: Boolean = true,

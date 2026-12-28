@@ -10,9 +10,12 @@ internal object ReaderWhispersyncReducer {
 		controller: ReaderController,
 		playbackState: ReaderReadaloudPlaybackUiState,
 		publishOverlayProgress: Boolean = true
-	): ReaderControllerStep = controller.reduceReadaloudPlaybackState(
-		playbackState = playbackState,
-		publishOverlayProgress = publishOverlayProgress
+	): ReaderControllerStep = ReaderOverlayReducer.onNarrationResumed(
+		before = controller.state,
+		step = controller.reduceReadaloudPlaybackState(
+			playbackState = playbackState,
+			publishOverlayProgress = publishOverlayProgress
+		)
 	)
 
 	fun onPlaybackCommand(
@@ -1989,6 +1992,12 @@ private fun ReaderController.withWhispersyncCausalIntent(
 				lastEventProvenance = provenance
 			),
 			activeMediaOverlay = state.activeMediaOverlay.takeUnless { navigation },
+			unmarkedMediaOverlay = if (navigation && currentWhispersync.timeline == null) {
+				state.activeMediaOverlay ?: state.unmarkedMediaOverlay
+			} else {
+				state.unmarkedMediaOverlay
+			},
+			mediaOverlayMarkedOnPage = state.mediaOverlayMarkedOnPage && !navigation,
 			activeMediaOverlayAnchorReceipt = state.activeMediaOverlayAnchorReceipt.takeUnless { navigation },
 			pendingMediaOverlayFollow = state.pendingMediaOverlayFollow.takeUnless { navigation },
 			followedMediaOverlayRequestId = state.followedMediaOverlayRequestId.takeUnless { navigation },
