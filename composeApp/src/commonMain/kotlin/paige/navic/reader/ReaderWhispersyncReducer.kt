@@ -1992,7 +1992,7 @@ private fun ReaderController.withWhispersyncCausalIntent(
 				playbackStartPending = if (navigation) false else currentWhispersync.playbackStartPending,
 				// Turning a page by hand pauses a book's own narration, also while the page hold has it.
 				pageHoldResumePending = currentWhispersync.pageHoldResumePending &&
-					!(navigation && currentWhispersync.timeline == null),
+					!(navigation && state.narratesItself),
 				lastEventProvenance = provenance
 			),
 			activeMediaOverlay = state.activeMediaOverlay.takeUnless { navigation },

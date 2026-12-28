@@ -42,6 +42,7 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.io.IOException
 import paige.navic.data.remote.bindery.isBinderyNotFound
 import paige.navic.domain.models.OptionalIntegrationHttpFailure
+import paige.navic.reader.onOwnNarrationCommand
 import paige.navic.reader.resolveReaderPaperChoice
 import paige.navic.reader.ReaderPaperResolution
 import paige.navic.reader.ReaderPaperStyleRepository
@@ -1138,6 +1139,7 @@ fun ReaderScreen(reader: Screen.Reader) {
 		},
 		onWhispersyncPlaybackCommand = { command ->
 			if (embeddedNarrationActive) {
+				applyCoordinatorStep(coordinator.dispatch { onOwnNarrationCommand(command) })
 				readaloudCommand = command
 				readaloudCommandKey += 1L
 			} else {

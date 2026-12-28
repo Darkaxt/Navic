@@ -249,6 +249,26 @@ class SmilMediaOverlayFollowTest {
 	}
 
 	@Test
+	fun pauseOrStopPressedBeforeThePlayerReportsTheHoldIsKept() {
+		listOf(ReaderReadaloudPlaybackCommand.Pause, ReaderReadaloudPlaybackCommand.StopAndReset).forEach { command ->
+			val held = ReaderCoordinator(controller = openedReadaloudController())
+				.dispatch { onWhispersyncPageReadiness("blocking-initial-preparation") }.coordinator
+			val pressed = held.dispatch { onOwnNarrationCommand(command) }.coordinator
+				// The player's last report from before the pause arrives late.
+				.dispatch { playing(true) }.coordinator
+				.dispatch { playing(false) }.coordinator
+			val released = pressed.dispatch { onWhispersyncPageReadiness(null) }
+			assertNull(released.readaloudPlaybackCommand, "$command")
+
+			// Playing on later and another hold work as before.
+			val next = released.coordinator.dispatch { playing(true) }.coordinator
+				.dispatch { onWhispersyncPageReadiness("blocking-profile-regeneration") }.coordinator
+				.dispatch { onWhispersyncPageReadiness(null) }
+			assertEquals(ReaderReadaloudPlaybackCommand.Play, next.readaloudPlaybackCommand)
+		}
+	}
+
+	@Test
 	fun pausedNarrationStaysPausedWhenThePagesArePreparedAgain() {
 		val held = ReaderCoordinator(controller = openedReadaloudController(isPlaying = false))
 			.dispatch { onWhispersyncPageReadiness("blocking-initial-preparation") }

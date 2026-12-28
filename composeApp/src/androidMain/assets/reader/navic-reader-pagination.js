@@ -1391,6 +1391,8 @@ function readerPageNumberVisibleContentFontFamily() {
 }
 
 function readerPageNumberUsesSpreadSlots(pagePosition) {
+  // The pages of a PDF or comic are counted one by one, also where two are shown.
+  if (this.view?.isFixedLayout === true) return false
   const pageCount = readerPageNumberPageCount(pagePosition, this.currentPagePosition?.pageCount)
   if (!Number.isFinite(pageCount) || pageCount <= 1) return false
   const flowMode = this.readerFlowModeValue || readerFlowMode(this.readerSettings)

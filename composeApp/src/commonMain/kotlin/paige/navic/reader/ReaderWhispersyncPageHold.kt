@@ -22,6 +22,27 @@ fun ReaderPagePreparationState.readAlongHoldReason(): String? = when {
 	else -> null
 }
 
+/** A book with its own narration. No timeline alone can also be a matched book whose mapping failed. */
+internal val ReaderControllerState.narratesItself: Boolean
+	get() = publication?.kind == ReaderPublicationKind.Readaloud && whispersync.timeline == null
+
+/** Pause or Stop pressed while the page hold has a book's own narration: the release leaves it so. */
+internal fun ReaderController.onOwnNarrationCommand(command: ReaderReadaloudPlaybackCommand): ReaderControllerStep =
+	if (
+		state.whispersync.pageHoldReason == null || !state.narratesItself ||
+		(command != ReaderReadaloudPlaybackCommand.Pause && command != ReaderReadaloudPlaybackCommand.StopAndReset)
+	) {
+		ReaderControllerStep(this)
+	} else {
+		ReaderControllerStep(
+			copy(
+				state = state.copy(
+					whispersync = state.whispersync.copy(userPaused = true, pageHoldResumePending = false)
+				)
+			)
+		)
+	}
+
 /**
  * Read-along audio plays only over a READY page. The host reports page readiness here; the
  * hold itself is applied by [withWhispersyncPageHold], which every controller step passes through
@@ -40,6 +61,7 @@ internal fun ReaderController.onWhispersyncPageReadiness(holdReason: String?): R
 		state = state.copy(
 			whispersync = current.copy(
 				pageHoldReason = null,
+				userPaused = current.userPaused && !state.narratesItself,
 				pageHoldResumePending = false,
 				pageHoldPausedDestination = null
 			)
@@ -52,7 +74,7 @@ internal fun ReaderController.onWhispersyncPageReadiness(holdReason: String?): R
 		current.transportPhase != ReaderWhispersyncTransportPhase.BoundaryPaused
 	// A book's own narration has no prepared start: it reads on where it was.
 	val inPlace = resume && (
-		current.timeline == null ||
+		state.narratesItself ||
 			current.pageHoldPausedDestination != null &&
 			current.pageHoldPausedDestination == state.destinationCommitIdentity &&
 			released.hasCurrentCanonicalAdmission()

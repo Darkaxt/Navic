@@ -8,6 +8,9 @@ globalThis.requestAnimationFrame = () => 0
 const { NavicReaderPageTurnMethods } =
   await import('../../composeApp/src/androidMain/assets/reader/navic-reader-page-turns.js')
 
+const { NavicReaderPaginationMethods } =
+  await import('../../composeApp/src/androidMain/assets/reader/navic-reader-pagination.js')
+
 // The view resolves a target object as an href, as Foliate's does: only its renderer takes an index.
 const createRuntime = (pages, index) => {
   const history = []
@@ -49,4 +52,15 @@ test('aFixedPageTheRendererRefusesKeepsItsPlace', async () => {
   assert.equal(await runtime.performPageTurn('next'), false)
   assert.equal(runtime.fixedLayoutNavigationPageIndex, null)
   assert.deepEqual(history, [])
+})
+
+test('aPdfPageCountsAsOnePageOnAWideScreen', () => {
+  globalThis.window.innerWidth = 1480
+  globalThis.window.innerHeight = 924
+  const labels = isFixedLayout => NavicReaderPaginationMethods.readerPageNumberUsesSpreadSlots.call(
+    { view: { isFixedLayout }, readerFlowModeValue: 'paged', readerSettings: {} },
+    { pageIndex: 0, pageCount: 6 },
+  )
+  assert.equal(labels(true), false)
+  assert.equal(labels(false), true)
 })

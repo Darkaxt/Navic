@@ -53,6 +53,31 @@ class ReaderWhispersyncPageHoldTest {
 	}
 
 	@Test
+	fun anAudiobookWhoseMappingFailedIsNotStartedByARelease() {
+		val opened = ReaderController().open(
+			ReaderEngineOpenRequest(
+				publication = ReaderPublicationIdentity(
+					bookId = "book",
+					resourceHref = TextHref,
+					kind = ReaderPublicationKind.Ebook,
+					format = ReaderPublicationFormat.Epub
+				),
+				url = "https://reader.invalid/book.epub",
+				mediaOverlayEnabled = true
+			)
+		).controller
+		val held = ReaderCoordinator(controller = opened)
+			.dispatch { onReadaloudPlaybackState(playingPlaybackState(positionMs = 1_600L)) }.coordinator
+			.hold()
+		assertEquals(ReaderReadaloudPlaybackCommand.Pause, held.readaloudPlaybackCommand)
+
+		val released = held.coordinator.dispatch { onWhispersyncPageReadiness(null) }
+
+		assertNull(released.readaloudPlaybackCommand)
+		assertNull(released.whispersyncAudioSeekTarget)
+	}
+
+	@Test
 	fun navigationUnderHoldCannotSeekOrPlayUntilReleaseStartsTheDestination() {
 		val held = ReaderCoordinator(controller = playingController()).hold().coordinator
 			.dispatch { onReadaloudPlaybackState(stoppedPlaybackState(positionMs = 1_500L)) }.coordinator
