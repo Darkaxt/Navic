@@ -28,6 +28,13 @@ class ReaderPaginatorOverlayerLayoutSourceTest {
 		)
 	}
 
+	// A new font size often keeps the page count: every highlight stayed where the text had been.
+	@Test
+	fun aRelayoutWithTheSamePageCountRedrawsTheHighlights() {
+		val unchanged = paginator.substringAfter("if (signature === this.#layoutSignature) {").substringBefore("\n        }")
+		assertTrue(unchanged.contains("this.#overlayer?.redraw()") && unchanged.contains("return false"))
+	}
+
 	// Chapter 1's illustration plate (#74) sits at the section start, inside the first highlight range.
 	@Test
 	fun highlightRectsSkipChapterIllustrationPlates() {

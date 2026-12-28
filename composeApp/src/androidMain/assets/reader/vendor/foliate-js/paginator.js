@@ -676,7 +676,11 @@ class View {
                 rounded(this.#layout.columnWidth),
             ],
         ])
-        if (signature === this.#layoutSignature) return false
+        if (signature === this.#layoutSignature) {
+            // Navic: the text can have moved within the same number of pages (a font size).
+            this.#overlayer?.redraw()
+            return false
+        }
         if (this.onBeforeExpand?.(signature) === false || this.#destroyed) return false
 
         this.#element.style.padding = padding

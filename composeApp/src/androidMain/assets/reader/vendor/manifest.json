@@ -104,7 +104,7 @@
     {
       "path": "foliate-js/paginator.js",
       "component": "foliate-js",
-      "sha256": "958eb4923d5e7d42b7fbd3f623716286c9c621b4a4fa722f309ac13a67da5a9b"
+      "sha256": "e0e6d3574d534a774bd2bbcaae1956c2150a65000374b235e70a29a94fc2da43"
     },
     {
       "path": "foliate-js/pdf.js",
