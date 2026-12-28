@@ -228,4 +228,127 @@ class ReaderPagePaperSplitTest {
 			root.deleteRecursively()
 		}
 	}
+
+	private val validPngBytes = byteArrayOf(
+		0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(),
+		0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0
+	)
+
+	@Test
+	fun failedCompressionDeletesTempAndNeverMarksPaperPersisted() {
+		val root = kotlin.io.path.createTempDirectory("paper-compress-fail").toFile()
+		try {
+			val store = ReaderPagePaperPersistence<String>(
+				root = root,
+				executor = { it.run() },
+				writePng = { _, output ->
+					output.write(byteArrayOf(1, 2, 3))
+					false
+				},
+				decodeFile = { "decoded" }
+			)
+			store.adopt(reference.paperKey, "paper-1")
+
+			assertFalse(store.isPersisted(reference.paperKey))
+			assertFalse(store.contains(reference.paperKey))
+			assertNull(store.loadPersisted(reference.paperKey))
+			assertTrue(root.listFiles().orEmpty().isEmpty(), "no empty or temporary paper file may remain")
+		} finally {
+			root.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun failedRenameDeletesTempAndNeverMarksPaperPersisted() {
+		val root = kotlin.io.path.createTempDirectory("paper-rename-fail").toFile()
+		try {
+			val store = ReaderPagePaperPersistence<String>(
+				root = root,
+				executor = { it.run() },
+				writePng = { _, output ->
+					output.write(validPngBytes)
+					true
+				},
+				decodeFile = { "decoded" },
+				renameFile = { _, _ -> false }
+			)
+			store.adopt(reference.paperKey, "paper-1")
+
+			assertFalse(store.isPersisted(reference.paperKey))
+			assertFalse(store.contains(reference.paperKey))
+			assertNull(store.loadPersisted(reference.paperKey))
+			assertTrue(root.listFiles().orEmpty().isEmpty(), "failed rename must clean up temporary file")
+		} finally {
+			root.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun emptyPaperFileFromBeforeIsDroppedSoNewCaptureReplacesIt() {
+		val root = kotlin.io.path.createTempDirectory("paper-empty-prior").toFile()
+		try {
+			val existing = root.resolve("${reference.paperKey}.png")
+			existing.writeBytes(ByteArray(0))
+			assertTrue(existing.isFile)
+
+			val store = ReaderPagePaperPersistence<String>(
+				root = root,
+				executor = { it.run() },
+				writePng = { _, output ->
+					output.write(validPngBytes)
+					true
+				},
+				decodeFile = { "decoded-from-disk" }
+			)
+
+			assertFalse(store.contains(reference.paperKey), "empty paper file must not count as existing")
+			assertFalse(existing.exists(), "invalid paper file must be deleted")
+			assertFalse(store.isPersisted(reference.paperKey))
+			assertNull(store.load(reference.paperKey))
+
+			store.adopt(reference.paperKey, "fresh-paper")
+			assertTrue(store.isPersisted(reference.paperKey))
+			assertTrue(store.contains(reference.paperKey))
+			assertEquals("fresh-paper", store.loadPersisted(reference.paperKey))
+			assertTrue(readerPaperFileIsValidPng(existing))
+		} finally {
+			root.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun pageFinishedBeforeItsPaperIsNotSplitEncodedUntilPaperIsRenamedInPlace() {
+		val root = kotlin.io.path.createTempDirectory("paper-race").toFile()
+		try {
+			val pending = ArrayDeque<Runnable>()
+			val store = ReaderPagePaperPersistence<String>(
+				root = root,
+				executor = { pending.addLast(it) },
+				writePng = { _, output ->
+					output.write(validPngBytes)
+					true
+				},
+				decodeFile = { "decoded-from-disk" }
+			)
+
+			store.adopt(reference.paperKey, "in-memory-paper")
+			// Usable in memory, but not yet written and renamed on disk: split encoder must fall back to full PNG.
+			assertEquals("in-memory-paper", store.load(reference.paperKey))
+			assertFalse(store.isPersisted(reference.paperKey))
+			assertNull(store.loadPersisted(reference.paperKey))
+
+			// Once the background save writes and renames the PNG, split encoding may reference it.
+			while (pending.isNotEmpty()) pending.removeFirst().run()
+			assertTrue(store.isPersisted(reference.paperKey))
+			assertEquals("in-memory-paper", store.loadPersisted(reference.paperKey))
+			assertTrue(readerPaperFileIsValidPng(root.resolve("${reference.paperKey}.png")))
+
+			val splitCodec = java.io.File(
+				"src/androidMain/kotlin/paige/navic/ui/screens/reader/ReaderPagePaperSplit.android.kt"
+			).readText().substringAfter("internal class ReaderSplitPageRasterCodec(")
+			assertTrue(splitCodec.contains("papers.loadPersisted(it.paperKey)"))
+		} finally {
+			root.deleteRecursively()
+		}
+	}
 }

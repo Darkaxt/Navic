@@ -281,44 +281,147 @@ internal fun readerPagePaperReferencedKeys(rasterRoot: File): Set<String> =
 		}.getOrNull()
 	}
 
-/** Shared paper captures, stored once under the page raster cache (`paper/`). */
-internal class ReaderPagePaperStore(private val root: File) {
-	private val decoded = LinkedHashMap<String, Bitmap>(8, 0.75f, true)
+private val ReaderPaperPngSignature = byteArrayOf(
+	0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(),
+	0x0D, 0x0A, 0x1A, 0x0A
+)
 
-	// Bounded background savers: every page adopts its own paper, and one saver (a paper PNG every
-	// ~4 s on the emulator) fell behind whole-book caching (a page every ~2.6 s), queueing bitmaps.
-	private val saver = java.util.concurrent.Executors.newFixedThreadPool(ReaderPagePaperSavers) { runnable ->
-		Thread(runnable, "ReaderPaperSave").apply { isDaemon = true }
-	}
+internal fun readerPaperFileIsValidPng(file: File): Boolean {
+	if (!file.isFile || file.length() < ReaderPaperPngSignature.size) return false
+	return runCatching {
+		file.inputStream().use { input ->
+			val header = ByteArray(ReaderPaperPngSignature.size)
+			input.read(header) == header.size && header.contentEquals(ReaderPaperPngSignature)
+		}
+	}.getOrDefault(false)
+}
 
-	private fun file(key: String) = File(root, "$key.png")
+/**
+ * Disk-backed paper cache state machine, generic over the decoded image type so host tests can
+ * exercise compression failures, rename failures, corrupt pre-existing files and save races.
+ */
+internal class ReaderPagePaperPersistence<T : Any>(
+	val root: File,
+	private val executor: java.util.concurrent.Executor,
+	private val writePng: (T, OutputStream) -> Boolean,
+	private val decodeFile: (File) -> T?,
+	private val renameFile: (File, File) -> Boolean = { source, target -> source.renameTo(target) },
+	private val onPruneDeleted: (String) -> Unit = {}
+) {
+	private val decoded = LinkedHashMap<String, T>(8, 0.75f, true)
+	private val persisted = HashSet<String>()
+
+	internal fun file(key: String) = File(root, "$key.png")
 
 	@Synchronized
-	fun contains(key: String): Boolean = decoded.containsKey(key) || file(key).isFile
+	fun contains(key: String): Boolean {
+		if (decoded.containsKey(key)) return true
+		return checkValidPersistedLocked(key)
+	}
+
+	/** True only when [key] has a valid PNG file committed in place on disk. */
+	@Synchronized
+	fun isPersisted(key: String): Boolean {
+		if (key in persisted) {
+			val target = file(key)
+			if (target.isFile && target.length() >= ReaderPaperPngSignature.size) return true
+			persisted.remove(key)
+		}
+		return checkValidPersistedLocked(key)
+	}
+
+	private fun checkValidPersistedLocked(key: String): Boolean {
+		val target = file(key)
+		if (!target.exists()) return false
+		if (readerPaperFileIsValidPng(target)) {
+			persisted.add(key)
+			return true
+		}
+		target.delete()
+		persisted.remove(key)
+		return false
+	}
 
 	/** Keeps [paper] decoded for immediate use and persists it in the background. */
-	fun adopt(key: String, paper: Bitmap) {
+	fun adopt(key: String, paper: T) {
 		synchronized(this) { remember(key, paper) }
-		saver.execute {
-			runCatching {
-				root.mkdirs()
-				val temporary = File(root, "$key.${System.nanoTime()}.tmp")
-				FileOutputStream(temporary).use { paper.compress(Bitmap.CompressFormat.PNG, 100, it) }
-				if (!temporary.renameTo(file(key))) temporary.delete()
+		executor.execute {
+			val saved = runCatching { persistToDisk(key, paper) }
+				.onFailure { Logger.w(ReaderPaperSplitTag, "Paper save failed ${it.javaClass.simpleName}") }
+				.getOrDefault(false)
+			if (!saved) {
+				synchronized(this) {
+					if (decoded[key] === paper) decoded.remove(key)
+					persisted.remove(key)
+				}
+			}
+		}
+	}
+
+	internal fun persistToDisk(key: String, paper: T): Boolean {
+		root.mkdirs()
+		val target = file(key)
+		if (target.exists()) {
+			if (readerPaperFileIsValidPng(target)) {
+				synchronized(this) { persisted.add(key) }
 				prune()
-			}.onFailure { Logger.w(ReaderPaperSplitTag, "Paper save failed ${it.javaClass.simpleName}") }
+				return true
+			}
+			target.delete()
+		}
+		val temporary = File(root, "$key.${System.nanoTime()}.tmp")
+		return try {
+			val compressed = FileOutputStream(temporary).use { writePng(paper, it) }
+			if (!compressed || !readerPaperFileIsValidPng(temporary)) {
+				temporary.delete()
+				Logger.w(ReaderPaperSplitTag, "Paper compress failed key=$key")
+				return false
+			}
+			if (target.exists() && !readerPaperFileIsValidPng(target)) target.delete()
+			if (!renameFile(temporary, target) || !readerPaperFileIsValidPng(target)) {
+				temporary.delete()
+				if (target.exists() && !readerPaperFileIsValidPng(target)) target.delete()
+				Logger.w(ReaderPaperSplitTag, "Paper rename failed key=$key")
+				return false
+			}
+			synchronized(this) { persisted.add(key) }
+			prune()
+			true
+		} catch (error: Throwable) {
+			temporary.delete()
+			throw error
 		}
 	}
 
 	@Synchronized
-	fun load(key: String): Bitmap? {
+	fun load(key: String): T? {
 		decoded[key]?.let { return it }
-		val bitmap = file(key).takeIf(File::isFile)?.let { BitmapFactory.decodeFile(it.path) } ?: return null
+		val target = file(key)
+		if (!target.isFile) return null
+		if (!readerPaperFileIsValidPng(target)) {
+			target.delete()
+			persisted.remove(key)
+			return null
+		}
+		val bitmap = decodeFile(target)
+		if (bitmap == null) {
+			target.delete()
+			persisted.remove(key)
+			return null
+		}
+		persisted.add(key)
 		remember(key, bitmap)
 		return bitmap
 	}
 
-	private fun remember(key: String, bitmap: Bitmap) {
+	/** Returns the decoded paper only when its PNG is already written and renamed on disk. */
+	@Synchronized
+	fun loadPersisted(key: String): T? {
+		if (!isPersisted(key)) return null
+		return load(key)
+	}
+
+	private fun remember(key: String, bitmap: T) {
 		decoded[key] = bitmap
 		// Evicted papers are left to the garbage collector: another thread may still read their rows.
 		while (decoded.size > ReaderPagePaperDecodedPapers) decoded.remove(decoded.keys.first())
@@ -334,10 +437,45 @@ internal class ReaderPagePaperStore(private val root: File) {
 		if (papers.size <= pruneAbove) return@synchronized
 		val rasterRoot = root.parentFile ?: return@synchronized
 		val victims = readerPagePaperPruneVictims(papers, readerPagePaperReferencedKeys(rasterRoot))
-		val deleted = victims.count(File::delete)
+		var deleted = 0
+		for (victim in victims) {
+			if (victim.delete()) {
+				deleted += 1
+				val victimKey = victim.name.removeSuffix(".png")
+				synchronized(this@ReaderPagePaperPersistence) { persisted.remove(victimKey) }
+				onPruneDeleted(victimKey)
+			}
+		}
 		pruneAbove = papers.size - deleted + ReaderPagePaperMaximumStoredPapers
 		Logger.i(ReaderPaperSplitTag, "Paper prune papers=${papers.size} deleted=$deleted next=$pruneAbove")
 	}
+}
+
+/** Shared paper captures, stored once under the page raster cache (`paper/`). */
+internal class ReaderPagePaperStore(private val root: File) {
+	// Bounded background savers: every page adopts its own paper, and one saver (a paper PNG every
+	// ~4 s on the emulator) fell behind whole-book caching (a page every ~2.6 s), queueing bitmaps.
+	private val saver = java.util.concurrent.Executors.newFixedThreadPool(ReaderPagePaperSavers) { runnable ->
+		Thread(runnable, "ReaderPaperSave").apply { isDaemon = true }
+	}
+	private val persistence = ReaderPagePaperPersistence(
+		root = root,
+		executor = saver,
+		writePng = { paper: Bitmap, output -> paper.compress(Bitmap.CompressFormat.PNG, 100, output) },
+		decodeFile = { file -> BitmapFactory.decodeFile(file.path) }
+	)
+
+	fun contains(key: String): Boolean = persistence.contains(key)
+
+	fun isPersisted(key: String): Boolean = persistence.isPersisted(key)
+
+	/** Keeps [paper] decoded for immediate use and persists it in the background. */
+	fun adopt(key: String, paper: Bitmap) = persistence.adopt(key, paper)
+
+	fun load(key: String): Bitmap? = persistence.load(key)
+
+	/** Returns the paper only when its PNG has been written and renamed into place on disk. */
+	fun loadPersisted(key: String): Bitmap? = persistence.loadPersisted(key)
 
 	companion object {
 		private var shared: ReaderPagePaperStore? = null
@@ -398,7 +536,7 @@ internal class ReaderSplitPageRasterCodec(
 ) : ReaderPageRasterCodec<Bitmap> {
 	override fun encode(value: Bitmap, target: File): Boolean {
 		val reference = ReaderPagePaperRegistry.referenceFor(value)
-		val paper = reference?.let { papers.load(it.paperKey) }
+		val paper = reference?.let { papers.loadPersisted(it.paperKey) }
 		if (reference != null && paper != null && paper.width == value.width && paper.height == value.height) {
 			val split = runCatching {
 				BufferedOutputStream(FileOutputStream(target)).use { output ->
