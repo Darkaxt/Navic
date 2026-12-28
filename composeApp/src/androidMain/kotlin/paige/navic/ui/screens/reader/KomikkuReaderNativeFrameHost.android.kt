@@ -1230,6 +1230,7 @@ private data class ReaderPageGestureDiagnosticContext(
 private enum class ReaderPagePhysicalDispatchMode {
 	CueMap,
 	Legacy,
+	ScrolledContent,
 	PlayLikeCurl
 }
 
@@ -3226,6 +3227,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 				whispersyncCueMapView.hitTest(event.x, event.y) != null ->
 					ReaderPagePhysicalDispatchMode.CueMap
 				shouldUsePlayLikeCurlPointerRouter() -> ReaderPagePhysicalDispatchMode.PlayLikeCurl
+				!readerLegacyHostHandlesReadableSwipe(shellCoverVisible, scrolledFlow) ->
+					ReaderPagePhysicalDispatchMode.ScrolledContent
 				else -> ReaderPagePhysicalDispatchMode.Legacy
 			}
 			pageRasterPreparationController.onPointerInteractionChanged(true)
@@ -3238,6 +3241,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 				dispatchPlayLikeCurlPointerEvent(event)
 			ReaderPagePhysicalDispatchMode.Legacy ->
 				dispatchLegacyReaderPointerEvent(event)
+			ReaderPagePhysicalDispatchMode.ScrolledContent ->
+				dispatchScrolledContentPointerEvent(event)
 			null -> super.dispatchTouchEvent(event)
 		}
 
@@ -3253,6 +3258,19 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 
 	private fun dispatchLegacyReaderPointerEvent(event: MotionEvent): Boolean {
 		val handled = super.dispatchTouchEvent(event)
+		return observeLegacyReaderPointerEvent(event, handled)
+	}
+
+	/**
+	 * The curl surface lies above the page and takes every touch the view tree offers it, also while
+	 * the scrolling modes don't use it: they give the page its touches directly.
+	 */
+	private fun dispatchScrolledContentPointerEvent(event: MotionEvent): Boolean {
+		interceptLegacyReaderPointerEvent(event)
+		return observeLegacyReaderPointerEvent(event, viewerContentContainer.dispatchTouchEvent(event))
+	}
+
+	private fun observeLegacyReaderPointerEvent(event: MotionEvent, handled: Boolean): Boolean {
 		handleSwipeTouchEvent(event)
 		if (
 			!horizontalSwipeDispatched &&

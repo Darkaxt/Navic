@@ -197,4 +197,24 @@ class ReaderFlowModePreparationTest {
 		assertTrue(readerLegacyHostInterceptsPointerOnDown(shellCoverVisible = false, scrolledFlow = false))
 		assertTrue(readerLegacyHostHandlesReadableSwipe(shellCoverVisible = false, scrolledFlow = false))
 	}
+
+	@Test
+	fun stripModeTouchesGoStraightToThePageUnderTheCurlSurface() {
+		val host = File(
+			"src/androidMain/kotlin/paige/navic/ui/screens/reader/KomikkuReaderNativeFrameHost.android.kt"
+		).readText().replace("\r\n", "\n")
+		val dispatch = host
+			.substringAfter("override fun dispatchTouchEvent(event: MotionEvent): Boolean {")
+			.substringBefore("private fun dispatchLegacyReaderPointerEvent(")
+		assertContains(
+			dispatch,
+			"!readerLegacyHostHandlesReadableSwipe(shellCoverVisible, scrolledFlow) ->\n" +
+				"\t\t\t\t\tReaderPagePhysicalDispatchMode.ScrolledContent"
+		)
+		val scrolled = host
+			.substringAfter("private fun dispatchScrolledContentPointerEvent(")
+			.substringBefore("private fun observeLegacyReaderPointerEvent(")
+		assertContains(scrolled, "viewerContentContainer.dispatchTouchEvent(event)")
+		assertFalse(scrolled.contains("super.dispatchTouchEvent"))
+	}
 }
