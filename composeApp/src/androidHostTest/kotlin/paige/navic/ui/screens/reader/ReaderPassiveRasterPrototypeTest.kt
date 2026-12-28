@@ -1848,8 +1848,15 @@ class ReaderPassiveRasterPrototypeTest {
 		Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
 		val activityController = Robolectric.buildActivity(Activity::class.java).setup()
 		val activity = activityController.get()
+		// The read runs on a real IO thread; it must not end before the cancel below.
+		val storedRead = CompletableDeferred<Unit>()
 		val source = ReaderPageTurnBundleSource(
-			hydrationStorePort = AlwaysMissPassiveHydrationStore
+			hydrationStorePort = object : ReaderPageRasterHydrationStorePort by AlwaysMissPassiveHydrationStore {
+				override suspend fun readCopy(key: ReaderPageRasterKey): ReaderPageRaster<Bitmap>? {
+					storedRead.await()
+					return null
+				}
+			}
 		)
 		val commit = canonicalCommit().copy(
 			viewportAndCaptureGeometry = productionGeometry(),
@@ -1953,6 +1960,7 @@ class ReaderPassiveRasterPrototypeTest {
 			adapter.cancel()
 			assertEquals(ReaderPageRasterBatchOutcome.Cancelled, completed.await())
 		} finally {
+			storedRead.complete(Unit)
 			adapter.close()
 			source.closeAndJoin()
 			activityController.destroy()
