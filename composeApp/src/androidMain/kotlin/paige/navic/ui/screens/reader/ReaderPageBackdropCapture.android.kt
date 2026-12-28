@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.View
+import android.webkit.WebView
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -36,6 +37,20 @@ internal fun readerCapturePageBackdrop(
 	} else {
 		onResult(readerDrawViewBackdrop(pageView))
 	}
+}
+
+/**
+ * Runs [action] once [webView] draws what its page holds now. A busy WebView shows the old layout for
+ * a while after the screen turned; a copy taken then would stay behind the menu.
+ */
+internal fun readerAfterWebViewDraws(webView: WebView, action: () -> Unit) {
+	if (!webView.isAttachedToWindow) return
+	webView.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+		override fun onComplete(requestId: Long) {
+			// The page is ready for the next frame; the frame after it shows it.
+			webView.postOnAnimation { webView.postOnAnimation(action) }
+		}
+	})
 }
 
 private fun readerBackdropRadius(): Int =

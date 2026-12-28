@@ -1261,8 +1261,18 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	private val pageBackdropCapture: ((ReaderPageBackdropImage?) -> Unit) -> Unit = { onResult ->
 		playLikeCurlController.let { controller -> readerCapturePageBackdrop(this, controller.surfaceView, onResult) }
 	}
-	/** A jump under the open menu (contents, chapter buttons, slider): its glass recaptures. */
-	private val pageBackdropRefresh = Runnable { ReaderPageBackdropSource.pageChanged() }
+	/** The page changed under the open menu (a jump, a turned screen, a new layout): its glass recaptures. */
+	private val pageBackdropRefresh = Runnable {
+		ReaderPageBackdropSource.pageChanged()
+		viewerContentContainer.findDescendantWebView()?.let { webView ->
+			readerAfterWebViewDraws(webView) { ReaderPageBackdropSource.pageChanged() }
+		}
+	}
+
+	private fun refreshPageBackdropWhenSettled() {
+		removeCallbacks(pageBackdropRefresh)
+		postDelayed(pageBackdropRefresh, LivingPlateSettleDelayMillis)
+	}
 	var onRendererBusyGestureRejected: () -> Unit = {}
 	private var verticalPageDragPreview: Boolean = false
 	private var scrolledFlow: Boolean = false
@@ -2446,6 +2456,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			"Page-turn pagination content ready key=${contentReadyKey.hashCode()}"
 		)
 		playLikeCurlController.onHostContentReady()
+		refreshPageBackdropWhenSettled()
 	}
 
 	fun setPageTurnPaginationStatus(status: String?) {
@@ -2525,8 +2536,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 		livingPlatesAwaitJumpLocation = false
 		if (pageTurnVisualPageIndex != normalized || sessionChanged || jumpLanded) {
 			scheduleLivingPlateProbe()
-			removeCallbacks(pageBackdropRefresh)
-			postDelayed(pageBackdropRefresh, LivingPlateSettleDelayMillis)
+			refreshPageBackdropWhenSettled()
 			if (sessionChanged) livingPlatePages.clear() else showRememberedLivingPlates(normalized)
 		}
 		pageTurnFoliateSessionId = currentFoliateSessionId
@@ -3926,6 +3936,9 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
 		super.onSizeChanged(w, h, oldw, oldh)
 		if (oldw <= 0 || oldh <= 0 || (w == oldw && h == oldh)) return
+		// At once, as the old copy no longer covers the bars, and again when the page has settled.
+		post { ReaderPageBackdropSource.pageChanged() }
+		refreshPageBackdropWhenSettled()
 		beginReadableLayoutRegeneration()
 		closePassiveRasterPreparationAdapter()
 		dispatchPageHostLifecycleEvent(

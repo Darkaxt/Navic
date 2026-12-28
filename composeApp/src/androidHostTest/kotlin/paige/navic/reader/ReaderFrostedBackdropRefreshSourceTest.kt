@@ -17,8 +17,16 @@ class ReaderFrostedBackdropRefreshSourceTest {
 	fun aSettledNewPageAsksTheOpenMenuToRecapture() {
 		val location = host.substringAfter("if (pageTurnVisualPageIndex != normalized || sessionChanged || jumpLanded) {")
 			.substringBefore("\n\t\t}\n")
-		assertContains(location, "postDelayed(pageBackdropRefresh, LivingPlateSettleDelayMillis)")
-		assertContains(host, "private val pageBackdropRefresh = Runnable { ReaderPageBackdropSource.pageChanged() }")
+		assertContains(location, "refreshPageBackdropWhenSettled()")
+		assertContains(
+			host,
+			"removeCallbacks(pageBackdropRefresh)\n\t\tpostDelayed(pageBackdropRefresh, LivingPlateSettleDelayMillis)"
+		)
+		val refresh = host.substringAfter("private val pageBackdropRefresh = Runnable {").substringBefore("\n\t}\n")
+		assertContains(refresh, "ReaderPageBackdropSource.pageChanged()\n")
+		// A slow page is copied again when it really shows its new layout.
+		assertContains(refresh, "readerAfterWebViewDraws(webView) { ReaderPageBackdropSource.pageChanged() }")
+		assertContains(capture, "webView.postVisualStateCallback(")
 		// Detaching drops a pending refresh along with the capture.
 		assertContains(
 			host,
@@ -26,6 +34,18 @@ class ReaderFrostedBackdropRefreshSourceTest {
 		)
 		assertContains(menu, "var pageChanges by mutableStateOf(0)")
 		assertFalse(menu.contains("the page\n * cannot change under an open menu"))
+	}
+
+	// Turning the screen keeps the page, so nothing else told the menu: it kept the narrow copy.
+	@Test
+	fun aTurnedScreenOrANewLayoutAsksTheOpenMenuToRecapture() {
+		val sized = host.substringAfter("override fun onSizeChanged(").substringBefore("\n\t}\n")
+		assertContains(
+			sized.substringAfter("(w == oldw && h == oldh)) return"),
+			"post { ReaderPageBackdropSource.pageChanged() }\n\t\trefreshPageBackdropWhenSettled()"
+		)
+		val ready = host.substringAfterLast("fun setPageTurnContentReadyKey(").substringBefore("\n\t}\n")
+		assertContains(ready.substringAfter("if (contentReadyKey == null) return"), "refreshPageBackdropWhenSettled()")
 	}
 
 	@Test
