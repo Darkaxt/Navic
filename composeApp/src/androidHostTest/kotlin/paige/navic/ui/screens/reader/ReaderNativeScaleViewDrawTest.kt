@@ -71,10 +71,12 @@ class ReaderNativeScaleViewDrawTest {
 		val viewDraws = readerSources.filter { it.readText().contains(".draw(canvas)") }.map { it.name }
 		val scaledCanvases = readerSources.filter { Regex("""\bcanvas\.scale\(""").containsMatchIn(it.readText()) }
 
-		// The one exception is the Frosted menu's backdrop: it is blurred at 1/8 scale and never
-		// compared with page rasters, so its draw at that scale is cheap and changes nothing.
-		val backdrop = "ReaderPageBackdropCapture.android.kt"
-		assertEquals(listOf("ReaderNativeScaleViewDraw.android.kt", backdrop), viewDraws.sorted())
-		assertEquals(listOf(backdrop), scaledCanvases.map { it.name })
+		// No exceptions: the Frosted menu's backdrop once drew at 1/8, and the WebView kept that
+		// coarse text on screen after the screen turned.
+		assertEquals(
+			listOf("ReaderNativeScaleViewDraw.android.kt", "ReaderPageBackdropCapture.android.kt"),
+			viewDraws.sorted()
+		)
+		assertEquals(emptyList(), scaledCanvases.map { it.name })
 	}
 }

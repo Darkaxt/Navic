@@ -23,7 +23,7 @@ internal fun readerBackdropBoxRadius(sigma: Float): Int =
  * What is on screen under the menu, scaled down and blurred by the Frosted look's
  * [ReaderFrostedMenuLook.BlurPx], on the main thread. While the curl [surface] shows the page
  * its pixels are copied; otherwise the page views in [pageView] (the WebView, raster shield and
- * plate overlays) are drawn in software. The surface's buffer keeps its last curl frame after it
+ * plate overlays) are drawn in software at full size. The surface's buffer keeps its last curl frame after it
  * hides, so copying it after a jump gave an old page or nothing. Null when nothing can be read:
  * the bars then stay solid.
  */
@@ -76,24 +76,43 @@ private fun readerBlurredBackdrop(copy: Bitmap, view: View, location: IntArray):
 	)
 }
 
-/** The page views drawn at the backdrop's scale (a blurred copy needs no sharp text). */
+/**
+ * The page views, drawn at full size and then shrunk. A WebView drawn at an eighth keeps that coarse
+ * text on screen, sometimes until the next scroll.
+ */
 internal fun readerDrawViewBackdrop(view: View): ReaderPageBackdropImage? {
 	if (!view.isShown || view.width <= 0 || view.height <= 0) return null
-	val copy = readerBackdropBitmap(view.width, view.height)
-	val drawn = runCatching {
-		val canvas = Canvas(copy)
-		canvas.scale(1f / ReaderPageBackdropDownscale, 1f / ReaderPageBackdropDownscale)
+	var page: Bitmap? = null
+	val copy = runCatching {
+		val full = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { page = it }
+		val canvas = Canvas(full)
 		// Whatever the views leave uncovered shows the window behind them. Its background is the
 		// window's own: changing its bounds clipped the whole app to them after Home and back.
 		view.rootView.background?.draw(canvas)
 		view.draw(canvas)
-	}.isSuccess
-	if (!drawn) {
-		copy.recycle()
+		readerShrinkBackdrop(full)
+	}.getOrNull()
+	if (copy == null) {
+		page?.recycle()
 		return null
 	}
 	val location = IntArray(2).also(view::getLocationOnScreen)
 	return readerBlurredBackdrop(copy, view, location)
+}
+
+/** Halves [page] down to the backdrop's scale, so every pixel of it counts; recycles what it leaves. */
+private fun readerShrinkBackdrop(page: Bitmap): Bitmap {
+	var copy = page
+	var scale = ReaderPageBackdropDownscale
+	while (scale > 1) {
+		val half = Bitmap.createScaledBitmap(
+			copy, (copy.width / 2).coerceAtLeast(1), (copy.height / 2).coerceAtLeast(1), true
+		)
+		if (half !== copy) copy.recycle()
+		copy = half
+		scale /= 2
+	}
+	return copy
 }
 
 private fun readerCopySurfaceBackdrop(view: SurfaceView, onResult: (ReaderPageBackdropImage?) -> Unit) {

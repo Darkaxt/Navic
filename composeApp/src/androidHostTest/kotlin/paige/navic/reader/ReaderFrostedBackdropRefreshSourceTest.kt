@@ -75,7 +75,7 @@ class ReaderFrostedBackdropRefreshSourceTest {
 		assertContains(choose, "onResult(readerDrawViewBackdrop(pageView))")
 		val draw = capture.substringAfter("internal fun readerDrawViewBackdrop(view: View): ReaderPageBackdropImage? {")
 			.substringBefore("\n}\n")
-		assertContains(draw, "canvas.scale(1f / ReaderPageBackdropDownscale, 1f / ReaderPageBackdropDownscale)")
+		assertFalse(draw.contains(".scale("))
 		assertContains(draw, "view.draw(canvas)")
 	}
 

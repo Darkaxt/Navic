@@ -1,7 +1,9 @@
 package paige.navic.ui.screens.reader
 
 import android.app.Activity
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.view.View
@@ -41,5 +43,29 @@ class ReaderPageBackdropWindowTest {
 		assertEquals(Rect(0, 0, 800, 400), background.bounds)
 		assertEquals(Color.RED, copy.getPixel(0, 0))
 		assertEquals(Color.RED, copy.getPixel(copy.width - 1, copy.height - 1))
+	}
+
+	@Test
+	fun thePageIsDrawnAtFullSizeAndOnlyTheCopyIsSmall() {
+		val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+		val scales = mutableListOf<Float>()
+		val page = object : View(activity) {
+			override fun draw(canvas: Canvas) {
+				val values = FloatArray(9)
+				@Suppress("DEPRECATION")
+				canvas.matrix.getValues(values)
+				scales += values[Matrix.MSCALE_X]
+				canvas.drawColor(Color.BLUE)
+			}
+		}
+		activity.setContentView(page)
+		page.layout(0, 0, 805, 403)
+		scales.clear()
+
+		val copy = assertNotNull(readerDrawViewBackdrop(page)).image.asAndroidBitmap()
+
+		assertEquals(listOf(1f), scales)
+		assertEquals(100 to 50, copy.width to copy.height)
+		assertEquals(Color.BLUE, copy.getPixel(50, 25))
 	}
 }
