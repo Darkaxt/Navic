@@ -50,10 +50,13 @@ internal fun ReaderController.onWhispersyncPageReadiness(holdReason: String?): R
 		!current.userPaused &&
 		!current.stopResetPending &&
 		current.transportPhase != ReaderWhispersyncTransportPhase.BoundaryPaused
-	val inPlace = resume &&
-		current.pageHoldPausedDestination != null &&
-		current.pageHoldPausedDestination == state.destinationCommitIdentity &&
-		released.hasCurrentCanonicalAdmission()
+	// A book's own narration has no prepared start: it reads on where it was.
+	val inPlace = resume && (
+		current.timeline == null ||
+			current.pageHoldPausedDestination != null &&
+			current.pageHoldPausedDestination == state.destinationCommitIdentity &&
+			released.hasCurrentCanonicalAdmission()
+		)
 	Logger.i(
 		WhispersyncSyncLogTag,
 		"Whispersync page hold state=released resume=" + when {

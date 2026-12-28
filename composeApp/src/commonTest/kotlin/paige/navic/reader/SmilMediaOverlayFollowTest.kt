@@ -231,6 +231,31 @@ class SmilMediaOverlayFollowTest {
 			)
 		)
 
+	@Test
+	fun narrationHeldWhileThePagesArePreparedAgainReadsOnOnceTheyAreReady() {
+		val held = ReaderCoordinator(controller = openedReadaloudController().marked(smilFragment("s1", requestId = 1L)))
+			.dispatch { onWhispersyncPageReadiness("blocking-initial-preparation") }
+		assertEquals(ReaderReadaloudPlaybackCommand.Pause, held.readaloudPlaybackCommand)
+		val paused = held.coordinator.dispatch { playing(false) }.coordinator
+
+		val released = paused.dispatch { onWhispersyncPageReadiness(null) }
+		assertEquals(ReaderReadaloudPlaybackCommand.Play, released.readaloudPlaybackCommand)
+		assertNull(released.whispersyncAudioSeekTarget)
+		assertNull(released.coordinator.dispatch { onWhispersyncPageReadiness(null) }.readaloudPlaybackCommand)
+
+		// A page turned by hand meanwhile pauses it, as at any other time.
+		val turned = paused.dispatch { onViewerAction(ReaderViewerAction.TurnPage(ReaderPageTurnDirection.Next)) }
+		assertNull(turned.coordinator.dispatch { onWhispersyncPageReadiness(null) }.readaloudPlaybackCommand)
+	}
+
+	@Test
+	fun pausedNarrationStaysPausedWhenThePagesArePreparedAgain() {
+		val held = ReaderCoordinator(controller = openedReadaloudController(isPlaying = false))
+			.dispatch { onWhispersyncPageReadiness("blocking-initial-preparation") }
+		assertNull(held.readaloudPlaybackCommand)
+		assertNull(held.coordinator.dispatch { onWhispersyncPageReadiness(null) }.readaloudPlaybackCommand)
+	}
+
 	private fun ReaderController.playing(isPlaying: Boolean): ReaderControllerStep =
 		onReadaloudPlaybackState(
 			ReaderReadaloudPlaybackUiState(isAvailable = true, isPlaying = isPlaying, syncEnabled = true)
