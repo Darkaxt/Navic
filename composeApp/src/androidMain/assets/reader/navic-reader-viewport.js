@@ -12,7 +12,7 @@ import {
   setStylesImportant,
   updateReaderShellCoverLayer,
 } from './navic-reader-helpers.js'
-import { anchorReaderRelayoutToLiveOverlay } from './navic-reader-wordsync-provenance.js'
+import { anchorReaderRelayoutToLiveOverlay, readerRelayoutVisibleRange } from './navic-reader-wordsync-provenance.js'
 
 const ReaderPdfFitWidth = 'width'
 const ReaderPdfFitPage = 'page'
@@ -68,8 +68,8 @@ const readerRangeStartWithin = (range, container) => {
   }
 }
 
-function anchorReaderRelayoutToReadingStart(runtime) {
-  const committed = runtime.committedVisibleTextRange?.domRange || null
+export function anchorReaderRelayoutToReadingStart(runtime) {
+  const committed = readerRelayoutVisibleRange(runtime)
   const stored = runtime.relayoutReadingStart || null
   const kept = readerRangeStartWithin(stored, committed)
   const range = kept ? stored : committed?.startContainer?.isConnected ? committed.cloneRange() : null

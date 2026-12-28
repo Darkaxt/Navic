@@ -1565,6 +1565,13 @@ export class Paginator extends HTMLElement {
         this.#anchor = range
         return true
     }
+    // Navic: the text on screen now. The app hears of a move up to half a second later. While a scroll
+    // of the user's is unreported it is measured, else it is the last place reached.
+    currentVisibleRange() {
+        if (!this.#view?.committed) return null
+        const range = this.#userScrollPending ? this.#getVisibleRange() : this.#lastVisibleRange
+        return range?.startContainer?.ownerDocument === this.#view.document ? range : null
+    }
     commitTextPageAnchor() {
         if (!Number.isInteger(Number(this.#anchor?.textPageIndex))) return false
         const range = this.#lastVisibleRange

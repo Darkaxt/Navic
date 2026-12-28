@@ -70,6 +70,10 @@ export const validatedReaderOverlayCoordinateMode = fragment => {
   return mode
 }
 
+// The page a relayout starts from: what the renderer shows now, else the page it reported last.
+export const readerRelayoutVisibleRange = runtime =>
+  runtime?.view?.renderer?.currentVisibleRange?.() || runtime?.committedVisibleTextRange?.domRange || null
+
 const readerRangeOverlapsVisible = (range, visibleRange) => {
   const committedRange = visibleRange?.domRange || visibleRange
   if (!range || !committedRange ||
@@ -92,14 +96,15 @@ export const anchorReaderRelayoutToLiveOverlay = runtime => {
     return false
   }
   let visible = 0
+  const page = readerRelayoutVisibleRange(runtime)
   const range = routeReaderOverlayCoordinateMode(fragment, {
     raw: () => {
-      visible = runtime.rawTextProvenance?.rangeIsVisible?.(fragment, runtime.committedVisibleTextRange) ? 1 : 0
+      visible = runtime.rawTextProvenance?.rangeIsVisible?.(fragment, page) ? 1 : 0
       return visible ? runtime.rawTextProvenance.resolveRange(fragment) || null : null
     },
     cue: () => {
       const active = runtime.mediaOverlayActiveRanges?.find(candidate => candidate && !candidate.collapsed)
-      visible = active && readerRangeOverlapsVisible(active, runtime.committedVisibleTextRange) ? 1 : 0
+      visible = active && readerRangeOverlapsVisible(active, page) ? 1 : 0
       return visible ? active : null
     },
     reject: () => null,

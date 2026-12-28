@@ -435,13 +435,16 @@ test('turningTheScreenReturnsToTheNarratedSentenceOnlyWhileItIsOnThePage', () =>
     compareBoundaryPoints(how, other) { return how === 3 ? this.start - other.end : this.end - other.start },
   })
   const sentence = range(0, 15)
-  const anchorWithPage = page => {
+  const anchorWithPage = (page, now) => {
     const anchors = []
     const anchored = wordSync.anchorReaderRelayoutToLiveOverlay({
       mediaOverlayActiveFragment: { textHref: 'EPUB/c1.xhtml', fragmentId: 's1' },
       mediaOverlayActiveRanges: [sentence],
       committedVisibleTextRange: page,
-      view: { renderer: { anchorRelayoutToRange: chosen => anchors.push(chosen) === 1 } },
+      view: { renderer: {
+        anchorRelayoutToRange: chosen => anchors.push(chosen) === 1,
+        currentVisibleRange: () => now ?? null,
+      } },
     })
     return [anchored, anchors]
   }
@@ -449,4 +452,36 @@ test('turningTheScreenReturnsToTheNarratedSentenceOnlyWhileItIsOnThePage', () =>
   assert.deepEqual(anchorWithPage({ domRange: range(10, 60) }), [true, [sentence]], 'its end is still on the page')
   assert.deepEqual(anchorWithPage({ domRange: range(15, 60) }), [false, []], 'the reader scrolled past it')
   assert.deepEqual(anchorWithPage(null), [false, []])
+  // The page reported last is up to half a second old: what the renderer shows now decides.
+  assert.deepEqual(anchorWithPage({ domRange: range(0, 60) }, range(60, 120)), [false, []])
+  assert.deepEqual(anchorWithPage({ domRange: range(60, 120) }, range(0, 60)), [true, [sentence]])
+})
+
+test('turningTheScreenRightAfterAMoveKeepsTheNewPlaceNotTheOneReportedLast', async () => {
+  const { anchorReaderRelayoutToReadingStart } =
+    await import('../../composeApp/src/androidMain/assets/reader/navic-reader-viewport.js')
+  const document = {}
+  const place = name => {
+    const range = { name, startContainer: { ownerDocument: document, isConnected: true }, startOffset: 0 }
+    range.comparePoint = node => node === range.startContainer ? 0 : 1
+    range.cloneRange = () => range
+    return range
+  }
+  const [before, now] = [place('before'), place('now')]
+  const turn = (runtime, shown) => {
+    const anchors = []
+    Object.assign(runtime, {
+      committedVisibleTextRange: { domRange: before },
+      view: { renderer: {
+        currentVisibleRange: () => shown,
+        anchorRelayoutToRange: chosen => anchors.push(chosen.name) > 0,
+      } },
+    })
+    anchorReaderRelayoutToReadingStart(runtime)
+    return anchors
+  }
+  assert.deepEqual(turn({}, now), ['now'])
+  assert.deepEqual(turn({ relayoutReadingStart: before }, now), ['now'])
+  assert.deepEqual(turn({ relayoutReadingStart: now }, now), ['now'], 'a second turn keeps the first one\'s place')
+  assert.deepEqual(turn({}, null), ['before'], 'a renderer that cannot tell leaves the reported page')
 })

@@ -26,11 +26,12 @@ const rawListener = between("container.addEventListener('scroll', () => {", '\n 
   .replace("container.addEventListener('scroll', ", 'this.scrollEvent = ')
   .replace(/\)$/, '')
 const onExpand = between('onExpand: () => ', '#scrollToAnchor(this.#anchor)').replace('onExpand: ', '')
+const currentVisible = between('    currentVisibleRange() {', '\n    }\n')
 const createView = between('    #createView() {', '\n        if (this.#view) {')
   .replace('#createView() {', 'replaceView() {').replace(/\n        if \(this\.#view\) \{$/, '\n    }')
 
 const Strip = new Function('CustomEvent', 'Event', `return class {
-  #view = { committed: true }; #index = 0; #anchor = null; #lastVisibleRange; #scrollBounds
+  #view = { committed: true, document: 'chapter' }; #index = 0; #anchor = null; #lastVisibleRange; #scrollBounds
   #vertical = false; #header = { style: {} }
   ${fields}
   scrolled = true; size = 900; viewSize = 3000; atStart = false; atEnd = false
@@ -50,7 +51,12 @@ const Strip = new Function('CustomEvent', 'Event', `return class {
   #invalidateTextPageCommit() {}
   #advanceTextLayoutGeneration() {}
   ${createView}
-  #getVisibleRange() { return { at: this.position } }
+  #getVisibleRange() {
+    const range = { at: this.position }
+    // Only what a test asks about; the reports compare plain places.
+    Object.defineProperty(range, 'startContainer', { value: { ownerDocument: this.shownDocument ?? 'chapter' } })
+    return range
+  }
   ${scrollTo}
   ${afterScroll}
   async place(offset, reason) {
@@ -61,6 +67,7 @@ const Strip = new Function('CustomEvent', 'Event', `return class {
   startScroll(offset) { this.position = offset; this.scrollEvent() }
   scrollByUser(offset) { this.startScroll(offset); this.settle() }
   get anchor() { return this.#anchor }
+  ${currentVisible}
 }`)(class { constructor(type, init) { this.type = type; this.detail = init.detail } }, class {})
 
 test('theFirstScrollAfterAnEdgeTurnThatMovedNothingIsReported', async () => {
@@ -139,4 +146,18 @@ test('aScrollLeftBehindByAChapterChangeDoesNotStopTheNextChapterRestoring', asyn
   await strip.expand()
   assert.equal(strip.position, 0)
   assert.deepEqual(strip.reports, [['anchor', 0], ['anchor', 0]])
+})
+
+test('thePlaceOnScreenIsKnownBeforeTheScrollIsReported', async () => {
+  const strip = new Strip()
+  await strip.place(0, 'anchor')
+  assert.deepEqual(strip.currentVisibleRange(), { at: 0 })
+  strip.startScroll(600)
+  assert.deepEqual(strip.currentVisibleRange(), { at: 600 }, 'the listener has not run yet')
+  strip.settle()
+  strip.position = 580
+  assert.deepEqual(strip.currentVisibleRange(), { at: 600 }, 'a move the reader did not make is no new place')
+  strip.shownDocument = 'the chapter before'
+  strip.scrollByUser(700)
+  assert.equal(strip.currentVisibleRange(), null)
 })
