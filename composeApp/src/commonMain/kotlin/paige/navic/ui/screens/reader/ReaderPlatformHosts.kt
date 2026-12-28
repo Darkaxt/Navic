@@ -43,6 +43,7 @@ expect fun KomikkuReaderNativeFrameHost(
 	grayscaleEnabled: Boolean,
 	invertedColors: Boolean,
 	verticalPageDragPreview: Boolean,
+	scrolledFlow: Boolean = false,
 	pageTurnCanvasEnabled: Boolean,
 	/** Living plates (#77) play over settled plate pages. */
 	livingPlatesEnabled: Boolean = false,

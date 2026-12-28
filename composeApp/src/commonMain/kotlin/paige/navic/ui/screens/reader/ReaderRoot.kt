@@ -52,6 +52,8 @@ import paige.navic.reader.normalizeReaderPageCacheScope
 import paige.navic.reader.ReaderTocItem
 import paige.navic.reader.ReaderViewerAction
 import paige.navic.reader.ReaderWhispersyncPlaybackControlState
+import paige.navic.reader.ReaderFlowScrolled
+import paige.navic.reader.ReaderFlowScrolledGaps
 import paige.navic.reader.normalizedReaderFlowMode
 import paige.navic.reader.normalizedReaderDragAnimationMode
 import paige.navic.reader.readerLivingAdvancedEnabled
@@ -262,6 +264,10 @@ internal fun KomikkuReaderRoot(
 			)
 		}
 		val pageCurlSupported = publicationFormat.supportsReaderEngineCapability(ReaderEngineCapability.PageCurl)
+		val normalizedFlowMode = normalizedReaderFlowMode(
+			controllerState.chrome.settings.flowMode,
+			controllerState.chrome.settings.paged
+		)
 		KomikkuReaderNativeFrameHost(
 			navigator = navigator,
 			navigationOverlayVisible = controllerState.menuVisible && controllerState.chrome.settings.showTapZones == true,
@@ -274,10 +280,9 @@ internal fun KomikkuReaderRoot(
 			viewerKey = viewer.key,
 			grayscaleEnabled = controllerState.chrome.settings.grayscaleEnabled == true,
 			invertedColors = controllerState.chrome.settings.invertedColors == true,
-			verticalPageDragPreview = normalizedReaderFlowMode(
-				controllerState.chrome.settings.flowMode,
-				controllerState.chrome.settings.paged
-			) == ReaderFlowPagedVertical,
+			verticalPageDragPreview = normalizedFlowMode == ReaderFlowPagedVertical,
+			scrolledFlow = normalizedFlowMode == ReaderFlowScrolled ||
+				normalizedFlowMode == ReaderFlowScrolledGaps,
 			// Only horizontal paged reflowable books use prepared curl page images; PDFs, vertical
 			// paged and strip modes open and read directly without raster preparation.
 			pageTurnCanvasEnabled = horizontalPagedCurlSupported &&

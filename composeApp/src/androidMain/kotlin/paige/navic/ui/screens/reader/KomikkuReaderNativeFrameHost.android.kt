@@ -300,9 +300,10 @@ internal fun readerLayoutRegenerationPreparationState(
  */
 internal fun readerLayoutReviewPreparationState(
 	state: ReaderPagePreparationState,
-	layoutReviewHold: Boolean
+	layoutReviewHold: Boolean,
+	pageTurnCanvasEnabled: Boolean = true
 ): ReaderPagePreparationState =
-	if (layoutReviewHold && state.phase != ReaderPagePreparationPhase.Failed) {
+	if (layoutReviewHold && pageTurnCanvasEnabled && state.phase != ReaderPagePreparationPhase.Failed) {
 		state.copy(
 			presentation = ReaderPagePreparationPresentation.Compact,
 			layoutReviewPending = true
@@ -310,6 +311,16 @@ internal fun readerLayoutReviewPreparationState(
 	} else {
 		state
 	}
+
+internal fun readerLegacyHostInterceptsPointerOnDown(
+	shellCoverVisible: Boolean,
+	scrolledFlow: Boolean
+): Boolean = !shellCoverVisible && !scrolledFlow
+
+internal fun readerLegacyHostHandlesReadableSwipe(
+	shellCoverVisible: Boolean,
+	scrolledFlow: Boolean
+): Boolean = shellCoverVisible || !scrolledFlow
 
 internal fun readerNativePresentationLayerVisibility(
 	shellCoverVisible: Boolean,
@@ -356,6 +367,7 @@ actual fun KomikkuReaderNativeFrameHost(
 	grayscaleEnabled: Boolean,
 	invertedColors: Boolean,
 	verticalPageDragPreview: Boolean,
+	scrolledFlow: Boolean,
 	pageTurnCanvasEnabled: Boolean,
 	livingPlatesEnabled: Boolean,
 	livingAdvancedEnabled: Boolean,
@@ -506,6 +518,7 @@ actual fun KomikkuReaderNativeFrameHost(
 					setShellCover(shellCoverVisible, shellCoverUrl, shellCoverTitle, coverBackdropEnabled)
 					setViewerLayerPaint(grayscaleEnabled, invertedColors)
 					setVerticalPageDragPreview(verticalPageDragPreview)
+					setScrolledFlow(scrolledFlow)
 					setPageTurnBitmapQuality(pageTurnBitmapQuality)
 					setBackCoverTint(backCoverTint)
 					setBookPreparation(
@@ -564,6 +577,7 @@ actual fun KomikkuReaderNativeFrameHost(
 				root.setShellCover(shellCoverVisible, shellCoverUrl, shellCoverTitle, coverBackdropEnabled)
 				root.setViewerLayerPaint(grayscaleEnabled, invertedColors)
 				root.setVerticalPageDragPreview(verticalPageDragPreview)
+				root.setScrolledFlow(scrolledFlow)
 				root.setPageTurnBitmapQuality(pageTurnBitmapQuality)
 				root.setBackCoverTint(backCoverTint)
 				root.setBookPreparation(
@@ -813,6 +827,10 @@ private class KomikkuReaderNativeFrameRoot(context: Context) : FrameLayout(conte
 
 	fun setVerticalPageDragPreview(verticalPageDragPreview: Boolean) {
 		viewerContainer.setVerticalPageDragPreview(verticalPageDragPreview)
+	}
+
+	fun setScrolledFlow(scrolledFlow: Boolean) {
+		viewerContainer.setScrolledFlow(scrolledFlow)
 	}
 
 	fun setPageTurnCanvasEnabled(enabled: Boolean) {
@@ -1256,6 +1274,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 	private val pageBackdropRefresh = Runnable { ReaderPageBackdropSource.pageChanged() }
 	var onRendererBusyGestureRejected: () -> Unit = {}
 	private var verticalPageDragPreview: Boolean = false
+	private var scrolledFlow: Boolean = false
 	var chromeOverlayVisible: Boolean = false
 	var onReadableDragPreview: (
 		deltaX: Float,
@@ -1918,7 +1937,11 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			),
 			regeneratingReadableLayout = regeneratingReadableLayout && settingsMutationInFlight
 		)
-		val merged = readerLayoutReviewPreparationState(regenerated, layoutReviewHold)
+		val merged = readerLayoutReviewPreparationState(
+			regenerated,
+			layoutReviewHold,
+			pageTurnCanvasEnabled = pageTurnCanvasEnabled
+		)
 		if (
 			(merged.presentation == ReaderPagePreparationPresentation.Hidden && !settingsMutationInFlight) ||
 			merged.phase == ReaderPagePreparationPhase.Failed
@@ -2012,6 +2035,14 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			ReaderPageHostLifecycleEvent.ReaderSettingsChanged
 		)
 		verticalPageDragPreview = value
+	}
+
+	fun setScrolledFlow(value: Boolean) {
+		if (scrolledFlow == value) return
+		dispatchPageHostLifecycleEvent(
+			ReaderPageHostLifecycleEvent.ReaderSettingsChanged
+		)
+		scrolledFlow = value
 	}
 
 	fun setLivingPlatesEnabled(enabled: Boolean, advanced: Boolean) {
@@ -2263,6 +2294,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			return
 		}
 		if (!supported) {
+			layoutReviewHold = false
 			dispatchPageHostLifecycleEvent(
 				ReaderPageHostLifecycleEvent.CanvasDisabled
 			)
@@ -2393,7 +2425,8 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			// visual-only change (theme, paper, highlight) keeps the layout: it regenerates unasked.
 			val wasHeld = layoutReviewHold
 			layoutReviewHold = snapshotKey != layoutReviewOriginSnapshotKey &&
-				layoutKey != layoutReviewOriginLayoutKey
+				layoutKey != layoutReviewOriginLayoutKey &&
+				pageTurnCanvasEnabled
 			if (wasHeld && !layoutReviewHold) publishMergedPagePreparationState()
 		}
 		pageTurnSnapshotKey = snapshotKey
@@ -3150,7 +3183,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 				nativeSwipeIntercepted = false
 				swipeStartX = event.x
 				swipeStartY = event.y
-				if (!shellCoverVisible) return true
+				if (readerLegacyHostInterceptsPointerOnDown(shellCoverVisible, scrolledFlow)) return true
 				return false
 			}
 			MotionEvent.ACTION_MOVE -> {
@@ -3158,6 +3191,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 					nativeTapCandidate = false
 				}
 				if (
+					readerLegacyHostHandlesReadableSwipe(shellCoverVisible, scrolledFlow) &&
 					!horizontalSwipeDispatched &&
 					nativeHorizontalSwipeMovedBeyondSlop(event.x, event.y)
 				) {
@@ -3530,6 +3564,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 					val dx = event.x - swipeStartX
 					val dy = event.y - swipeStartY
 					cancelPendingLongTapForDrag(dx, dy, event)
+					if (!readerLegacyHostHandlesReadableSwipe(shellCoverVisible, scrolledFlow)) return
 					logReaderDragCandidate(dx, dy)
 					if (nativeHorizontalSwipeMovedBeyondSlop(event.x, event.y)) {
 						nativeTapCancelledByDrag = true
@@ -3548,39 +3583,41 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 					val dx = event.x - swipeStartX
 					val dy = event.y - swipeStartY
 					cancelPendingLongTapForDrag(dx, dy, event)
-					logReaderDragCandidate(dx, dy)
-					if (nativeTapCancelledByDrag || nativeHorizontalSwipeMovedBeyondSlop(event.x, event.y)) {
-						if (canvasShellTransitionConsumesPageAction()) {
-							dispatchHorizontalSwipeViewerAction(
-								deltaX = dx,
-								deltaY = dy
-							)
-						} else if (shellCoverVisible) {
-							updateShellCoverDragOffset(dx)
-							dispatchHorizontalSwipeViewerAction(
-								deltaX = dx,
-								deltaY = dy
-							)
-						} else {
-							logReaderReadableDragPreview(dx, dy)
-							val readableSwipeAction = readableSwipeAction(
-								deltaX = dx,
-								deltaY = dy,
-								thresholdPx = readableDragActivationSlopPx()
-							)
-							updateReadableViewerDragOffset(
-								deltaX = dx,
-								deltaY = dy,
-								phase = if (readableSwipeAction != null) {
-									ReaderPageDragPreviewPhase.Release
-								} else {
-									ReaderPageDragPreviewPhase.Cancel
-								}
-							)
-							dispatchHorizontalSwipeViewerAction(
-								deltaX = dx,
-								deltaY = dy
-							)
+					if (readerLegacyHostHandlesReadableSwipe(shellCoverVisible, scrolledFlow)) {
+						logReaderDragCandidate(dx, dy)
+						if (nativeTapCancelledByDrag || nativeHorizontalSwipeMovedBeyondSlop(event.x, event.y)) {
+							if (canvasShellTransitionConsumesPageAction()) {
+								dispatchHorizontalSwipeViewerAction(
+									deltaX = dx,
+									deltaY = dy
+								)
+							} else if (shellCoverVisible) {
+								updateShellCoverDragOffset(dx)
+								dispatchHorizontalSwipeViewerAction(
+									deltaX = dx,
+									deltaY = dy
+								)
+							} else {
+								logReaderReadableDragPreview(dx, dy)
+								val readableSwipeAction = readableSwipeAction(
+									deltaX = dx,
+									deltaY = dy,
+									thresholdPx = readableDragActivationSlopPx()
+								)
+								updateReadableViewerDragOffset(
+									deltaX = dx,
+									deltaY = dy,
+									phase = if (readableSwipeAction != null) {
+										ReaderPageDragPreviewPhase.Release
+									} else {
+										ReaderPageDragPreviewPhase.Cancel
+									}
+								)
+								dispatchHorizontalSwipeViewerAction(
+									deltaX = dx,
+									deltaY = dy
+								)
+							}
 						}
 					}
 				}
@@ -3588,7 +3625,7 @@ private class KomikkuReaderNativeViewerContainer(context: Context) :
 			}
 			MotionEvent.ACTION_CANCEL,
 			MotionEvent.ACTION_POINTER_DOWN -> {
-				if (!shellCoverVisible) {
+				if (!shellCoverVisible && !scrolledFlow) {
 					cancelReadableViewerDragPreview()
 				}
 				clearSwipeTouchState()

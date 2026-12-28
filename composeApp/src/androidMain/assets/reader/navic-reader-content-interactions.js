@@ -277,6 +277,7 @@ function attachNativeTapZoneTouchSuppressor(target) {
   host.__navicNativeTapZoneTouchSuppressorAttached = true
   const suppressFoliateTouch = event => {
     if (this.nativeTapZones !== true) return
+    if (this.view?.renderer?.scrolled) return
     if (event.type === 'touchmove' && event.cancelable) {
       event.preventDefault?.()
     }

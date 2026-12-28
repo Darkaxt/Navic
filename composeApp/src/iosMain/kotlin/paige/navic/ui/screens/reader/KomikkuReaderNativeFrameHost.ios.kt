@@ -31,6 +31,7 @@ actual fun KomikkuReaderNativeFrameHost(
 	grayscaleEnabled: Boolean,
 	invertedColors: Boolean,
 	verticalPageDragPreview: Boolean,
+	scrolledFlow: Boolean,
 	pageTurnCanvasEnabled: Boolean,
 	livingPlatesEnabled: Boolean,
 	livingAdvancedEnabled: Boolean,

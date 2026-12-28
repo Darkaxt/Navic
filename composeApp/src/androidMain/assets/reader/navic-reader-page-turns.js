@@ -3483,9 +3483,12 @@ function attachScrolledEdgeTurnGestures(doc) {
       touchState = null
       return
     }
+    const renderer = this.view?.renderer
     touchState = {
       x: touch.screenX ?? touch.clientX ?? 0,
       y: touch.screenY ?? touch.clientY ?? 0,
+      atStartAtDown: Boolean(renderer?.scrolled && renderer.start <= ScrollEdgeTurnSlop),
+      atEndAtDown: Boolean(renderer?.scrolled && renderer.viewSize - renderer.end <= ScrollEdgeTurnSlop),
     }
   }, { capture: true, passive: true })
   doc.addEventListener('touchmove', event => {
@@ -3511,6 +3514,8 @@ function attachScrolledEdgeTurnGestures(doc) {
     const selection = doc.getSelection?.()
     if (selection && selection.rangeCount > 0 && !selection.isCollapsed) return
     if (Math.abs(deltaY) < ScrollEdgeTurnSwipeThreshold || Math.abs(deltaY) <= Math.abs(deltaX)) return
+    if (deltaY > 0 && !state.atStartAtDown) return
+    if (deltaY < 0 && !state.atEndAtDown) return
     this.turnScrolledEdgePage(deltaY)
   }, { capture: true, passive: true })
   doc.addEventListener('touchcancel', () => {

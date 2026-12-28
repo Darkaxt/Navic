@@ -22,6 +22,7 @@ import paige.navic.reader.ReaderFlowScrolledGaps
 import paige.navic.reader.ReaderPageInteractionState
 import paige.navic.reader.ReaderPagePreparationPhase
 import paige.navic.reader.ReaderPagePreparationPresentation
+import paige.navic.reader.ReaderPagePreparationState
 import paige.navic.reader.ReaderPageReadinessState
 import paige.navic.reader.ReaderPageRendererReadinessState
 import paige.navic.reader.ReaderPaginationProfileStatus
@@ -155,5 +156,45 @@ class ReaderFlowModePreparationTest {
 		assertContains(root, "pageTurnCanvasEnabled = horizontalPagedCurlSupported &&")
 		assertContains(root, "requiresPaginationProfile = horizontalPagedCurlSupported")
 		assertContains(root, "publicationReady = controllerState.publicationReady")
+	}
+
+	@Test
+	fun layoutReviewCardDoesNotAppearWhenNewModePreparesNoPages() {
+		val ready = readerMergedPagePreparationState(
+			pageTurnCanvasEnabled = false,
+			pageTurnContentReady = true,
+			rasterState = ReaderPagePreparationState(),
+			rendererState = ReaderPageRendererReadinessState()
+		)
+		val nonPreparing = readerLayoutReviewPreparationState(
+			state = ready,
+			layoutReviewHold = true,
+			pageTurnCanvasEnabled = false
+		)
+		assertFalse(nonPreparing.layoutReviewPending)
+		assertEquals(ReaderPagePreparationPresentation.Hidden, nonPreparing.presentation)
+
+		val preparing = readerLayoutReviewPreparationState(
+			state = ready,
+			layoutReviewHold = true,
+			pageTurnCanvasEnabled = true
+		)
+		assertTrue(preparing.layoutReviewPending)
+		assertEquals(ReaderPagePreparationPresentation.Compact, preparing.presentation)
+	}
+
+	@Test
+	fun stripModeLeavesTouchStreamToWebViewWhilePagedModesKeepHostIntercept() {
+		// In strip modes without the cover, the WebView owns the touch stream for native scroll/fling.
+		assertFalse(readerLegacyHostInterceptsPointerOnDown(shellCoverVisible = false, scrolledFlow = true))
+		assertFalse(readerLegacyHostHandlesReadableSwipe(shellCoverVisible = false, scrolledFlow = true))
+
+		// Shell cover still handles swipes even if the underlying flow is scrolled.
+		assertFalse(readerLegacyHostInterceptsPointerOnDown(shellCoverVisible = true, scrolledFlow = true))
+		assertTrue(readerLegacyHostHandlesReadableSwipe(shellCoverVisible = true, scrolledFlow = true))
+
+		// Paged modes (LTR, RTL, vertical) keep their existing host intercept and swipe handling.
+		assertTrue(readerLegacyHostInterceptsPointerOnDown(shellCoverVisible = false, scrolledFlow = false))
+		assertTrue(readerLegacyHostHandlesReadableSwipe(shellCoverVisible = false, scrolledFlow = false))
 	}
 }
