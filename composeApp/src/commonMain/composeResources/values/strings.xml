@@ -875,7 +875,7 @@
 	<string name="info_aurral_loading_catalog">Loading discovery catalog...</string>
 	<string name="info_aurral_external_artist">Not in library</string>
 	<string name="info_aurral_artist_in_library">In Navidrome library</string>
-	<string name="info_aurral_match_percent">%1$d%% match</string>
+	<string name="info_aurral_match_percent">%1$d% match</string>
 	<string name="info_aurral_request_status">Aurral: %1$s</string>
 	<string name="info_aurral_no_album_previews">No album previews available</string>
 	<string name="info_aurral_no_artist_albums">No catalog albums found yet</string>
